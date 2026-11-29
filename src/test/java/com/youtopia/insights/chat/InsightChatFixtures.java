@@ -1,6 +1,7 @@
 package com.youtopia.insights.chat;
 
 import com.youtopia.insights.ReviewInsights.*;
+import com.youtopia.insights.InsightContext.*;
 import java.time.*;
 import java.util.*;
 
@@ -15,9 +16,15 @@ final class InsightChatFixtures {
         List.of(new Evidence("evidence-a","synthetic-review","합성 원문: 음악이 좋다 😀",0,17,"c".repeat(64),NOW.minusSeconds(10),List.of("SOUND.MUSIC_BGM::긍정"),"https://example.invalid/review")),
         List.of("합성 자료이며 일부 범위의 실험 모델 예측입니다."),"공개 합성 자료");}
     static View state(String state,int labeled,List<Evidence> evidence){var v=view();return new View(state,v.appId(),v.gameName(),v.snapshotId(),v.contextDigest(),v.days(),v.asOf(),v.window(),v.genres(),v.language(),v.qualityStatus(),v.modelVersion(),v.taxonomyVersion(),new Counts(1,1,labeled,1-labeled,0,0),v.aspects(),v.metrics(),evidence,v.limitations(),v.message());}
-    static InsightChatProvider.Context context(){var v=view();return new InsightChatProvider.Context(InsightQuestion.SUMMARY,InsightQuestion.SUMMARY.text,v,v.aspects(),v.metrics(),v.evidence());}
+    static Retrieval retrieval(){return new Retrieval("READY","review-lexical-v2","REPRESENTATIVE_SAMPLE",view().evidence(),List.of("원문 메타데이터 표본이며 전체 여론을 보장하지 않습니다."));}
+    static ObservationFacts facts(){return new ObservationFacts(List.of(new Metric("steam.ccu.lastObserved","마지막 관측 CCU",100,"players",0)),
+        List.of(new SourceFact("STEAM_CCU","READY",NOW.minusSeconds(7*86400),NOW,NOW.minusSeconds(30),"기간 내 저장 관측",List.of("steam.ccu.lastObserved"),"CCU는 판매량이 아닙니다."),
+        new SourceFact("YOUTUBE_PUBLISHED_VIDEO","PENDING_CONTRACT",NOW.minusSeconds(7*86400),NOW,null,"연결 영상",List.of(),"게시 영상 원천 미지원")));}
+    static Prepared prepared(){var v=view();return new Prepared(v.appId(),v.days(),v.snapshotId(),v.contextDigest(),"d".repeat(64),InsightQuestion.SUMMARY.name(),InsightQuestion.SUMMARY.text,
+        retrieval().policy(),retrieval().mode(),true,java.util.stream.Stream.concat(view().metrics().stream().filter(m->!m.id().startsWith("aspect.")),facts().metrics().stream()).toList(),retrieval().evidence(),facts().sources(),retrieval().limitations());}
+    static InsightChatProvider.Context context(){return new InsightChatProvider.Context(InsightQuestion.SUMMARY,InsightQuestion.SUMMARY.text,view(),prepared());}
     static InsightChatProvider.Result result(){return new InsightChatProvider.Result("음악에 대한 긍정 평가가 관측되었습니다.",
-        List.of(new InsightChatProvider.Point("음악을 좋게 평가한 의견이 관측됩니다.",List.of("evidence-a"),List.of("aspect.SOUND.MUSIC_BGM.uniqueReviews"))),
+        List.of(new InsightChatProvider.Point("음악을 좋게 평가한 의견이 관측됩니다.",List.of("evidence-a"),List.of("reviews.analyzed"))),
         List.of(new InsightChatProvider.Point("음악이 경험의 장점일 가능성을 살펴볼 수 있습니다.",List.of("evidence-a"),List.of())),
         List.of(new InsightChatProvider.Point("미확정 가설로 음악 취향이 작용했을 수 있으며 추가 의견 확인이 필요합니다.",List.of("evidence-a"),List.of())),
         List.of(new InsightChatProvider.Point("음악 선호를 별도 조사해 개선 방향을 검토할 수 있습니다.",List.of("evidence-a"),List.of())),

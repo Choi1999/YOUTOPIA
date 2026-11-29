@@ -66,6 +66,10 @@ python3 /srv/youtopia/transfer-tools/publish_review_insights.py \
 
 manifest의 146개 라벨, snapshot UUID·app ID·SHA·원문 해시·기간·작성/수정/수집 시각·상태·메타데이터를 먼저 검증한다. publisher는 기존 snapshot을 덮어쓰지 않고 `current.json`만 잠금 아래 원자적으로 교체한다. 이전 snapshot은 남겨 두므로 진행 중인 챗봇 요청의 snapshot ID가 유지된다. 동일 자료를 다시 게시하면 `UNCHANGED`로 끝난다. 충돌·손상·심볼릭 링크·잘못된 상태를 0건으로 바꾸지 않는다.
 
+최신 공개 여부는 게임별 관측 종료 시각 `window.to`를 먼저 비교한다. 오래된 자료는 파일만 보관하고 공개 포인터를 되돌리지 않는다. 관측 범위·모델·출처 정책이 같은 경우에만 실제 수집 시각으로 순서를 판단한다. 생성 시각이나 새 UUID만으로 승격하지 않는다. 같은 관측 범위에서 모델·임계값이 달라지거나 동률 자료의 내용이 다르면 명시적 충돌로 게시 전 중단한다. 모델 품질 우위를 자동 판정하는 규칙은 아니다.
+
+`ARCHIVED`는 과거 또는 동등한 자료를 보관했고 공개 포인터는 유지했다는 뜻이다. `UNCHANGED`는 이미 보관된 동일 자료의 재전송 등으로 바뀐 파일·포인터가 없다는 뜻이다. 응답의 `promotedSnapshots`, `staleSnapshots`, `equivalentSnapshots`, `orderingPolicy`로 게임별 처리 결과를 확인한다. 새 자료와 과거 자료가 함께 들어오면 게임별로 판단하고 공개 index는 한 번 원자적으로 교체한다.
+
 현재 Java 서비스와 exporter/publisher는 같은 146개 출력 순서의 schema SHA `fd57280d3da50cb5c4c1ea4b8ff1e8308db7f404311696ba58cbd4d9ce3f562c`를 고정한다. 다른 순서나 분류 체계를 맞추려고 라벨·모델 출력을 재배열하지 않는다. 불일치하면 게시하지 않고 별도 버전 이관이 필요하다.
 
 index 교체 전에 실패하면 기존 포인터를 유지한다. `PUBLISHED_DURABILITY_UNCONFIRMED`는 index 교체는 끝났지만 이후 디렉터리 fsync가 실패한 상태다. 이 경우 새 포인터가 보인다는 사실과 재부팅 후 영속성이 미확인이라는 사실을 함께 확인해야 한다. 기존 포인터가 그대로라는 뜻으로 처리하거나 자동으로 새 snapshot을 반복 생성하지 않는다.

@@ -9,6 +9,15 @@ migration SQL is packaged in the JAR.
 
 The React frontend uses same-origin service APIs. Its preserved historical prototype has an explicit /demo entry. Production requires same-origin HTTPS and configured external services. Browser E2E uses disposable local data; run the opt-in tools/verify_packaged_sessions.py --with-browser after preparing isolated fixtures.
 
+Review insights use private immutable inference snapshots and a question-specific
+source context. Experimental aspect predictions stay visible as model outputs,
+while generated answers receive actual source text, recorded Steam metadata and
+available CCU/video observations at the same cutoff. See the
+[service scope and remaining operating checks](docs/REVIEW_INSIGHTS_DELIVERY_KO.md)
+and [source-context v2 contract](docs/insight-source-context-v2-20261130.md).
+No model accuracy improvement, live paid-call success or cost savings is claimed
+by the synthetic implementation tests. Production deployment is currently paused.
+
 ```sh
 python3 tools/test_services.py verify
 python3 tools/check_dependencies.py

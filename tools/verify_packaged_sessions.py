@@ -203,6 +203,7 @@ try:
         first = start(FIRST_PORT)
         start(SECOND_PORT)
         assert request(FIRST_PORT, '/api/v1/review-insights/chat/status')[0] == 401
+        assert request(FIRST_PORT, '/api/v1/review-insights/chat/context', 'POST', {})[0] == 403
         status, insight_games, _ = request(FIRST_PORT, '/api/v1/review-insights/games')
         assert status == 200 and insight_games['state'] == 'READY'
         assert [g['appId'] for g in insight_games['games']] == [570]
@@ -275,12 +276,27 @@ try:
             assert admin['kind'] == 'ADMIN'
             status, chat_status, _ = request(FIRST_PORT, '/api/v1/review-insights/chat/status', cookie=cookie)
             assert status == 200 and chat_status['available'] is False and chat_status['state'] == 'MAINTENANCE'
+            context_body = dict(appId=570, days=7, snapshotId=review_snapshot_id,
+                                contextDigest=insight7['contextDigest'], questionId='SUMMARY')
+            assert request(FIRST_PORT, '/api/v1/review-insights/chat/context', 'POST', context_body, cookie)[0] == 403
+            prepared, _ = post(FIRST_PORT, '/api/v1/review-insights/chat/context', context_body, 200)
+            assert prepared['answerable'] is True and prepared['snapshotId'] == review_snapshot_id
+            assert prepared['contextDigest'] == insight7['contextDigest']
+            assert len(prepared['answerContextDigest']) == 64 and prepared['evidence']
+            assert not any(m['id'].startswith('aspect.') for m in prepared['metrics'])
+            assert {s['source'] for s in prepared['sources']} == {'STEAM_REVIEW_SNAPSHOT', 'STEAM_CCU', 'YOUTUBE_PUBLISHED_VIDEO'}
+            assert all(s['from'] == insight7['window']['from'] and s['to'] == insight7['window']['to'] for s in prepared['sources'])
+            no_match, _ = post(FIRST_PORT, '/api/v1/review-insights/chat/context',
+                               {**context_body, 'questionId':'CUSTOM', 'text':'quantumxyzunmatchedtopic'}, 200)
+            assert no_match['answerable'] is False and no_match['evidence'] == []
             chat_body = dict(requestId=str(uuid.uuid4()), appId=570, days=7,
-                             snapshotId=review_snapshot_id, contextDigest=insight7['contextDigest'], questionId='SUMMARY')
+                             snapshotId=review_snapshot_id, contextDigest=insight7['contextDigest'],
+                             answerContextDigest=prepared['answerContextDigest'], questionId='SUMMARY')
             assert request(FIRST_PORT, '/api/v1/review-insights/chat/answers', 'POST', chat_body, cookie)[0] == 403
             post(FIRST_PORT, '/api/v1/review-insights/chat/answers', chat_body, 503)
             result.update(review_chat_admin_and_csrf_required=True, review_chat_without_key_fails_closed=True,
-                          live_review_llm_call_performed=False)
+                          review_source_context_without_key=True, review_model_aspect_counts_excluded_from_llm_facts=True,
+                          review_unmatched_question_has_no_paid_request=True, live_review_llm_call_performed=False)
             assert request(SECOND_PORT, '/api/v1/admin/members', cookie=cookie)[0] == 200
             assert request(FIRST_PORT, '/api/v1/admin/auth/me', cookie=cookie)[0] == 200
             old_admin_cookie = cookie

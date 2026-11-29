@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.youtopia.account.AccountProblem;
 import com.youtopia.chat.*;
 import com.youtopia.insights.ReviewInsightService;
+import com.youtopia.insights.InsightObservationService;
 import com.youtopia.security.RedisKeyspace;
 import java.nio.file.*;
 import java.time.*;
@@ -20,7 +21,7 @@ import static org.mockito.Mockito.*;
 class InsightChatBudgetTest {
     @TempDir Path root;private final ObjectMapper json=new ObjectMapper().findAndRegisterModules();private final AtomicReference<String> remote=new AtomicReference<>();
     private final AtomicLong now=new AtomicLong(1000);private ChatBudget budget;private ChatSettings common;private InsightChatService service;
-    private final ReviewInsightService insights=mock(ReviewInsightService.class);private final AtomicInteger calls=new AtomicInteger();private UUID owner;
+    private final ReviewInsightService insights=mock(ReviewInsightService.class);private final InsightObservationService observations=mock(InsightObservationService.class);private final AtomicInteger calls=new AtomicInteger();private UUID owner;
     @BeforeEach void setup(){
         StringRedisTemplate redis=mock(StringRedisTemplate.class);ValueOperations<String,String> values=mock(ValueOperations.class);when(redis.opsForValue()).thenReturn(values);
         when(values.get(anyString())).thenAnswer(invocation->remote.get());when(values.setIfAbsent(anyString(),anyString())).thenAnswer(invocation->remote.compareAndSet(null,invocation.getArgument(1)));
@@ -31,15 +32,18 @@ class InsightChatBudgetTest {
         Clock clock=new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return this;}public Instant instant(){return Instant.ofEpochSecond(now.get());}};
         budget=new ChatBudget(redis,json,new RedisKeyspace("youtopia:chat-test:insights"),common,clock);budget.initializeReviewedNewBudget();owner=UUID.randomUUID();
         when(insights.view(570,7,InsightChatFixtures.SNAPSHOT)).thenReturn(InsightChatFixtures.view());
-        service=new InsightChatService(insights,budget,context->{calls.incrementAndGet();return InsightChatFixtures.result();},InsightChatFixtures.settings(),json);
+        when(insights.retrieve(eq(570L),eq(7),eq(InsightChatFixtures.SNAPSHOT),anyString())).thenReturn(InsightChatFixtures.retrieval());
+        when(observations.facts(any())).thenReturn(InsightChatFixtures.facts());
+        service=new InsightChatService(insights,observations,budget,context->{calls.incrementAndGet();return InsightChatFixtures.result();},InsightChatFixtures.settings(),json);
     }
-    private InsightChatService.Answer ask(UUID request,String custom){return service.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,custom==null?InsightQuestion.SUMMARY:InsightQuestion.CUSTOM,custom);}
+    private String prepared(InsightQuestion question,String custom){return service.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,question,custom).answerContextDigest();}
+    private InsightChatService.Answer ask(UUID request,String custom){var question=custom==null?InsightQuestion.SUMMARY:InsightQuestion.CUSTOM;return service.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,prepared(question,custom),question,custom);}
     @Test void contextualReplayIsDurableAndDifferentQuestionTextOwnerOrLegacyContextConflicts(){
         UUID request=UUID.randomUUID();assertThat(ask(request,"이 자료를 설명해줘").replayed()).isFalse();assertThat(ask(request,"이 자료를 설명해줘").replayed()).isTrue();assertThat(calls.get()).isEqualTo(1);
         assertThatThrownBy(()->ask(request,"이 자료를 다르게 설명해줘")).isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("CHAT_REQUEST_CONFLICT");
         assertThatThrownBy(()->ask(request," 이 자료를 설명해줘")).isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("CHAT_REQUEST_CONFLICT");
         var legacy=new ChatService(common,budget,question->"기존 소개");assertThatThrownBy(()->legacy.answer(owner,ChatQuestion.JOINT_SIGNALS,request)).isInstanceOf(AccountProblem.class);
-        assertThatThrownBy(()->service.answer(UUID.randomUUID(),request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.CUSTOM,"이 자료를 설명해줘")).isInstanceOf(AccountProblem.class);
+        assertThatThrownBy(()->service.answer(UUID.randomUUID(),request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,prepared(InsightQuestion.CUSTOM,"이 자료를 설명해줘"),InsightQuestion.CUSTOM,"이 자료를 설명해줘")).isInstanceOf(AccountProblem.class);
         assertThat(calls.get()).isEqualTo(1);assertThat(remote.get()).contains("contextSha256");
     }
     @Test void introductionAndInsightsShareSameTotalThirtyAndPerMinuteThreeLimits(){
@@ -51,8 +55,8 @@ class InsightChatBudgetTest {
         assertThatThrownBy(()->intro.answer(owner,ChatQuestion.CCU_BASICS,UUID.randomUUID())).isInstanceOf(AccountProblem.class);assertThat(calls.get()).isEqualTo(29);
     }
     @Test void ambiguousInsightFailureLatchesSharedGateAndCannotAutoRetry(){
-        var failing=new InsightChatService(insights,budget,context->{calls.incrementAndGet();throw new ChatFailure("PROVIDER_TIMEOUT");},InsightChatFixtures.settings(),json);UUID request=UUID.randomUUID();
-        for(int n=0;n<2;n++)assertThatThrownBy(()->failing.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.SUMMARY,null)).isInstanceOf(ChatFailure.class);
+        var failing=new InsightChatService(insights,observations,budget,context->{calls.incrementAndGet();throw new ChatFailure("PROVIDER_TIMEOUT");},InsightChatFixtures.settings(),json);UUID request=UUID.randomUUID();
+        for(int n=0;n<2;n++)assertThatThrownBy(()->failing.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,prepared(InsightQuestion.SUMMARY,null),InsightQuestion.SUMMARY,null)).isInstanceOf(ChatFailure.class);
         assertThat(service.readiness(owner)).isEqualTo("MAINTENANCE");assertThat(new ChatService(common,budget,question->"소개").readiness(owner)).isEqualTo("MAINTENANCE");
         assertThatThrownBy(()->ask(UUID.randomUUID(),null)).isInstanceOf(ChatFailure.class);assertThat(calls.get()).isEqualTo(1);assertThat(remote.get()).contains("AMBIGUOUS");
     }

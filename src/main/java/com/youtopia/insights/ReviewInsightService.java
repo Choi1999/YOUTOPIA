@@ -1,15 +1,19 @@
 package com.youtopia.insights;
 
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -17,6 +21,51 @@ public class ReviewInsightService {
     public static final int MAX_EVIDENCE = 6;
     public static final int MAX_QUOTE_CODEPOINTS = 800;
     public static final String AGGREGATION_POLICY = "unique-review-created-at-half-open-v1;independent-polarities-mixed-v1;literal-excerpts-v1";
+    public static final String RETRIEVAL_POLICY = "bounded-korean-lexical-v1;all-source-statuses-v1;representative-metadata-v1;literal-codepoint-clips-v1";
+    private static final int MAX_QUERY_CODEPOINTS = 400, MAX_QUERY_TOKENS = 24, MAX_SEARCH_TERMS = 48;
+    private static final Pattern QUERY_TOKEN = Pattern.compile("[\\p{IsHangul}A-Za-z0-9]+");
+    private static final Set<String> QUERY_STOP_WORDS = Set.of(
+        "게임", "리뷰", "평가", "의견", "내용", "원문", "부분", "이유", "원인", "무엇", "무슨", "어떤", "어떻게",
+        "관련", "대한", "대해서", "대해", "알려", "알려줘", "알려주세요", "설명", "설명해", "설명해줘", "설명해주세요",
+        "해줘", "주세요", "정도", "종합", "분석", "확인", "요약", "정리", "생각", "유저", "사용자", "있나요", "있어",
+        "있을까", "좋은", "좋아요", "좋다", "나쁜", "좋은가요", "후기", "이번", "다른", "여기", "사람", "대한평가");
+    private static final List<String> QUERY_SUFFIXES = List.of("에대해서", "관련해서", "에대한", "관련된", "에관한",
+        "에서는", "으로는", "이라면", "인가요", "은가요", "에게", "으로", "에서", "들과", "에는", "에도", "나요", "인가",
+        "어요", "아요", "들은", "들이", "들을", "들", "은", "는", "이", "가", "을", "를", "의", "에", "와", "과", "도", "로", "만");
+    /** Retrieval words only: these groups never create or filter model labels. */
+    private static final List<List<String>> SEARCH_ALIASES = List.of(
+        List.of("음악", "bgm", "브금", "배경음", "노래", "ost"),
+        List.of("더빙", "성우", "목소리", "음성", "보이스", "voice", "dubbing"),
+        List.of("효과음", "사운드이펙트", "sfx"),
+        List.of("그래픽", "화질", "비주얼", "텍스처", "텍스쳐", "graphics", "visual"),
+        List.of("그림체", "아트", "미술", "픽셀", "도트"),
+        List.of("스토리", "서사", "줄거리", "이야기", "시나리오", "story", "narrative"),
+        List.of("전투", "타격감", "combat"),
+        List.of("난이도", "난도", "어렵", "어려운", "어려워", "쉬운", "쉬워", "쉽다", "쉽고", "difficulty"),
+        List.of("매칭", "매치메이킹", "대기열", "matchmaking"),
+        List.of("협동", "협력", "코옵", "co-op", "coop"),
+        List.of("최적화", "프레임", "fps", "끊김", "버벅", "스터터", "렉", "stutter", "optimization"),
+        List.of("로딩", "불러오", "loading", "로드시간"),
+        List.of("튕김", "튕기", "강제종료", "충돌", "멈춤", "크래시", "crash"),
+        List.of("세이브", "저장", "진행손실", "save"),
+        List.of("ui", "메뉴", "인터페이스", "화면구성"),
+        List.of("튜토리얼", "가이드", "규칙안내", "tutorial"),
+        List.of("번역", "현지화", "한국어", "한글", "로컬라이징", "translation", "localization"),
+        List.of("과금", "유료", "dlc", "가격", "비싸", "비싼", "가성비", "돈값", "결제"),
+        List.of("노가다", "반복작업", "반복", "그라인드", "grind"),
+        List.of("멀미", "어지럽", "어지러", "화면흔들림", "모션블러", "motionblur"),
+        List.of("낚시", "fishing"),
+        List.of("패드", "컨트롤러", "조이스틱", "gamepad", "controller"),
+        List.of("진동", "햅틱", "haptic", "rumble"),
+        List.of("모드", "모딩", "mod", "mods"),
+        List.of("핵", "치트", "핵쟁이", "cheat", "hack"),
+        List.of("vr", "가상현실", "브이알"));
+    private static final Set<String> SINGLE_CHARACTER_TERMS = Set.of("렉", "핵");
+    private static final List<String> RETRIEVAL_LIMITATIONS = List.of(
+        "질문의 단어·표현과 제한된 한국어 동의어를 대조하는 검색입니다. 의미 검색이나 관련 원문의 완전한 탐색을 보장하지 않습니다.",
+        "검색은 모델 성공·빈 예측·실패·보류와 관계없이 같은 게임·기간의 실제 본문을 대상으로 합니다.",
+        "발췌는 최대 여섯 건의 일부 구간이며 전체 의견의 비율이나 검증된 모델 판단 근거를 뜻하지 않습니다.",
+        "함께 표시되는 라벨은 실험 모델의 예측일 뿐 검색의 통과 조건이나 관측 사실의 근거로 사용하지 않습니다.");
     private static final List<String> LIMITATIONS = List.of(
         "수집 범위는 PARTIAL(일부)입니다. 최근 또는 제공된 한국어 리뷰의 분석이며 게임 전체 이용자를 대표하지 않습니다.",
         "모델은 실험 단계(EXPERIMENTAL)입니다. 모델 예측은 사람 검수 정답이나 정확도 보장이 아닙니다.",
@@ -92,6 +141,146 @@ public class ReviewInsightService {
             excerpts(snapshot, scoped, aspects), limits, FileReviewSnapshotRepository.message(state));
     }
 
+    /** Question-specific literal source retrieval. No model, network, or database call. */
+    public InsightContext.Retrieval retrieve(long appId, int days, UUID snapshotId, String query) {
+        if (appId < 1 || appId > 4_294_967_295L || (days != 7 && days != 30))
+            throw new IllegalArgumentException("Invalid insight scope");
+        String question = query == null ? "" : query.strip();
+        if (question.codePointCount(0, question.length()) > MAX_QUERY_CODEPOINTS
+                || question.codePoints().anyMatch(c -> c == 0 || c >= 0xd800 && c <= 0xdfff))
+            throw new IllegalArgumentException("Invalid retrieval query");
+        boolean representative = question.isEmpty();
+        String mode = representative ? "REPRESENTATIVE_SAMPLE" : "QUESTION_LEXICAL";
+        List<String> limitations = new ArrayList<>(RETRIEVAL_LIMITATIONS);
+        var selection = repository.select(appId, snapshotId);
+        if (!selection.state().equals("READY")) {
+            limitations.add(selection.message());
+            return new InsightContext.Retrieval(selection.state(), RETRIEVAL_POLICY, mode, List.of(), limitations);
+        }
+        var snapshot = selection.snapshot();
+        Instant to = snapshot.window().to(), requested = to.minusSeconds(days * 86400L);
+        Instant from = requested.isBefore(snapshot.window().from()) ? snapshot.window().from() : requested;
+        List<ReviewSnapshotRepository.Review> scoped = snapshot.reviews().stream()
+            .filter(row -> !row.createdAt().isBefore(from) && row.createdAt().isBefore(to))
+            .sorted(Comparator.comparing(ReviewSnapshotRepository.Review::createdAt).reversed()
+                .thenComparing(ReviewSnapshotRepository.Review::reviewId)).toList();
+        if (scoped.isEmpty()) return new InsightContext.Retrieval("NO_DATA", RETRIEVAL_POLICY, mode, List.of(), limitations);
+        List<ReviewInsights.Evidence> found = new ArrayList<>();
+        if (representative) {
+            // Balance recorded Steam recommendation metadata when both groups exist.
+            // This deliberately does not consult a model status, aspect or polarity.
+            var up = scoped.stream().filter(ReviewSnapshotRepository.Review::votedUp).toList();
+            var down = scoped.stream().filter(row -> !row.votedUp()).toList();
+            boolean firstUp = scoped.getFirst().votedUp(); int upIndex = 0, downIndex = 0;
+            while (found.size() < MAX_EVIDENCE && upIndex + downIndex < scoped.size()) {
+                boolean selectUp = (found.size() % 2 == 0) == firstUp;
+                if (selectUp && upIndex >= up.size()) selectUp = false;
+                if (!selectUp && downIndex >= down.size()) selectUp = true;
+                var review = selectUp ? up.get(upIndex++) : down.get(downIndex++);
+                found.add(clip(snapshot, review, 0));
+            }
+            limitations.add("빈 질문은 Steam 추천 여부와 최근 작성 시각으로 고른 대표 발췌 표본입니다. 통계적 대표성이나 검색어 일치를 의미하지 않습니다.");
+        } else {
+            List<SearchTerm> terms = searchTerms(question);
+            List<SearchHit> hits = new ArrayList<>();
+            for (var review : scoped) {
+                Folded body = fold(review.text()); int score = 0, anchor = -1, bestWeight = -1;
+                for (var term : terms) {
+                    int match = occurrence(body.text(), term.text());
+                    if (match >= 0) {
+                        score += term.weight();
+                        int point = body.originalCodepoints()[match];
+                        if (term.weight() > bestWeight || term.weight() == bestWeight && (anchor < 0 || point < anchor)) {
+                            anchor = point; bestWeight = term.weight();
+                        }
+                    }
+                }
+                if (score > 0) hits.add(new SearchHit(review, score, anchor));
+            }
+            hits.sort(Comparator.comparingInt(SearchHit::score).reversed()
+                .thenComparing(hit -> hit.review().createdAt(), Comparator.reverseOrder())
+                .thenComparing(hit -> hit.review().reviewId()));
+            for (var hit : hits.stream().limit(MAX_EVIDENCE).toList()) found.add(clip(snapshot, hit.review(), hit.anchor()));
+            if (found.isEmpty()) limitations.add("질문과 일치하는 단어·표현을 찾지 못했습니다. 관련 의견이 실제로 없다는 뜻은 아닙니다.");
+        }
+        return new InsightContext.Retrieval(found.isEmpty() ? "NO_RELEVANT_EVIDENCE" : "READY",
+            RETRIEVAL_POLICY, mode, found, limitations);
+    }
+
+    private record SearchTerm(String text, int weight) {}
+    private record SearchHit(ReviewSnapshotRepository.Review review, int score, int anchor) {}
+    private record Folded(String text, int[] originalCodepoints) {}
+    private static List<SearchTerm> searchTerms(String question) {
+        String normalized = fold(question).text(); Map<String, Integer> result = new LinkedHashMap<>();
+        var tokens = QUERY_TOKEN.matcher(normalized); int seen = 0;
+        while (tokens.find() && seen++ < MAX_QUERY_TOKENS) {
+            String raw = tokens.group();
+            if (QUERY_STOP_WORDS.contains(raw)) continue;
+            String stem = raw;
+            for (int step = 0; step < 2; step++) {
+                if (isKnownTerm(stem)) break;
+                String previous = stem;
+                for (String suffix : QUERY_SUFFIXES) {
+                    if (stem.endsWith(suffix) && stem.codePointCount(0, stem.length()) - suffix.length() >= 2) {
+                        stem = stem.substring(0, stem.length() - suffix.length()); break;
+                    }
+                }
+                if (previous.equals(stem)) break;
+            }
+            if (!QUERY_STOP_WORDS.contains(stem)) { addTerm(result, stem, 6); addTerm(result, raw, 5); }
+        }
+        for (var group : SEARCH_ALIASES) {
+            if (group.stream().anyMatch(alias -> occurrence(normalized, alias) >= 0))
+                for (String alias : group) addTerm(result, alias, 2);
+        }
+        return result.entrySet().stream().map(entry -> new SearchTerm(entry.getKey(), entry.getValue())).toList();
+    }
+    private static void addTerm(Map<String, Integer> terms, String value, int weight) {
+        int count = value.codePointCount(0, value.length());
+        if ((count >= 2 || SINGLE_CHARACTER_TERMS.contains(value)) && count <= 40
+                && !QUERY_STOP_WORDS.contains(value) && (terms.size() < MAX_SEARCH_TERMS || terms.containsKey(value)))
+            terms.merge(value, weight, Math::max);
+    }
+    private static boolean isKnownTerm(String value) {
+        return QUERY_STOP_WORDS.contains(value) || SEARCH_ALIASES.stream().anyMatch(group -> group.contains(value));
+    }
+    private static int occurrence(String text, String term) {
+        int start = 0;
+        while (start < text.length()) {
+            int index = text.indexOf(term, start); if (index < 0) return -1;
+            int end = index + term.length();
+            // "아쉬운/아쉬워" are not the easy-difficulty expressions "쉬운/쉬워".
+            if (term.startsWith("쉬") && index > 0 && text.codePointBefore(index) == '아') {
+                start = index + 1; continue;
+            }
+            boolean latin = term.codePoints().allMatch(c -> c >= 'a' && c <= 'z' || c == '-');
+            boolean one = term.codePointCount(0, term.length()) == 1;
+            boolean before = index == 0 || !(latin ? asciiLetter(text.charAt(index - 1))
+                : one && Character.isLetterOrDigit(text.codePointBefore(index)));
+            boolean after = !latin || end == text.length() || !asciiLetter(text.charAt(end));
+            if (one && end < text.length() && Character.UnicodeScript.of(text.codePointAt(end)) == Character.UnicodeScript.HANGUL)
+                after = "은는이가을를에와과도만으로때".indexOf(text.codePointAt(end)) >= 0;
+            if ((!latin && !one || before) && after) return index;
+            start = index + 1;
+        }
+        return -1;
+    }
+    private static boolean asciiLetter(char value) { return value >= 'a' && value <= 'z'; }
+    /** Per-codepoint folding keeps an exact map back across case/NFKC expansions. */
+    private static Folded fold(String text) {
+        StringBuilder result = new StringBuilder(); int[] offsets = new int[Math.max(16, text.length() * 3)]; int size = 0, point = 0;
+        for (int offset = 0; offset < text.length(); point++) {
+            int value = text.codePointAt(offset); offset += Character.charCount(value);
+            String folded = Normalizer.normalize(new String(Character.toChars(value)), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+            result.append(folded);
+            for (int i = 0; i < folded.length(); i++) {
+                if (size == offsets.length) offsets = java.util.Arrays.copyOf(offsets, offsets.length * 2);
+                offsets[size++] = point;
+            }
+        }
+        return new Folded(result.toString(), java.util.Arrays.copyOf(offsets, size));
+    }
+
     private static List<ReviewInsights.Metric> metrics(ReviewInsights.Counts counts, int recommended,
                                                        List<ReviewInsights.Aspect> aspects) {
         List<ReviewInsights.Metric> values = new ArrayList<>();
@@ -143,6 +332,11 @@ public class ReviewInsightService {
             int index = text.indexOf(term);
             if (index >= 0) { anchor = text.codePointCount(0, index); break; }
         }
+        return clip(snapshot, review, anchor);
+    }
+    private static ReviewInsights.Evidence clip(ReviewSnapshotRepository.Snapshot snapshot,
+            ReviewSnapshotRepository.Review review, int anchor) {
+        String text = review.text(); int total = text.codePointCount(0, text.length());
         int start = Math.min(Math.max(0, anchor - 160), Math.max(0, total - MAX_QUOTE_CODEPOINTS));
         int end = Math.min(total, start + MAX_QUOTE_CODEPOINTS);
         String quote = text.substring(text.offsetByCodePoints(0, start), text.offsetByCodePoints(0, end));

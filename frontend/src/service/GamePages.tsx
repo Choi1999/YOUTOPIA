@@ -506,9 +506,9 @@ export function GameDetailPage() {
                 note: "최근 30일 한국 시간 게시일 · 검색으로 관측한 영상",
               },
               {
-                label: "댓글 / Steam 리뷰",
-                value: "데이터 미지원",
-                note: "원천 미연결",
+                label: "Steam 리뷰 분석 자료",
+                value: data.game.reviewAvailability === "AVAILABLE" ? "공개 자료 있음" : "공개 자료 미확인",
+                note: "정확한 게임·기간과 모델 예측 한계는 리뷰 인사이트에서 확인합니다.",
               },
             ]}
           />
@@ -523,8 +523,8 @@ export function GameDetailPage() {
           <section className="trend-chart-panel"><h2>리뷰 인사이트</h2><p>공개된 분석 자료가 있으면 세부 평가 집계와 원문 발췌를 확인할 수 있습니다. 분석 자료가 없는 게임은 준비 상태를 표시합니다.</p><Link className="back-button" to={"/review-insights?"+new URLSearchParams({appId:String(data.game.steamAppId),days:String(periodDays(new URLSearchParams(location.search)))})}>이 게임의 리뷰 인사이트 보기</Link></section>
           <GamePublications gameId={gameId} />
           <Unavailable
-            title="리뷰 · 관련 이벤트"
-            reason="승인된 원천이 연결되면 실제 관측값을 표시합니다."
+            title="관련 이벤트"
+            reason="게임 이벤트 원천이 연결되지 않았습니다. 리뷰 분석 자료의 가용성과는 별도입니다."
           />
         </>
       )}

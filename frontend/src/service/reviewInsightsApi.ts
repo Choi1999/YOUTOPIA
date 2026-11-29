@@ -13,21 +13,33 @@ export type ReviewInsightView = {state:string;appId:number;gameName:string|null;
 export type InsightQuestion = "SUMMARY"|"CAUSES"|"IMPROVEMENTS"|"CUSTOM";
 export type InsightChatStatus = {available:boolean;state:string;message:string;questions:{id:Exclude<InsightQuestion,"CUSTOM">;text:string}[];accessPolicy:string;maxCustomTextLength:number};
 export type InsightPoint = {text:string;evidenceIds:string[];metricIds:string[]};
+export type InsightSource = {source:string;state:string;from:string;to:string;observedAt:string|null;population:string;metricIds:string[];note:string};
+export type InsightContextRequest = {appId:number;days:number;snapshotId:string;contextDigest:string;questionId:InsightQuestion;text?:string};
+export type InsightPrepared = {appId:number;days:number;snapshotId:string;contextDigest:string;answerContextDigest:string;
+ questionId:InsightQuestion;questionText:string;retrievalPolicy:string;retrievalMode:string;answerable:boolean;
+ metrics:InsightMetric[];evidence:InsightEvidence[];sources:InsightSource[];limitations:string[]};
+export type InsightRequest = InsightContextRequest & {requestId:string;answerContextDigest:string};
 export type InsightAnswer = {requestId:string;questionId:InsightQuestion;replayed:boolean;basis:string;appId:number;days:number;snapshotId:string;contextDigest:string;
+ answerContextDigest:string;retrievalPolicy:string;retrievalMode:string;sources:InsightSource[];
  summary:string;observations:InsightPoint[];interpretations:InsightPoint[];causeCandidates:InsightPoint[];recommendations:InsightPoint[];limitations:string[];evidence:InsightEvidence[];metrics:InsightMetric[]};
-export type InsightRequest = {requestId:string;appId:number;days:number;snapshotId:string;contextDigest:string;questionId:InsightQuestion;text?:string};
+
 const states = new Set(["READY","NO_DATA","NOT_ANALYZED","NOT_CONFIGURED","SNAPSHOT_INVALID","SOURCE_UNAVAILABLE"]);
 export const uuid = (v:unknown):v is string => typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 const text = (v:unknown,max=4000):v is string => typeof v==="string"&&Array.from(v).length<=max;
+const nonempty = (v:unknown,max=4000):v is string => text(v,max)&&Boolean(v.trim());
 const integer = (v:unknown):v is number => typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 const hash = (v:unknown):v is string => typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);
 const date = (v:unknown):v is string => typeof v==="string"&&Number.isFinite(Date.parse(v));
 const strings = (v:unknown,max=32):v is string[] => Array.isArray(v)&&v.length<=max&&v.every(x=>text(x));
 const unique = (v:{id:string}[]) => new Set(v.map(x=>x.id)).size===v.length;
 function invalid():never {throw new ApiError(0,"INVALID_RESPONSE");}
-const genre = (v:InsightGenre) => v&&text(v.id,100)&&Boolean(v.id)&&text(v.name,200)&&Boolean(v.name);
-const evidence = (v:InsightEvidence) => v&&text(v.id,160)&&Boolean(v.id)&&text(v.reviewId,100)&&text(v.quote,800)&&integer(v.start)&&integer(v.end)&&v.end>v.start&&v.end-v.start===Array.from(v.quote).length&&hash(v.textSha256)&&date(v.createdAt)&&strings(v.labels,146)&&text(v.sourceUrl,2000);
-const metric = (v:InsightMetric) => v&&text(v.id,160)&&Boolean(v.id)&&text(v.label,300)&&integer(v.value)&&integer(v.denominator)&&text(v.unit,40);
+const genre = (v:InsightGenre) => v&&nonempty(v.id,100)&&nonempty(v.name,200);
+const evidence = (v:InsightEvidence) => v&&nonempty(v.id,160)&&nonempty(v.reviewId,100)&&nonempty(v.quote,800)&&integer(v.start)&&integer(v.end)&&v.end>v.start&&v.end-v.start===Array.from(v.quote).length&&hash(v.textSha256)&&date(v.createdAt)&&strings(v.labels,146)&&text(v.sourceUrl,2000);
+const metric = (v:InsightMetric) => v&&nonempty(v.id,160)&&text(v.label,300)&&integer(v.value)&&integer(v.denominator)&&text(v.unit,40);
+const sameFields = (a:object,b:object,fields:string[]) => fields.every(k=>(a as Record<string,unknown>)[k]===(b as Record<string,unknown>)[k]);
+const sameEvidence = (a:InsightEvidence,b:InsightEvidence) => sameFields(a,b,["id","reviewId","quote","start","end","textSha256","createdAt","sourceUrl"])&&JSON.stringify(a.labels)===JSON.stringify(b.labels);
+const sameMetric = (a:InsightMetric,b:InsightMetric) => sameFields(a,b,["id","label","value","unit","denominator"]);
+const sameSource = (a:InsightSource,b:InsightSource) => sameFields(a,b,["source","state","from","to","observedAt","population","note"])&&JSON.stringify(a.metricIds)===JSON.stringify(b.metricIds);
 
 export function validateInsightGames(value:InsightGameList){
  if(!value||!(states.has(value.state)||value.state==="PARTIAL")||!text(value.message)||!Array.isArray(value.games)||value.games.length>20000||!Array.isArray(value.genres)||!value.genres.every(genre))return invalid();
@@ -39,25 +51,44 @@ export function validateInsightView(value:ReviewInsightView,appId:number,days:nu
  if(value.state!=="READY"&&value.state!=="NOT_ANALYZED")return value;
  if(!text(value.gameName)||!uuid(value.snapshotId)||!hash(value.contextDigest)||(snapshotId&&value.snapshotId!==snapshotId)||!date(value.asOf)||!value.window||!date(value.window.from)||!date(value.window.to)||Date.parse(value.window.from)>=Date.parse(value.window.to)||!text(value.qualityStatus,80)||!text(value.modelVersion,256)||!text(value.taxonomyVersion,80))return invalid();
  const c=value.counts;
- if(!c||!Object.values(c).every(integer)||c.analyzed!==c.labeled+c.noAspectPredicted||c.collected!==c.analyzed+c.failed+c.abstained)return invalid();
+ if(!c||![c.collected,c.analyzed,c.labeled,c.noAspectPredicted,c.failed,c.abstained].every(integer)||c.analyzed!==c.labeled+c.noAspectPredicted||c.collected!==c.analyzed+c.failed+c.abstained)return invalid();
  if(value.aspects.length>73||!value.aspects.every(a=>a&&text(a.leafId,160)&&text(a.label,300)&&text(a.category,300)&&[a.positiveOnly,a.negativeOnly,a.mixed,a.uniqueReviews].every(integer)&&a.uniqueReviews===a.positiveOnly+a.negativeOnly+a.mixed&&a.uniqueReviews<=c.analyzed)||new Set(value.aspects.map(a=>a.leafId)).size!==value.aspects.length)return invalid();
  if(value.evidence.length>6||!value.evidence.every(evidence)||!unique(value.evidence)||value.metrics.length>300||!value.metrics.every(metric)||!unique(value.metrics))return invalid();
  return value;
 }
-// The server owns citations and numeric metrics; never accept replacements
-// supplied by generated prose or by a response from another snapshot.
-export function validateInsightAnswer(value:InsightAnswer,request:InsightRequest,view:ReviewInsightView){
- if(!value||value.requestId!==request.requestId||value.questionId!==request.questionId||value.basis!=="GAME_REVIEW_SNAPSHOT"||typeof value.replayed!=="boolean"||value.appId!==request.appId||value.days!==request.days||value.snapshotId!==request.snapshotId||value.contextDigest!==request.contextDigest||!text(value.summary,6000)||!strings(value.limitations))return invalid();
- if(!Array.isArray(value.evidence)||!value.evidence.every(evidence)||!unique(value.evidence)||!Array.isArray(value.metrics)||!value.metrics.every(metric)||!unique(value.metrics))return invalid();
- for(const e of value.evidence){const source=view.evidence.find(s=>s.id===e.id);if(!source||["reviewId","quote","start","end","textSha256","createdAt","sourceUrl"].some(k=>source[k as keyof InsightEvidence]!==e[k as keyof InsightEvidence])||JSON.stringify(source.labels)!==JSON.stringify(e.labels))return invalid();}
- for(const m of value.metrics){const source=view.metrics.find(s=>s.id===m.id);if(!source||["label","value","unit","denominator"].some(k=>source[k as keyof InsightMetric]!==m[k as keyof InsightMetric]))return invalid();}
+
+function validSources(sources:InsightSource[],metrics:InsightMetric[],window?:ReviewInsightView["window"]){
+ if(!Array.isArray(sources)||!sources.length||sources.length>16||new Set(sources.map(s=>s?.source)).size!==sources.length)return false;
+ const ids=new Set(metrics.map(m=>m.id));
+ return sources.every(s=>s&&nonempty(s.source,160)&&nonempty(s.state,80)&&date(s.from)&&date(s.to)&&Date.parse(s.from)<Date.parse(s.to)
+  &&(!window||s.from===window.from&&s.to===window.to)&&(s.observedAt===null||date(s.observedAt))&&text(s.population,4000)&&text(s.note,4000)
+  &&strings(s.metricIds,64)&&new Set(s.metricIds).size===s.metricIds.length&&s.metricIds.every(id=>ids.has(id)))
+  &&metrics.every(m=>sources.some(s=>s.metricIds.includes(m.id)));
+}
+export function validateInsightPrepared(value:InsightPrepared,request:InsightContextRequest,view:ReviewInsightView){
+ if(!value||!sameFields(value,request,["appId","days","snapshotId","contextDigest","questionId"])||value.appId!==view.appId||value.days!==view.days||value.snapshotId!==view.snapshotId||value.contextDigest!==view.contextDigest
+  ||!hash(value.answerContextDigest)||!nonempty(value.questionText,400)||(request.questionId==="CUSTOM"&&value.questionText!==request.text)
+  ||!nonempty(value.retrievalPolicy,160)||!nonempty(value.retrievalMode,160)||typeof value.answerable!=="boolean"||!strings(value.limitations))return invalid();
+ if(!Array.isArray(value.evidence)||value.evidence.length>6||!value.evidence.every(evidence)||!unique(value.evidence)||value.answerable!==(value.evidence.length>0)
+  ||!Array.isArray(value.metrics)||value.metrics.length>64||!value.metrics.every(m=>metric(m)&&!m.id.startsWith("aspect."))||!unique(value.metrics)||!validSources(value.sources,value.metrics,view.window))return invalid();
+ return value;
+}
+// Paid responses must match this question's prepared sources, not the View's
+// default excerpts. Generated prose cannot replace observations or citations.
+export function validateInsightAnswer(value:InsightAnswer,request:InsightRequest,prepared:InsightPrepared){
+ if(!value||!sameFields(value,request,["requestId","questionId","appId","days","snapshotId","contextDigest","answerContextDigest"])||!sameFields(value,prepared,["appId","days","snapshotId","contextDigest","answerContextDigest","questionId","retrievalPolicy","retrievalMode"])
+  ||value.basis!=="GAME_REVIEW_SNAPSHOT"||typeof value.replayed!=="boolean"||!text(value.summary,6000)||!strings(value.limitations))return invalid();
+ if(!Array.isArray(value.evidence)||value.evidence.length!==prepared.evidence.length||!value.evidence.every(evidence)||!unique(value.evidence)
+  ||!Array.isArray(value.metrics)||value.metrics.length!==prepared.metrics.length||!value.metrics.every(metric)||!unique(value.metrics)||!validSources(value.sources,value.metrics)||value.sources.length!==prepared.sources.length)return invalid();
+ if(value.evidence.some(e=>!prepared.evidence.some(source=>sameEvidence(e,source)))||value.metrics.some(m=>!prepared.metrics.some(source=>sameMetric(m,source)))||value.sources.some(s=>!prepared.sources.some(source=>sameSource(s,source))))return invalid();
  const evidenceIds=new Set(value.evidence.map(e=>e.id)),metricIds=new Set(value.metrics.map(m=>m.id));
- for(const points of [value.observations,value.interpretations,value.causeCandidates,value.recommendations])if(!Array.isArray(points)||points.length>12||!points.every(p=>p&&text(p.text,2000)&&strings(p.evidenceIds,6)&&strings(p.metricIds,200)&&p.evidenceIds.every(id=>evidenceIds.has(id))&&p.metricIds.every(id=>metricIds.has(id))))return invalid();
+ for(const points of [value.observations,value.interpretations,value.causeCandidates,value.recommendations])if(!Array.isArray(points)||points.length>12||!points.every(p=>p&&text(p.text,2000)&&strings(p.evidenceIds,6)&&strings(p.metricIds,64)&&p.evidenceIds.every(id=>evidenceIds.has(id))&&p.metricIds.every(id=>metricIds.has(id))))return invalid();
  return value;
 }
 export const reviewInsightsApi={
  async games(signal?:AbortSignal){return validateInsightGames(await serviceApi.request<InsightGameList>("/api/v1/review-insights/games",{signal}));},
  async view(appId:number,days:number,snapshotId?:string,signal?:AbortSignal){const p=new URLSearchParams({days:String(days)});if(snapshotId)p.set("snapshotId",snapshotId);return validateInsightView(await serviceApi.request<ReviewInsightView>(`/api/v1/review-insights/games/${appId}?${p}`,{signal}),appId,days,snapshotId);},
  async status(signal?:AbortSignal){const v=await serviceApi.request<InsightChatStatus>("/api/v1/review-insights/chat/status",{signal});if(!v||typeof v.available!=="boolean"||!text(v.message)||!text(v.state,80)||v.accessPolicy!=="ADMIN_REVIEW_INSIGHTS"||v.maxCustomTextLength!==400||!Array.isArray(v.questions)||!v.questions.every(q=>q&&["SUMMARY","CAUSES","IMPROVEMENTS"].includes(q.id)&&text(q.text,400)))return invalid();return v;},
- async answer(request:InsightRequest,view:ReviewInsightView,account:string,signal?:AbortSignal){return validateInsightAnswer(await serviceApi.request<InsightAnswer>("/api/v1/review-insights/chat/answers",{method:"POST",body:request,account,signal,timeoutMs:35000}),request,view);}
+ async context(request:InsightContextRequest,view:ReviewInsightView,account:string,signal?:AbortSignal){return validateInsightPrepared(await serviceApi.request<InsightPrepared>("/api/v1/review-insights/chat/context",{method:"POST",body:request,account,signal,timeoutMs:20000}),request,view);},
+ async answer(request:InsightRequest,prepared:InsightPrepared,account:string,signal?:AbortSignal){return validateInsightAnswer(await serviceApi.request<InsightAnswer>("/api/v1/review-insights/chat/answers",{method:"POST",body:request,account,signal,timeoutMs:35000}),request,prepared);}
 };

@@ -26,3 +26,30 @@ test("shipped review snapshot renders unique counts, period changes and actual a
   expect(catalog.status()).toBe(200);
   expect((await catalog.json()).games).toHaveLength(1);
 });
+
+test("administrator prepares actual Spring source context without a paid key or answer request",async({page})=>{
+  test.skip(process.env.YOUTOPIA_REAL_E2E!=="true","Requires the isolated packaged-JAR runner");
+  let paidRequests=0;
+  page.on("request",r=>{if(new URL(r.url()).pathname==="/api/v1/review-insights/chat/answers")paidRequests++;});
+  await page.goto("/admin/login");
+  await page.getByLabel("관리자 로그인명",{exact:true}).fill("browser_operator");
+  await page.getByLabel("비밀번호",{exact:true}).fill("synthetic browser operator password 1234");
+  await page.getByRole("button",{name:"로그인",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"관리자 · 서비스 이용 현황"})).toBeVisible();
+  await page.goto("/review-insights?appId=570&days=7");
+  await page.getByLabel("선택한 리뷰 자료에 질문하기").fill("음악");
+  const preparation=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/review-insights/chat/context");
+  await page.getByRole("button",{name:"질문 보내기",exact:true}).click();
+  const response=await preparation;expect(response.status()).toBe(200);
+  const context=await response.json();
+  expect(context.answerable).toBe(true);
+  expect(context.metrics.every((m:{id:string})=>!m.id.startsWith("aspect."))).toBe(true);
+  expect(context.sources.map((s:{source:string})=>s.source).sort()).toEqual(["STEAM_CCU","STEAM_REVIEW_SNAPSHOT","YOUTUBE_PUBLISHED_VIDEO"]);
+  await expect(page.getByRole("heading",{name:"이 질문에 연결된 관측 자료"})).toBeVisible();
+  await expect(page.getByText(/무료 자료 준비를 마쳤습니다/)).toBeVisible();
+  expect(paidRequests).toBe(0);
+  await page.getByLabel("선택한 리뷰 자료에 질문하기").fill("quantumxyzunmatchedtopic");
+  await page.getByRole("button",{name:"질문 보내기",exact:true}).click();
+  await expect(page.getByText(/질문과 일치하는 원문을 찾지 못했습니다/)).toBeVisible();
+  expect(paidRequests).toBe(0);
+});

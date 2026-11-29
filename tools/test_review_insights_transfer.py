@@ -10,6 +10,7 @@ import socket
 import sys
 import tempfile
 import unittest
+import uuid
 from unittest.mock import patch
 
 
@@ -76,6 +77,20 @@ class TransferTest(unittest.TestCase):
         (self.artifact / (value['snapshotId'] + '.sha256')).write_text(checksum + '\n')
         entry['sha256'] = checksum
         (self.artifact / 'transfer-manifest.json').write_text(p.canonical(manifest) + '\n')
+
+    def artifact_from(self, name, values):
+        folder = self.root / name; folder.mkdir()
+        manifest = {'schema': p.TRANSFER_SCHEMA, 'labelSchema': FakePredictor.labels, 'snapshots': []}
+        for value in values:
+            value = copy.deepcopy(value); value['snapshotId'] = str(uuid.uuid4())
+            p.validate_snapshot(value, FakePredictor.labels)
+            sid = value['snapshotId']; raw = (p.canonical(value) + '\n').encode(); checksum = p.digest(raw)
+            (folder / (sid + '.json')).write_bytes(raw)
+            (folder / (sid + '.sha256')).write_text(checksum + '\n')
+            manifest['snapshots'].append({'snapshotId': sid, 'appId': value['game']['appId'],
+                'file': sid + '.json', 'sha256': checksum})
+        (folder / 'transfer-manifest.json').write_text(p.canonical(manifest) + '\n')
+        return folder
 
     def test_fake_steam_export_preserves_metadata_no_author_and_publishes_idempotently(self):
         result = self.export(); self.assertEqual(result['reviews'], 1)
@@ -156,7 +171,8 @@ class TransferTest(unittest.TestCase):
         self.export(); p.publish(self.artifact, self.destination)
         previous = (self.destination / 'current.json').read_bytes()
         immutable = {x.name: x.read_bytes() for x in self.destination.iterdir() if x.name.endswith(('.json', '.sha256')) and x.name != 'current.json'}
-        old = self.artifact; self.artifact = self.root / 'new-artifact'; self.export()
+        self.now += timedelta(hours=1)
+        self.artifact = self.root / 'new-artifact'; self.export()
         with patch.object(p.os, 'replace', side_effect=OSError('synthetic interrupted publish')):
             with self.assertRaises(OSError):
                 p.publish(self.artifact, self.destination)
@@ -167,12 +183,107 @@ class TransferTest(unittest.TestCase):
     def test_post_commit_fsync_failure_reports_changed_pointer_without_false_rollback_claim(self):
         self.export(); p.publish(self.artifact, self.destination)
         previous = (self.destination / 'current.json').read_bytes()
+        self.now += timedelta(hours=1)
         self.artifact = self.root / 'post-commit-artifact'; self.export()
         with patch.object(p, '_fsync_directory', side_effect=[None, OSError('synthetic post-rename fsync failure')]):
             result = p.publish(self.artifact, self.destination)
         self.assertEqual(result['status'], 'PUBLISHED_DURABILITY_UNCONFIRMED')
         self.assertNotEqual(previous, (self.destination / 'current.json').read_bytes())
         self.assertEqual(p.publish(self.artifact, self.destination)['status'], 'UNCHANGED')
+
+    def test_late_old_batch_and_later_generated_old_observation_cannot_rewind_current(self):
+        self.export(); older = self.artifact; old_value = p.load_artifact(older)[0][2]
+        p.publish(older, self.destination)
+        self.now += timedelta(hours=1); self.artifact = self.root / 'newer'; self.export()
+        newer_value = p.load_artifact(self.artifact)[0][2]
+        p.publish(self.artifact, self.destination)
+        current = (self.destination / 'current.json').read_bytes()
+        replay = p.publish(older, self.destination)
+        self.assertEqual((replay['status'], replay['staleSnapshots'], replay['promotedSnapshots']), ('UNCHANGED', 1, 0))
+        self.assertEqual(current, (self.destination / 'current.json').read_bytes())
+        delayed = copy.deepcopy(old_value); delayed['generatedAt'] = e.instant(self.now + timedelta(days=1))
+        archive = self.artifact_from('delayed-old-observation', [delayed])
+        before = {x.name: x.read_bytes() for x in archive.iterdir()}
+        archived = p.publish(archive, self.destination)
+        self.assertEqual((archived['status'], archived['staleSnapshots']), ('ARCHIVED', 1))
+        self.assertEqual(current, (self.destination / 'current.json').read_bytes())
+        self.assertTrue((self.destination / (p.load_artifact(archive)[0][2]['snapshotId'] + '.json')).is_file())
+        self.assertEqual(p.publish(archive, self.destination)['status'], 'UNCHANGED')
+        self.assertEqual(before, {x.name: x.read_bytes() for x in archive.iterdir()})
+        self.assertEqual(p._parse(current)['games']['570'], newer_value['snapshotId'])
+
+    def test_same_window_source_collection_orders_but_generation_time_does_not(self):
+        self.export(); base = p.load_artifact(self.artifact)[0][2]; p.publish(self.artifact, self.destination)
+        newer = copy.deepcopy(base); newer['source']['collectedAt'] = e.instant(self.now + timedelta(hours=2))
+        newer['generatedAt'] = e.instant(self.now + timedelta(hours=2))
+        newer_artifact = self.artifact_from('newer-source', [newer])
+        promoted = p.publish(newer_artifact, self.destination)
+        self.assertEqual((promoted['status'], promoted['promotedSnapshots']), ('PUBLISHED', 1))
+        current = (self.destination / 'current.json').read_bytes()
+        older = copy.deepcopy(base); older['source']['collectedAt'] = e.instant(self.now + timedelta(hours=1))
+        older['generatedAt'] = e.instant(self.now + timedelta(days=1))
+        archived = p.publish(self.artifact_from('older-source', [older]), self.destination)
+        self.assertEqual((archived['status'], archived['staleSnapshots']), ('ARCHIVED', 1))
+        self.assertEqual(current, (self.destination / 'current.json').read_bytes())
+
+    def test_same_window_model_threshold_window_and_source_changes_need_explicit_decision(self):
+        self.export(); base = p.load_artifact(self.artifact)[0][2]; p.publish(self.artifact, self.destination)
+        original = {x.name: x.read_bytes() for x in self.destination.iterdir()}
+        changes = (
+            (lambda x: x['model'].update(version='b' * 64), 'MODEL_CONFLICT'),
+            (lambda x: x['model'].update(threshold=.6), 'MODEL_CONFLICT'),
+            (lambda x: x['model'].update(id='different-model'), 'MODEL_CONFLICT'),
+            (lambda x: x['window'].update({'from': e.instant(self.now - timedelta(days=29))}), 'WINDOW_CONFLICT'),
+            (lambda x: x['source'].update(selection='PROVIDED_KOREAN_LIMITED'), 'SOURCE_POLICY_CONFLICT'),
+        )
+        for index, (change, error) in enumerate(changes):
+            with self.subTest(change=index):
+                value = copy.deepcopy(base); change(value)
+                value['source']['collectedAt'] = e.instant(self.now + timedelta(hours=1))
+                value['generatedAt'] = e.instant(self.now + timedelta(days=1))
+                incoming = self.artifact_from('policy-conflict-' + str(index), [value])
+                with self.assertRaisesRegex(ValueError, error):
+                    p.publish(incoming, self.destination)
+                self.assertEqual(original, {x.name: x.read_bytes() for x in self.destination.iterdir()})
+
+    def test_equal_observation_conflicting_content_fails_before_any_batch_write(self):
+        self.export(); base = p.load_artifact(self.artifact)[0][2]; p.publish(self.artifact, self.destination)
+        original = {x.name: x.read_bytes() for x in self.destination.iterdir()}
+        # A second game's valid update must not be partially published before a later conflict.
+        other = copy.deepcopy(base); other['game']['appId'] = 730
+        for index, change in enumerate((lambda x: x['game'].update(name='changed metadata'),
+                lambda x: x['reviews'][0].update(labels=[FakePredictor.labels[0]]),
+                lambda x: x['reviews'][0].update(playtimeTotalMinutes=999))):
+            with self.subTest(change=index):
+                conflict = copy.deepcopy(base); change(conflict)
+                conflict['generatedAt'] = e.instant(self.now + timedelta(hours=1))
+                incoming = self.artifact_from('content-conflict-' + str(index), [other, conflict])
+                with self.assertRaisesRegex(ValueError, 'SAME_OBSERVATION_CONTENT_CONFLICT'):
+                    p.publish(incoming, self.destination)
+                self.assertEqual(original, {x.name: x.read_bytes() for x in self.destination.iterdir()})
+
+    def test_same_payload_new_uuid_and_generation_is_archived_without_promoting(self):
+        self.export(); base = p.load_artifact(self.artifact)[0][2]; p.publish(self.artifact, self.destination)
+        current = (self.destination / 'current.json').read_bytes()
+        base['generatedAt'] = e.instant(self.now + timedelta(hours=1))
+        duplicate = self.artifact_from('equivalent-generation', [base])
+        result = p.publish(duplicate, self.destination)
+        self.assertEqual((result['status'], result['equivalentSnapshots'], result['promotedSnapshots']), ('ARCHIVED', 1, 0))
+        self.assertEqual(current, (self.destination / 'current.json').read_bytes())
+        self.assertEqual(p.publish(duplicate, self.destination)['status'], 'UNCHANGED')
+
+    def test_stale_game_does_not_block_another_games_new_snapshot(self):
+        self.export(); old = p.load_artifact(self.artifact)[0][2]
+        self.now += timedelta(hours=1); self.artifact = self.root / 'current-newer'; self.export()
+        latest = p.load_artifact(self.artifact)[0][2]; p.publish(self.artifact, self.destination)
+        other = copy.deepcopy(latest); other['game']['appId'] = 730
+        incoming = self.artifact_from('mixed-age-games', [old, other])
+        result = p.publish(incoming, self.destination)
+        self.assertEqual((result['status'], result['staleSnapshots'], result['promotedSnapshots']), ('PUBLISHED', 1, 1))
+        index = p._parse((self.destination / 'current.json').read_bytes())['games']
+        self.assertEqual(index['570'], latest['snapshotId'])
+        self.assertEqual(set(index), {'570', '730'})
+        self.assertEqual(p.publish(incoming, self.destination)['status'], 'UNCHANGED')
 
     def test_existing_index_does_not_self_approve_changed_label_schema_hash(self):
         self.export(); p.publish(self.artifact, self.destination)

@@ -2,6 +2,10 @@
 
 No network, database, model, credential, or training-data access is performed.
 Only current.json is replaceable. Existing snapshots and checksum files are not.
+Current is ordered per game by observation window.to, then source.collectedAt
+for the same window/model/source policy. generatedAt never establishes freshness.
+Same-window model changes or conflicting equal-rank contents require an explicit
+version decision; this tool provides no implicit model upgrade or rollback flag.
 """
 import argparse
 from contextlib import contextmanager
@@ -25,6 +29,7 @@ MAX_REVIEWS = 500
 MAX_SNAPSHOTS = 20
 MAX_INDEX_GAMES = 1000
 LABEL_SCHEMA_SHA256 = 'fd57280d3da50cb5c4c1ea4b8ff1e8308db7f404311696ba58cbd4d9ce3f562c'
+ORDERING_POLICY = 'observation-cutoff-then-same-window-source-collection-v1'
 SCRIPT_DIRECTORY = Path(__file__).resolve().parent
 REPOSITORY = next((parent for parent in (SCRIPT_DIRECTORY, *SCRIPT_DIRECTORY.parents)
     if (parent / '.git').is_file() or (parent / '.git/HEAD').is_file() or ((parent / 'pom.xml').is_file()
@@ -333,6 +338,40 @@ def _validate_index(value, directory, allowed):
     return value
 
 
+def _promotion(current, incoming):
+    """Return a per-game decision without changing either immutable snapshot.
+
+    A newly generated file is not newer evidence. Older observations are kept as
+    history; equal observation cutoffs require the same window and model. Only a
+    later source collection breaks an otherwise comparable tie. Equal source
+    times with different payloads are ambiguous, never decided by UUID/time of
+    inference. Fail before writing any member of the incoming batch.
+    """
+    if current['snapshotId'] == incoming['snapshotId']:
+        return 'CURRENT'
+    current_end, incoming_end = (_instant(value['window']['to']) for value in (current, incoming))
+    if incoming_end < current_end:
+        return 'STALE'
+    if incoming_end > current_end:
+        return 'PROMOTE'
+    if _instant(current['window']['from']) != _instant(incoming['window']['from']):
+        _error('SAME_CUTOFF_WINDOW_CONFLICT_EXPLICIT_VERSION_DECISION_REQUIRED')
+    if current['model'] != incoming['model']:
+        _error('SAME_WINDOW_MODEL_CONFLICT_EXPLICIT_VERSION_DECISION_REQUIRED')
+    if any(current['source'][key] != incoming['source'][key] for key in ('platform', 'selection', 'coverage')):
+        _error('SAME_WINDOW_SOURCE_POLICY_CONFLICT')
+    current_collected, incoming_collected = (_instant(value['source']['collectedAt']) for value in (current, incoming))
+    if incoming_collected < current_collected:
+        return 'STALE'
+    if incoming_collected > current_collected:
+        return 'PROMOTE'
+    ignored = {'snapshotId', 'generatedAt'}
+    if ({key: value for key, value in current.items() if key not in ignored}
+            == {key: value for key, value in incoming.items() if key not in ignored}):
+        return 'EQUIVALENT'
+    _error('SAME_OBSERVATION_CONTENT_CONFLICT_EXPLICIT_VERSION_DECISION_REQUIRED')
+
+
 @contextmanager
 def _lock(directory):
     lock_path = directory / '.publish.lock'; _no_symlinks(lock_path)
@@ -361,6 +400,7 @@ def publish(source, destination, taxonomy=None):
             'schema': INDEX_SCHEMA, 'games': {}}
         old_raw = _read_file(current, 1024 * 1024) if current.exists() else None
         next_index = {'schema': INDEX_SCHEMA, 'games': dict(index['games'])}; created = 0; reused = 0
+        decisions = {'PROMOTE': 0, 'STALE': 0, 'EQUIVALENT': 0, 'CURRENT': 0}
         # Preflight every immutable collision before writing any new member.
         for name, raw, value, checksum in snapshots:
             target = destination / name; sidecar = destination / (value['snapshotId'] + '.sha256')
@@ -370,7 +410,12 @@ def publish(source, destination, taxonomy=None):
             if sidecar.exists() or sidecar.is_symlink():
                 if _read_file(sidecar, 65).decode('ascii').strip() != checksum:
                     _error('IMMUTABLE_CHECKSUM_COLLISION')
-            next_index['games'][str(value['game']['appId'])] = value['snapshotId']
+            app = str(value['game']['appId']); current_id = index['games'].get(app)
+            decision = (_promotion(_parse(_read_file(destination / (current_id + '.json'))), value)
+                        if current_id is not None else 'PROMOTE')
+            decisions[decision] += 1
+            if decision == 'PROMOTE':
+                next_index['games'][app] = value['snapshotId']
         if len(next_index['games']) > MAX_INDEX_GAMES:
             _error('CURRENT_INDEX_GAME_LIMIT')
         for name, raw, value, checksum in snapshots:
@@ -383,9 +428,12 @@ def publish(source, destination, taxonomy=None):
                 _new_file(sidecar, (checksum + '\n').encode('ascii'))
         _fsync_directory(destination)
         encoded = (canonical(next_index) + '\n').encode('utf-8')
+        outcome = {'publishedSnapshots': created, 'reusedSnapshots': reused,
+            'gamesInIndex': len(next_index['games']), 'indexSha256': digest(encoded),
+            'orderingPolicy': ORDERING_POLICY, 'promotedSnapshots': decisions['PROMOTE'],
+            'staleSnapshots': decisions['STALE'], 'equivalentSnapshots': decisions['EQUIVALENT']}
         if old_raw == encoded:
-            return {'status': 'UNCHANGED', 'publishedSnapshots': created, 'reusedSnapshots': reused,
-                    'gamesInIndex': len(next_index['games']), 'indexSha256': digest(encoded)}
+            return {'status': 'ARCHIVED' if created else 'UNCHANGED', **outcome}
         fd, temporary = tempfile.mkstemp(prefix='.current-', suffix='.tmp', dir=destination)
         temp_path = Path(temporary)
         try:
@@ -397,15 +445,12 @@ def publish(source, destination, taxonomy=None):
             except OSError:
                 # Rename is the publication commit. Reporting a generic failure here
                 # would falsely imply that the previous pointer still owns the name.
-                return {'status': 'PUBLISHED_DURABILITY_UNCONFIRMED', 'publishedSnapshots': created,
-                    'reusedSnapshots': reused, 'gamesInIndex': len(next_index['games']),
-                    'indexSha256': digest(encoded),
+                return {'status': 'PUBLISHED_DURABILITY_UNCONFIRMED', **outcome,
                     'message': 'The new index is visible; directory durability could not be confirmed. Do not assume rollback.'}
         finally:
             if temp_path.exists():
                 temp_path.unlink()
-        return {'status': 'PUBLISHED', 'publishedSnapshots': created, 'reusedSnapshots': reused,
-                'gamesInIndex': len(next_index['games']), 'indexSha256': digest(encoded)}
+        return {'status': 'PUBLISHED', **outcome}
 
 
 def main(argv=None):

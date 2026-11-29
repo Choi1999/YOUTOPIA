@@ -4,63 +4,117 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.youtopia.account.AccountProblem;
 import com.youtopia.chat.*;
 import com.youtopia.insights.*;
+import com.youtopia.insights.InsightContext.*;
+import com.youtopia.insights.ReviewInsights.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class InsightChatServiceTest {
-    private final ReviewInsightService insights=mock(ReviewInsightService.class);private final ChatBudget budget=mock(ChatBudget.class);
-    private final ChatBudget.Lease lease=mock(ChatBudget.Lease.class);private final InsightChatProvider provider=mock(InsightChatProvider.class);
-    private final ObjectMapper json=new ObjectMapper().findAndRegisterModules();private final UUID owner=UUID.randomUUID(),request=UUID.randomUUID();
-    private InsightChatService service;
-    @BeforeEach void setup(){service=new InsightChatService(insights,budget,provider,InsightChatFixtures.settings(),json);when(insights.view(570,7,InsightChatFixtures.SNAPSHOT)).thenReturn(InsightChatFixtures.view());when(budget.open()).thenReturn(lease);when(provider.answer(any())).thenReturn(InsightChatFixtures.result());}
-    private InsightChatService.Answer answer(){return service.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.SUMMARY,null);}
-    @Test void unavailableUnlabeledOrUnquotedViewsDoNotReserveOrCallProvider(){
-        for(var view:List.of(InsightChatFixtures.state("NOT_ANALYZED",1,InsightChatFixtures.view().evidence()),InsightChatFixtures.state("READY",0,InsightChatFixtures.view().evidence()),InsightChatFixtures.state("READY",1,List.of()))){
-            when(insights.view(anyLong(),anyInt(),any())).thenReturn(view);assertThatThrownBy(this::answer).isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("INSIGHT_DATA_NOT_READY");
+    private final ReviewInsightService insights=mock(ReviewInsightService.class);private final InsightObservationService observations=mock(InsightObservationService.class);
+    private final ChatBudget budget=mock(ChatBudget.class);private final ChatBudget.Lease lease=mock(ChatBudget.Lease.class);
+    private final InsightChatProvider provider=mock(InsightChatProvider.class);private final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
+    private final UUID owner=UUID.randomUUID(),request=UUID.randomUUID();private InsightChatService service;
+    @BeforeEach void setup(){
+        service=new InsightChatService(insights,observations,budget,provider,InsightChatFixtures.settings(),json);
+        when(insights.view(570,7,InsightChatFixtures.SNAPSHOT)).thenReturn(InsightChatFixtures.view());
+        when(insights.retrieve(eq(570L),eq(7),eq(InsightChatFixtures.SNAPSHOT),anyString())).thenReturn(InsightChatFixtures.retrieval());
+        when(observations.facts(any())).thenReturn(InsightChatFixtures.facts());when(budget.open()).thenReturn(lease);
+        when(provider.answer(any())).thenReturn(InsightChatFixtures.result());
+    }
+    private Prepared prepare(){return service.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.SUMMARY,null);}
+    private InsightChatService.Answer answer(){return answer(prepare().answerContextDigest());}
+    private InsightChatService.Answer answer(String digest){return service.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,digest,InsightQuestion.SUMMARY,null);}
+    @Test void freePreparationWorksWithDisabledProviderAndNoBudgetAndIsDeterministic(){
+        var disabled=new InsightChatService(insights,observations,budget,provider,new InsightChatSettings(false,"","gpt-6-luna"),json);
+        var first=disabled.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.SUMMARY,null);
+        assertThat(first.answerable()).isTrue();assertThat(first.answerContextDigest()).matches("[0-9a-f]{64}");
+        var facts=InsightChatFixtures.facts();var reversedMetrics=new ArrayList<>(facts.metrics());Collections.reverse(reversedMetrics);var reversedSources=new ArrayList<>(facts.sources());Collections.reverse(reversedSources);
+        when(observations.facts(any())).thenReturn(new ObservationFacts(reversedMetrics,reversedSources));
+        assertThat(disabled.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.SUMMARY,null)).isEqualTo(first);
+        verifyNoInteractions(budget,provider);verify(insights,times(2)).retrieve(570,7,InsightChatFixtures.SNAPSHOT,"");
+    }
+    @Test void modelFailureAndEmptyPredictionsDoNotHideRawSearchResults(){
+        for(var view:List.of(InsightChatFixtures.state("NOT_ANALYZED",0,List.of()),InsightChatFixtures.state("READY",0,List.of()))){
+            when(insights.view(anyLong(),anyInt(),any())).thenReturn(view);assertThat(prepare().answerable()).isTrue();
         }
         verifyNoInteractions(budget,provider);
     }
-    @Test void staleContextAndInvalidCustomQuestionCannotReachBudget(){
-        assertThatThrownBy(()->service.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,"f".repeat(64),InsightQuestion.SUMMARY,null)).isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("INSIGHT_CONTEXT_CHANGED");
-        assertThatThrownBy(()->service.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.CUSTOM," ")).isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(budget,provider);
+    @Test void missingSnapshotStaleBaseAndInvalidQuestionDoNotReadObservationsOrBudget(){
+        when(insights.view(anyLong(),anyInt(),any())).thenReturn(InsightChatFixtures.state("NOT_CONFIGURED",0,List.of()));
+        assertThatThrownBy(this::prepare).isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("INSIGHT_DATA_NOT_READY");
+        when(insights.view(anyLong(),anyInt(),any())).thenReturn(InsightChatFixtures.view());
+        assertThatThrownBy(()->service.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,"f".repeat(64),InsightQuestion.SUMMARY,null)).isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("INSIGHT_CONTEXT_CHANGED");
+        assertThatThrownBy(()->service.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.CUSTOM," ")).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(observations,budget,provider);
     }
-    @Test void customQuestionLimitCountsUnicodeCodepointsAndPreservesLiteralBindingText(){
-        String text="😀".repeat(400);assertThat(InsightQuestion.CUSTOM.input(text)).isEqualTo(text);
-        assertThatThrownBy(()->InsightQuestion.CUSTOM.input(text+"😀")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(()->InsightQuestion.CUSTOM.input("\uD800")).isInstanceOf(IllegalArgumentException.class);
-        assertThat(InsightQuestion.CUSTOM.input(" 질문 ")).isEqualTo(" 질문 ");
+    @Test void changedObservedValueOrSourceAvailabilityRejectsStalePreparedDigestBeforeReservation(){
+        var prior=prepare();var facts=InsightChatFixtures.facts();
+        var changed=new ArrayList<>(facts.metrics());changed.set(0,new Metric("steam.ccu.lastObserved","마지막 관측 CCU",101,"players",0));
+        when(observations.facts(any())).thenReturn(new ObservationFacts(changed,facts.sources()));
+        assertThatThrownBy(()->answer(prior.answerContextDigest())).isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("INSIGHT_CONTEXT_CHANGED");
+        when(observations.facts(any())).thenReturn(new ObservationFacts(facts.metrics(),List.of(new SourceFact("STEAM_CCU","SOURCE_UNAVAILABLE",InsightChatFixtures.NOW.minusSeconds(7*86400),InsightChatFixtures.NOW,null,"기간 내 저장 관측",List.of(),"원천 일시 오류"))));
+        assertThatThrownBy(()->answer(prior.answerContextDigest())).isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("INSIGHT_CONTEXT_CHANGED");verifyNoInteractions(budget,provider);
     }
-    @Test void successfulStructuredResponseHasServerOnlyQuotesAndSharedBudgetContext(){
-        var answer=answer();assertThat(answer.basis()).isEqualTo("GAME_REVIEW_SNAPSHOT");assertThat(answer.evidence()).isEqualTo(InsightChatFixtures.view().evidence());
-        assertThat(answer.metrics()).isEqualTo(InsightChatFixtures.view().metrics());assertThat(answer.replayed()).isFalse();
-        assertThat(answer.limitations()).anyMatch(v->v.contains("미확정 가설")).anyMatch(v->v.contains("숙련도"));
-        var binding=org.mockito.ArgumentCaptor.forClass(String.class);verify(lease).reserve(eq(request),eq(owner),eq(ChatQuestion.JOINT_SIGNALS),binding.capture());assertThat(binding.getValue()).matches("[0-9a-f]{64}");
-        verify(provider).answer(argThat(c->c.view().snapshotId().equals(InsightChatFixtures.SNAPSHOT)&&c.aspects().size()<=12&&c.evidence().size()<=6));
+    @Test void noRelevantCustomEvidenceIsFreeAndCannotReachPaidProvider(){
+        when(insights.retrieve(eq(570L),eq(7),eq(InsightChatFixtures.SNAPSHOT),eq("찾지 못할 질문"))).thenReturn(new Retrieval("NO_RELEVANT_EVIDENCE","review-lexical-v2","LEXICAL_QUERY",List.of(),List.of("검색어 일치 원문 없음")));
+        var prepared=service.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.CUSTOM,"찾지 못할 질문");
+        assertThat(prepared.answerable()).isFalse();assertThat(prepared.evidence()).isEmpty();
+        assertThatThrownBy(()->service.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,prepared.answerContextDigest(),InsightQuestion.CUSTOM,"찾지 못할 질문"))
+            .isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("INSIGHT_EVIDENCE_NOT_FOUND");verifyNoInteractions(budget,provider);
+    }
+    @Test void successfulResponseUsesQuestionRetrievedServerEvidenceAndActualMetrics(){
+        var answer=answer();assertThat(answer.basis()).isEqualTo("GAME_REVIEW_SNAPSHOT");assertThat(answer.evidence()).isEqualTo(InsightChatFixtures.retrieval().evidence());
+        assertThat(answer.metrics()).extracting(Metric::id).doesNotContain("aspect.SOUND.MUSIC_BGM.uniqueReviews");
+        assertThat(answer.sources()).hasSize(3);assertThat(answer.answerContextDigest()).isEqualTo(prepare().answerContextDigest());assertThat(answer.retrievalMode()).isEqualTo("REPRESENTATIVE_SAMPLE");
+        assertThat(answer.sources()).anyMatch(s->s.source().equals("STEAM_REVIEW_SNAPSHOT")&&s.observedAt()==null&&s.note().contains("수집 시각은 이 문맥에서 미상"));
+        assertThat(answer.replayed()).isFalse();assertThat(answer.limitations()).anyMatch(v->v.contains("미확정 가설")).anyMatch(v->v.contains("숙련도"));
+        verify(lease).reserve(eq(request),eq(owner),eq(ChatQuestion.JOINT_SIGNALS),matches("[0-9a-f]{64}"));
+        verify(provider).answer(argThat(c->c.prepared().answerContextDigest().equals(answer.answerContextDigest())&&c.evidence().size()<=6));
         verify(lease).finish(eq(request),argThat(value->value.contains("causeCandidates")&&!value.contains("sourceUrl")),isNull());
     }
-    @Test void cachedStructuredResponseIsValidatedAndDoesNotCallProviderAgain()throws Exception {
+    @Test void customAnswerCanCiteNewQuestionExcerptOutsideDefaultViewSelection(){
+        var original=InsightChatFixtures.view().evidence().getFirst();
+        var retrieved=new Evidence("question-excerpt",original.reviewId(),"저장 오류 때문에 진행이 사라졌다",0,18,original.textSha256(),original.createdAt(),List.of(),original.sourceUrl());
+        when(insights.retrieve(570,7,InsightChatFixtures.SNAPSHOT,"저장 오류"))
+            .thenReturn(new Retrieval("READY","review-lexical-v2","QUESTION_LEXICAL",List.of(retrieved),List.of("어휘 일치 검색")));
+        var good=InsightChatFixtures.result();var point=new InsightChatProvider.Point("검색된 원문에 저장 관련 불만이 있습니다.",List.of("question-excerpt"),List.of());
+        when(provider.answer(any())).thenReturn(new InsightChatProvider.Result(good.summary(),List.of(point),List.of(),List.of(),List.of(),good.limitations()));
+        var prepared=service.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.CUSTOM,"저장 오류");
+        var answer=service.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,prepared.answerContextDigest(),InsightQuestion.CUSTOM,"저장 오류");
+        assertThat(answer.evidence()).containsExactly(retrieved);assertThat(answer.retrievalMode()).isEqualTo("QUESTION_LEXICAL");
+        assertThat(answer.evidence()).doesNotContainAnyElementsOf(InsightChatFixtures.view().evidence());
+    }
+    @Test void unavailableExternalSourcesStillAllowSourceReviewAnswerWithoutInventedMetrics(){
+        when(observations.facts(any())).thenReturn(new ObservationFacts(List.of(),List.of(new SourceFact("STEAM_CCU","NOT_CONFIGURED",InsightChatFixtures.NOW.minusSeconds(7*86400),InsightChatFixtures.NOW,null,"저장 관측",List.of(),"원천 미설정"))));
+        var answer=answer();assertThat(answer.metrics()).extracting(Metric::id).containsExactly("reviews.analyzed");
+        assertThat(answer.sources()).anyMatch(s->s.source().equals("STEAM_CCU")&&s.state().equals("NOT_CONFIGURED")&&s.metricIds().isEmpty());
+    }
+    @Test void cachedResultUsesSamePreparedContextAndDoesNotCallProviderAgain()throws Exception {
         when(lease.find(eq(request),eq(owner),eq(ChatQuestion.JOINT_SIGNALS),anyString())).thenReturn(new ChatBudget.Attempt(request,owner,ChatQuestion.JOINT_SIGNALS,1,"SUCCESS",json.writeValueAsString(InsightChatFixtures.result()),null,"a".repeat(64)));
         assertThat(answer().replayed()).isTrue();verifyNoInteractions(provider);verify(lease,never()).reserve(any(),any(),any(),anyString());
     }
+    @Test void invalidModelMetricInObservationFactsIsRejectedBeforeBudget(){
+        when(observations.facts(any())).thenReturn(new ObservationFacts(InsightChatFixtures.view().metrics(),List.of()));
+        assertThatThrownBy(this::prepare).isInstanceOf(ChatFailure.class);verifyNoInteractions(budget,provider);
+    }
     @Test void inventedReferenceNumericPollutionAndDirectCausalClaimAreRejected(){
         for(String text:List.of("관측치는 999입니다.","이것이 원인입니다.","https://example.invalid")){
-            var result=InsightChatFixtures.result();when(provider.answer(any())).thenReturn(new InsightChatProvider.Result(text,result.observations(),result.interpretations(),result.causeCandidates(),result.recommendations(),result.limitations()));
+            var good=InsightChatFixtures.result();when(provider.answer(any())).thenReturn(new InsightChatProvider.Result(text,good.observations(),good.interpretations(),good.causeCandidates(),good.recommendations(),good.limitations()));
             assertThatThrownBy(this::answer).isInstanceOf(ChatFailure.class);
         }
         var good=InsightChatFixtures.result();when(provider.answer(any())).thenReturn(new InsightChatProvider.Result(good.summary(),List.of(new InsightChatProvider.Point("합성 설명",List.of("invented"),List.of())),List.of(),List.of(),List.of(),List.of()));
         assertThatThrownBy(this::answer).isInstanceOf(ChatFailure.class);verify(lease,times(4)).finish(eq(request),isNull(),any(ChatFailure.class));
     }
-    @Test void structurallyValidButOversizedAnswerCannotEnterSharedReceipt(){
-        var point=new InsightChatProvider.Point("합성 설명 ".repeat(70),List.of("evidence-a"),List.of("aspect.SOUND.MUSIC_BGM.uniqueReviews"));
-        var points=List.of(point,point,point);when(provider.answer(any())).thenReturn(new InsightChatProvider.Result("합성 ".repeat(220),points,points,points,points,List.of("한계 ".repeat(95),"한계 ".repeat(95),"한계 ".repeat(95),"한계 ".repeat(95),"한계 ".repeat(95))));
+    @Test void oversizedResponseCannotEnterSharedReceipt(){
+        var point=new InsightChatProvider.Point("합성 설명 ".repeat(70),List.of("evidence-a"),List.of("reviews.analyzed"));var points=List.of(point,point,point);
+        when(provider.answer(any())).thenReturn(new InsightChatProvider.Result("합성 ".repeat(220),points,points,points,points,List.of("한계 ".repeat(95),"한계 ".repeat(95),"한계 ".repeat(95),"한계 ".repeat(95),"한계 ".repeat(95))));
         assertThatThrownBy(this::answer).isInstanceOf(ChatFailure.class);verify(lease).finish(eq(request),isNull(),any(ChatFailure.class));
     }
-    @Test void disabledSettingsDoNotReadSnapshotOrBudget(){
-        var disabled=new InsightChatService(insights,budget,provider,new InsightChatSettings(false,"","gpt-6-luna"),json);
-        assertThat(disabled.readiness(owner)).isEqualTo("MAINTENANCE");assertThatThrownBy(()->disabled.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.SUMMARY,null)).isInstanceOf(ChatFailure.class);
-        verifyNoInteractions(insights,budget,provider);assertThat(InsightChatFixtures.settings().toString()).doesNotContain(InsightChatFixtures.KEY);
+    @Test void customQuestionLengthCountsUnicodeCodepointsAndPreservesLiteralText(){
+        String text="😀".repeat(400);assertThat(InsightQuestion.CUSTOM.input(text)).isEqualTo(text);
+        assertThatThrownBy(()->InsightQuestion.CUSTOM.input(text+"😀")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->InsightQuestion.CUSTOM.input("\uD800")).isInstanceOf(IllegalArgumentException.class);assertThat(InsightQuestion.CUSTOM.input(" 질문 ")).isEqualTo(" 질문 ");
     }
 }

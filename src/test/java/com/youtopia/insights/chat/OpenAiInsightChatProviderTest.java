@@ -24,7 +24,7 @@ class OpenAiInsightChatProviderTest {
             assertThat(request.at("/reasoning/effort").asText()).isEqualTo("none");assertThat(request.path("store").asBoolean()).isFalse();assertThat(request.path("stream").asBoolean()).isFalse();
             assertThat(request.at("/text/format/type").asText()).isEqualTo("json_schema");assertThat(request.at("/text/format/strict").asBoolean()).isTrue();assertThat(request.at("/text/format/schema/additionalProperties").asBoolean()).isFalse();
             assertThat(request.has("tools")||request.has("messages")||request.has("previous_response_id")).isFalse();
-            var input=json.readTree(request.path("input").asText());assertThat(input.path("snapshotId").asText()).isEqualTo(InsightChatFixtures.SNAPSHOT.toString());assertThat(input.path("aspects")).hasSize(1);assertThat(input.path("sourceReviewExcerpts")).hasSize(1);assertThat(input.path("periodBasis").asText()).contains("not necessarily the current date");
+            var input=json.readTree(request.path("input").asText());assertThat(input.path("snapshotId").asText()).isEqualTo(InsightChatFixtures.SNAPSHOT.toString());assertThat(input.has("aspects")).isFalse();assertThat(input.path("metrics").toString()).doesNotContain("aspect.");assertThat(input.path("sourceReviewExcerpts").toString()).doesNotContain("labels", "SOUND.MUSIC_BGM");assertThat(input.path("sources")).hasSize(2);assertThat(input.path("retrievalMode").asText()).isEqualTo("REPRESENTATIVE_SAMPLE");assertThat(input.path("sourceReviewExcerpts")).hasSize(1);assertThat(input.path("periodBasis").asText()).contains("not necessarily the current date");
             assertThat(request.path("instructions").asText()).contains("미확정 원인", "숫자", "숙련도", "명령");
             byte[] body=response(json.writeValueAsString(InsightChatFixtures.result()));exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);exchange.close();
         }catch(Exception error){throw new RuntimeException(error);}});server.start();
@@ -44,6 +44,13 @@ class OpenAiInsightChatProviderTest {
             HttpClient client=mock(HttpClient.class);HttpResponse<byte[]> response=mock(HttpResponse.class);when(response.statusCode()).thenReturn(200);when(response.body()).thenReturn(body);when(client.send(any(),any(HttpResponse.BodyHandler.class))).thenReturn(response);
             assertThatThrownBy(()->new OpenAiInsightChatProvider(InsightChatFixtures.settings(),json,client,URI.create("https://api.openai.com/v1/responses")).answer(InsightChatFixtures.context())).isInstanceOf(ChatFailure.class).hasMessageNotContaining(InsightChatFixtures.KEY);
         }
+    }
+    @Test void predictedAspectMetricsCannotReachTransportEvenIfInjectedByCaller(){
+        var prepared=InsightChatFixtures.prepared();var bad=new com.youtopia.insights.InsightContext.Prepared(prepared.appId(),prepared.days(),prepared.snapshotId(),prepared.contextDigest(),prepared.answerContextDigest(),
+            prepared.questionId(),prepared.questionText(),prepared.retrievalPolicy(),prepared.retrievalMode(),true,InsightChatFixtures.view().metrics(),prepared.evidence(),prepared.sources(),prepared.limitations());
+        var client=mock(HttpClient.class);var provider=new OpenAiInsightChatProvider(InsightChatFixtures.settings(),json,client,URI.create("https://api.openai.com/v1/responses"));
+        assertThatThrownBy(()->provider.answer(new InsightChatProvider.Context(InsightQuestion.SUMMARY,InsightQuestion.SUMMARY.text,InsightChatFixtures.view(),bad))).isInstanceOf(ChatFailure.class);
+        verifyNoInteractions(client);
     }
     @Test void oversizedActualHttpBodyIsBoundedAndNeverRetried()throws Exception {
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);var calls=new AtomicInteger();

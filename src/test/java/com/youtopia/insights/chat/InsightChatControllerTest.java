@@ -21,11 +21,24 @@ class InsightChatControllerTest {
             .andExpect(jsonPath("$.available").value(true)).andExpect(jsonPath("$.accessPolicy").value("ADMIN_REVIEW_INSIGHTS")).andExpect(jsonPath("$.maxCustomTextLength").value(400)).andExpect(jsonPath("$.questions.length()").value(3)).andExpect(jsonPath("$.questions[2].id").value("IMPROVEMENTS"));
         verify(access).require(any());
     }
+    @Test void freeContextUsesSameAccessGateWithoutStatusOrProviderConfiguration()throws Exception {
+        when(service.prepare(eq(owner),eq(570L),eq(7),eq(InsightChatFixtures.SNAPSHOT),eq(InsightChatFixtures.DIGEST),eq(InsightQuestion.SUMMARY),isNull())).thenReturn(InsightChatFixtures.prepared());
+        http.perform(post("/api/v1/review-insights/chat/context").contentType("application/json").content(new ObjectMapper().writeValueAsString(java.util.Map.of("appId",570,"days",7,"snapshotId",InsightChatFixtures.SNAPSHOT,"contextDigest",InsightChatFixtures.DIGEST,"questionId","SUMMARY"))))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.answerable").value(true)).andExpect(jsonPath("$.answerContextDigest").value("d".repeat(64)));
+        verify(service,never()).readiness(any());verify(access).require(any());
+    }
+    @Test void paidAnswerRequiresPreparedDigestAndExpiredContextAccessIsDenied()throws Exception {
+        String body=new ObjectMapper().writeValueAsString(java.util.Map.of("requestId",UUID.randomUUID(),"appId",570,"days",7,"snapshotId",InsightChatFixtures.SNAPSHOT,"contextDigest",InsightChatFixtures.DIGEST,"questionId","SUMMARY"));
+        http.perform(post("/api/v1/review-insights/chat/answers").contentType("application/json").content(body)).andExpect(status().isBadRequest());
+        when(access.require(any())).thenThrow(AccountProblem.invalid());
+        http.perform(post("/api/v1/review-insights/chat/context").contentType("application/json").content(new ObjectMapper().writeValueAsString(java.util.Map.of("appId",570,"days",7,"snapshotId",InsightChatFixtures.SNAPSHOT,"contextDigest",InsightChatFixtures.DIGEST,"questionId","SUMMARY")))).andExpect(status().isUnauthorized());
+        verify(service,never()).answer(any(),any(),anyLong(),anyInt(),any(),any(),any(),any(),any());
+    }
     @Test void unknownQueryInvalidBodyAndExpiredAccessCannotCallProviderService()throws Exception {
         http.perform(get("/api/v1/review-insights/chat/status?model=client-model")).andExpect(status().isBadRequest());
         http.perform(post("/api/v1/review-insights/chat/answers").contentType("application/json").content("{\"appId\":0}")).andExpect(status().isBadRequest());
         when(access.require(any())).thenThrow(AccountProblem.invalid());
         http.perform(get("/api/v1/review-insights/chat/status")).andExpect(status().isUnauthorized());
-        verify(service,never()).answer(any(),any(),anyLong(),anyInt(),any(),any(),any(),any());
+        verify(service,never()).answer(any(),any(),anyLong(),anyInt(),any(),any(),any(),any(),any());
     }
 }
