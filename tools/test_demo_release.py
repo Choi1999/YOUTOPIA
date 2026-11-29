@@ -1,0 +1,185 @@
+"""Isolated source archives and synthetic external inputs; no server, keys or provider calls."""
+import base64
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+spec = importlib.util.spec_from_file_location('demo_release_test_subject', HERE / 'demo_release.py')
+d = importlib.util.module_from_spec(spec);spec.loader.exec_module(d)
+
+
+class FrozenDemoTests(unittest.TestCase):
+    def setUp(self):
+        # Persistent-looking workspace fixture; the real env validator deliberately rejects /tmp snapshots.
+        self.temp = tempfile.TemporaryDirectory(prefix='frozen-demo-test-', dir=ROOT.parent)
+        self.root = Path(self.temp.name).resolve()
+        self.reference = self.root / 'git-reference';self.reference.mkdir()
+        files = ['deploy/coexist/prepare-runtime-config.py', 'deploy/coexist/control_contract.py',
+                 'deploy/coexist/app-input.example.json', 'tools/demo_release.py']
+        for name in files:
+            target = self.reference / name;target.parent.mkdir(parents=True, exist_ok=True);shutil.copyfile(ROOT / name, target)
+        (self.reference / 'main.txt').write_text('unchanged synthetic source\n')
+        def git(*args):
+            return subprocess.check_output(['git', '-C', str(self.reference), *args], stderr=subprocess.DEVNULL)
+        git('init', '-q');git('add', '.')
+        git('-c', 'user.name=Synthetic Test', '-c', 'user.email=synthetic@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'synthetic fixture')
+        self.commit = git('rev-parse', 'HEAD').decode().strip()
+        self.source = self.root / 'source';shutil.copytree(self.reference, self.source, ignore=shutil.ignore_patterns('.git'))
+        self.release = self.root / 'release';(self.release / 'frontend').mkdir(parents=True)
+        (self.release / 'app.jar').write_bytes(b'synthetic prebuilt reference, never executed')
+        (self.release / 'frontend/index.html').write_text('<p>synthetic</p>')
+        self.manifest = {'source_sha': self.commit, 'files': d.inventory(self.release)}
+        (self.release / 'manifest.json').write_bytes(d.canonical(self.manifest) + b'\n')
+        self.manifest_sha = d.file_hash(self.release / 'manifest.json')
+        self.anchor = self.root / 'source-seal.json'
+        self.sealed = d.seal(self.source, self.release, self.manifest_sha, self.anchor, self.reference)
+        self.runtime = self.root / 'runtime';self.runtime.mkdir();(self.runtime / 'logs').mkdir();(self.runtime / 'exports').mkdir()
+        self.app = json.loads((ROOT / 'deploy/coexist/app-input.example.json').read_text())
+        for key in self.app:
+            if key.endswith('_DB_PASSWORD') and 'PRIVACY' not in key:
+                self.app[key] = 'synthetic-DB-secret-never-real'
+        self.app.update(YOUTOPIA_ACCOUNTS_ENABLED='true', YOUTOPIA_CONTROL_ENABLED='true',
+            YOUTOPIA_SESSION_REDIS_PASSWORD='synthetic-redis-secret-at-least-32bytes',
+            YOUTOPIA_ACCOUNT_HMAC_KEY=base64.b64encode(b'A'*32).decode(),
+            YOUTOPIA_CONTROL_HMAC_KEY=base64.b64encode(b'B'*32).decode(),
+            YOUTOPIA_INSIGHTS_DIRECTORY=str(self.runtime / 'exports'),
+            YOUTOPIA_CHAT_OPENAI_API_KEY='synthetic-api-key-never-real')
+        self.config = {'schema': d.RUNTIME_SCHEMA, 'runtime_root': str(self.runtime), 'app_input_file': str(self.runtime / 'input.json'),
+            'environment_file': str(self.runtime / 'app.env'), 'environment_output_file': str(self.runtime / 'new.env'),
+            'python_executable': str(Path(sys.executable).resolve()), 'java_executable': str(Path(sys.executable).resolve()),
+            'snapshot_directory': str(self.runtime / 'exports'), 'log_directory': str(self.runtime / 'logs')}
+        self.config_file = self.runtime / 'demo.json'
+        self.write_runtime()
+    def tearDown(self):
+        self.temp.cleanup()
+    def write_runtime(self):
+        app = self.runtime / 'input.json';app.write_text(json.dumps(self.app));app.chmod(0o600)
+        with d.source_module(self.source, 'prepare-runtime-config') as validator:
+            env = validator.encode(self.app)
+        (self.runtime / 'app.env').write_text(env);(self.runtime / 'app.env').chmod(0o600)
+        self.config_file.write_text(json.dumps(self.config));self.config_file.chmod(0o600)
+    def verify(self):
+        return d.verify(self.source, self.release, self.manifest_sha, self.anchor, self.sealed['seal_sha256'])
+    def check(self, plan=False):
+        return d.check(self.source, self.release, self.manifest_sha, self.anchor, self.sealed['seal_sha256'], self.config_file, plan)
+    def test_gitless_source_zip_relocation_and_cli_verification(self):
+        relocated = self.root / 'relocated';relocated.mkdir();shutil.copytree(self.source, relocated / 'source');shutil.copytree(self.release, relocated / 'release');shutil.copyfile(self.anchor, relocated / 'seal.json')
+        result = subprocess.run([sys.executable, '-B', str(relocated / 'source/tools/demo_release.py'), 'verify', '--source-root', str(relocated / 'source'),
+            '--release-root', str(relocated / 'release'), '--manifest-sha256', self.manifest_sha, '--seal', str(relocated / 'seal.json'),
+            '--seal-sha256', self.sealed['seal_sha256']], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(result.stdout);self.assertEqual(report['status'], 'VERIFIED');self.assertFalse(report['git_available_in_source'])
+        self.assertFalse(list((relocated / 'source').rglob('__pycache__')))
+    def test_multiple_source_modifications_additions_and_removals_are_detected(self):
+        (self.source / 'main.txt').write_text('changed')
+        (self.source / 'new-module.py').write_text('changed too')
+        with self.assertRaisesRegex(d.Invalid, 'SOURCE_CHANGED'):
+            self.verify()
+        (self.source / 'main.txt').write_text('unchanged synthetic source\n');(self.source / 'new-module.py').unlink()
+        (self.source / '.cache').mkdir();(self.source / '.cache/hidden.py').write_text('not an ignored runtime cache')
+        with self.assertRaisesRegex(d.Invalid, 'SOURCE_CHANGED'):
+            self.verify()
+        shutil.rmtree(self.source / '.cache');(self.source / 'main.txt').unlink()
+        with self.assertRaisesRegex(d.Invalid, 'SOURCE_CHANGED'):
+            self.verify()
+    def test_external_runtime_models_exports_index_and_logs_can_change_without_source_change(self):
+        for name in ('model.safetensors', 'export.json', 'current.json', 'output.log', 'settings.json'):
+            (self.runtime / name).write_text('first external state')
+        self.assertEqual(self.verify()['status'], 'VERIFIED')
+        for item in self.runtime.iterdir():
+            if item.is_file():
+                item.write_text('different external state')
+        self.assertEqual(self.verify()['status'], 'VERIFIED')
+    def test_seal_hash_manifest_and_prebuilt_artifacts_are_bound_and_not_overwritten(self):
+        with self.assertRaisesRegex(d.Invalid, 'NEW_EXTERNAL_SEAL_REQUIRED'):
+            d.seal(self.source, self.release, self.manifest_sha, self.anchor, self.reference)
+        with self.assertRaisesRegex(d.Invalid, 'SEAL_SHA256_MISMATCH'):
+            d.verify(self.source, self.release, self.manifest_sha, self.anchor, 'a'*64)
+        (self.release / 'frontend/injected.js').write_text('extra')
+        with self.assertRaisesRegex(d.Invalid, 'RELEASE_FILE_MISMATCH'):
+            self.verify()
+        (self.release / 'frontend/injected.js').unlink();(self.release / 'app.jar').write_bytes(b'changed jar')
+        with self.assertRaisesRegex(d.Invalid, 'RELEASE_FILE_MISMATCH'):
+            self.verify()
+    def test_seal_uses_committed_git_bytes_not_mutable_working_tree_or_arbitrary_new_files(self):
+        (self.source / 'main.txt').write_text('changed before first seal')
+        with self.assertRaisesRegex(d.Invalid, 'SOURCE_DIFFERS_FROM_GIT'):
+            d.seal(self.source, self.release, self.manifest_sha, self.root / 'second.json', self.reference)
+        self.assertFalse((self.root / 'second.json').exists())
+    def test_source_runtime_and_seal_symlinks_or_overlaps_are_rejected(self):
+        original = self.source / 'main.txt';original.unlink();original.symlink_to(self.runtime / 'app.env')
+        with self.assertRaisesRegex(d.Invalid, 'SYMLINK_NOT_ALLOWED'):
+            self.verify()
+        original.unlink();original.write_text('unchanged synthetic source\n')
+        self.config['snapshot_directory'] = str(self.source);self.write_runtime()
+        with self.assertRaisesRegex(d.Invalid, 'PATH_OVERLAPS_FROZEN_INPUTS'):
+            self.check()
+        linked = self.root / 'linked-seal';linked.symlink_to(self.anchor)
+        with self.assertRaisesRegex(d.Invalid, 'SYMLINK_NOT_ALLOWED'):
+            d.verify(self.source, self.release, self.manifest_sha, linked, self.sealed['seal_sha256'])
+    def test_standard_venv_python_symlink_is_preserved_and_never_resolved_to_system_invocation(self):
+        venv = self.runtime / 'venv/bin';venv.mkdir(parents=True);python = venv / 'python';python.symlink_to(Path(sys.executable).resolve())
+        self.config['python_executable'] = str(python);self.write_runtime();plan = self.check(True)
+        self.assertEqual(plan['commands'][0]['argv'][0], str(python));self.assertIn('-B', plan['commands'][0]['argv'])
+    def test_existing_service_owned_receipt_is_not_misclassified_as_missing_or_reset(self):
+        receipt = self.runtime / 'existing-shared-receipt.json';receipt.write_text('{"synthetic":"existing budget preserved"}');receipt.chmod(0o600)
+        before = receipt.read_bytes()
+        with patch.object(os, 'geteuid', return_value=receipt.stat().st_uid + 1):
+            self.assertFalse(d.private_file(receipt))
+            self.assertTrue(d.existing_receipt(receipt))
+        self.assertEqual(receipt.read_bytes(), before)
+        receipt.chmod(0o644);self.assertFalse(d.existing_receipt(receipt))
+    def test_not_prepared_is_explicit_and_plans_do_not_run_download_or_change_env_budget(self):
+        before = d.inventory(self.source);env_before = (self.runtime / 'app.env').read_bytes()
+        with patch.object(subprocess, 'run', side_effect=AssertionError('No command execution')):
+            report = self.check(True)
+        self.assertEqual(report['status'], 'NOT_PREPARED');self.assertFalse(report['service_ready_verified'])
+        self.assertTrue(any(c['name'] == 'published_snapshots' and not c['ready'] for c in report['checks']))
+        self.assertFalse(report['budget_initialized_or_reset']);self.assertTrue(report['plan_only'])
+        self.assertEqual(d.inventory(self.source), before);self.assertEqual((self.runtime / 'app.env').read_bytes(), env_before)
+        self.assertFalse((self.runtime / 'new.env').exists());self.assertFalse(list(self.source.rglob('__pycache__')))
+    def test_secret_values_and_malformed_private_json_never_appear_in_cli_reports(self):
+        def invoke():
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = d.main(['plan', '--source-root', str(self.source), '--release-root', str(self.release), '--manifest-sha256', self.manifest_sha,
+                    '--seal', str(self.anchor), '--seal-sha256', self.sealed['seal_sha256'], '--runtime-config', str(self.config_file)])
+            return code, output.getvalue()
+        code, output = invoke();self.assertEqual(code, 2)
+        for secret in ('synthetic-api-key-never-real', 'synthetic-DB-secret-never-real', self.app['YOUTOPIA_ACCOUNT_HMAC_KEY']):
+            self.assertNotIn(secret, output)
+        self.config_file.write_text('{"secret":"synthetic-private-parser-fragment",')
+        code, output = invoke();self.assertEqual(code, 1);self.assertNotIn('synthetic-private-parser-fragment', output)
+    def test_runtime_protecthome_assets_and_nonprivate_configuration_are_rejected(self):
+        self.config['snapshot_directory'] = '/home/user/reviews';self.write_runtime()
+        with self.assertRaisesRegex(d.Invalid, 'SERVICE_ASSET_HIDDEN_BY_PROTECT_HOME'):
+            self.check()
+        self.config['snapshot_directory'] = str(self.runtime / 'exports');self.write_runtime();self.config_file.chmod(0o644)
+        with self.assertRaisesRegex(d.Invalid, 'PRIVATE_RUNTIME_CONFIG_REQUIRED'):
+            self.check()
+    def test_published_pointer_hash_check_does_not_claim_snapshot_semantic_or_service_acceptance(self):
+        identifier = '11111111-1111-4111-8111-111111111111';directory = self.runtime / 'exports'
+        (directory / (identifier + '.json')).write_text('{"synthetic":"reference only"}')
+        (directory / (identifier + '.sha256')).write_text(d.file_hash(directory / (identifier + '.json')) + '\n')
+        (directory / 'current.json').write_text(json.dumps({'schema': 'youtopia.review-insights.index.v1', 'games': {'570': identifier}}))
+        report = self.check();row = next(c for c in report['checks'] if c['name'] == 'published_snapshots')
+        self.assertTrue(row['ready']);self.assertFalse(report['service_ready_verified'])
+        (directory / (identifier + '.json')).write_text('tampered')
+        self.assertFalse(next(c for c in self.check()['checks'] if c['name'] == 'published_snapshots')['ready'])
+
+
+if __name__ == '__main__':
+    unittest.main()

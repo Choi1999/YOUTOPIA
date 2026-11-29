@@ -32,7 +32,8 @@ LABEL_SCHEMA_SHA256 = 'fd57280d3da50cb5c4c1ea4b8ff1e8308db7f404311696ba58cbd4d9c
 ORDERING_POLICY = 'observation-cutoff-then-same-window-source-collection-v1'
 SCRIPT_DIRECTORY = Path(__file__).resolve().parent
 REPOSITORY = next((parent for parent in (SCRIPT_DIRECTORY, *SCRIPT_DIRECTORY.parents)
-    if (parent / '.git').is_file() or (parent / '.git/HEAD').is_file() or ((parent / 'pom.xml').is_file()
+    if (parent / '.git').is_file() or (parent / '.git/HEAD').is_file() or (any((parent / marker).is_file()
+        for marker in ('build.gradle', 'pom.xml'))
         and (parent / 'ml/reviews/taxonomy.json').is_file())), None)
 DEFAULT_TAXONOMY = REPOSITORY / 'ml/reviews/taxonomy.json' if REPOSITORY is not None else None
 

@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import fcntl
 import hashlib
+import importlib.machinery
 import importlib.util
 import json
 import math
@@ -20,6 +21,10 @@ from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 import ssl
 import uuid
+
+# The immutable source appendix must stay byte-for-byte unchanged even when the
+# operator invokes plain ``python`` instead of ``python -B``.
+sys.dont_write_bytecode = True
 
 
 SCHEMA = 'youtopia.review-insights.snapshot.v1'
@@ -299,6 +304,12 @@ def _values(node, key):
 
 
 def _verify_runtime(code, tools, identity):
+    # Legacy core fingerprints exclude the top-level package marker. The public
+    # source appendix has an empty marker; the original working tree uses a
+    # namespace package. Accept only these two non-executable forms.
+    top_init = code / 'ml/__init__.py'
+    if (top_init.exists() or top_init.is_symlink()) and file_hash(top_init) != digest(b''):
+        raise ValueError('NONEMPTY_TOP_LEVEL_ML_PACKAGE_FORBIDDEN')
     expected = set(_values(identity, 'review_code_sha256'))
     if len(expected) != 1:
         raise ValueError('SAVED_CORE_CODE_IDENTITY_REQUIRED')
@@ -312,6 +323,33 @@ def _verify_runtime(code, tools, identity):
     if len(expected_helpers) != 1 or file_hash(helper) not in expected_helpers:
         raise ValueError('SAVED_PAIR_HELPER_CODE_CHANGED')
     return helper
+
+
+def _runtime_common(code):
+    """Bind the verified local package before importing; never search ambient ml."""
+    for name, relative in (('ml.reviews', 'ml/reviews/__init__.py'), ('ml.reviews.common', 'ml/reviews/common.py')):
+        cached = sys.modules.get(name)
+        if cached is not None and (not getattr(cached, '__file__', None)
+                or Path(cached.__file__).resolve() != code / relative):
+            raise ValueError('WRONG_MODEL_CORE_IMPORTED')
+    package = sys.modules.get('ml')
+    if package is not None:
+        if getattr(package, '__file__', None) and Path(package.__file__).resolve() != code / 'ml/__init__.py':
+            raise ValueError('WRONG_MODEL_CORE_IMPORTED')
+    else:
+        spec = importlib.machinery.PathFinder.find_spec('ml', [str(code)])
+        if spec is None or list(spec.submodule_search_locations or []) != [str(code / 'ml')]:
+            raise ValueError('LOCAL_VERIFIED_ML_PACKAGE_REQUIRED')
+        package = importlib.util.module_from_spec(spec); sys.modules['ml'] = package
+        if spec.loader is not None:
+            spec.loader.exec_module(package)
+    package.__path__ = [str(code / 'ml')]
+    if 'ml.reviews' in sys.modules:
+        sys.modules['ml.reviews'].__path__ = [str(code / 'ml/reviews')]
+    from ml.reviews import common
+    if Path(common.__file__).resolve() != code / 'ml/reviews/common.py':
+        raise ValueError('WRONG_MODEL_CORE_IMPORTED')
+    return common
 
 
 @contextmanager
@@ -331,7 +369,7 @@ def training_lock(path):
 
 
 class SavedPair:
-    def __init__(self, model_run, pair_tools, device='cuda', allow_synthetic=False):
+    def __init__(self, model_run, pair_tools, device='cuda', allow_synthetic=False, runtime_code=None):
         self.run = Path(model_run).resolve(); tools = Path(pair_tools).resolve()
         config = read(self.run / 'run.json'); root = self.run / 'model'
         if (config.get('schema') not in FAMILIES
@@ -357,7 +395,11 @@ class SavedPair:
                 or type(settings.get('max_tokens')) is not int or not 4 <= settings['max_tokens'] <= 512
                 or type(settings.get('overlap')) is not int or not 0 <= settings['overlap'] < settings['max_tokens']):
             raise ValueError('MODEL_INFERENCE_POLICY_REQUIRED')
-        code = Path(config['code']).resolve(); helper = _verify_runtime(code, tools, config['code_identity'])
+        # Relocate an immutable source appendix without rewriting the sealed run.
+        # The replacement must have exactly the saved core fingerprint; this is
+        # a path override, never a code-version or model-identity override.
+        code = Path(runtime_code if runtime_code is not None else config['code']).resolve()
+        helper = _verify_runtime(code, tools, config['code_identity'])
         descriptions = read(member(root, 'descriptions.json'))
         members = read(root / 'READY.json')['files']
         expected_auxiliary = {name for name in members if name.startswith(('tokenizer/', 'encoder_config/'))}
@@ -372,9 +414,7 @@ class SavedPair:
         weights = member(root, 'model.safetensors')
         os.environ['HF_HUB_OFFLINE'] = '1'; os.environ['TRANSFORMERS_OFFLINE'] = '1'
         sys.path.insert(0, str(code))
-        from ml.reviews import common
-        if not Path(common.__file__).resolve().is_relative_to(code):
-            raise ValueError('WRONG_MODEL_CORE_IMPORTED')
+        common = _runtime_common(code)
         import torch
         from safetensors.torch import load_file
         from transformers import AutoTokenizer
@@ -454,8 +494,9 @@ def export(predictor, destination, *, app_ids=None, input_jsonl=None, days=30, p
     target = target.resolve(); scripts = Path(__file__).resolve().parent; possible_repo = scripts.parent
     protected = [scripts]
     git_marker = possible_repo / '.git'
-    if git_marker.is_file() or (git_marker / 'HEAD').is_file() or ((possible_repo / 'pom.xml').is_file()
-                                                                                and (possible_repo / 'ml/reviews/taxonomy.json').is_file()):
+    build_marker = any((possible_repo / marker).is_file() for marker in ('build.gradle', 'pom.xml'))
+    if (git_marker.is_file() or (git_marker / 'HEAD').is_file()
+            or build_marker and (possible_repo / 'ml/reviews/taxonomy.json').is_file()):
         protected.append(possible_repo)
     if (any(target.is_relative_to(root) or root.is_relative_to(target) for root in protected)
             or getattr(predictor, 'run', None) and target.is_relative_to(predictor.run)):
@@ -516,6 +557,8 @@ def main(argv=None):
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--app-ids', nargs='+', type=int); source.add_argument('--input-jsonl')
     parser.add_argument('--model-run', required=True); parser.add_argument('--pair-tools', required=True)
+    parser.add_argument('--runtime-code', help='Extracted original ML source root; must match the saved code hash exactly. '
+                        'Defaults to the unchanged sealed run.json code path.')
     parser.add_argument('--out', required=True); parser.add_argument('--days', type=int, choices=(7, 30), default=30)
     parser.add_argument('--per-game-limit', type=int, default=100); parser.add_argument('--total-limit', type=int, default=500)
     parser.add_argument('--device', choices=('cpu', 'cuda'), default='cuda')
@@ -523,7 +566,7 @@ def main(argv=None):
     parser.add_argument('--training-lock', default='/data/youtopia-private/review-training.lock')
     args = parser.parse_args(argv)
     with training_lock(args.training_lock):
-        predictor = SavedPair(args.model_run, args.pair_tools, args.device)
+        predictor = SavedPair(args.model_run, args.pair_tools, args.device, runtime_code=args.runtime_code)
         result = export(predictor, args.out, app_ids=args.app_ids, input_jsonl=args.input_jsonl,
                         days=args.days, per_game_limit=args.per_game_limit, total_limit=args.total_limit,
                         now=utc(args.as_of) if args.as_of else None)

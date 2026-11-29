@@ -1,12 +1,15 @@
 """Synthetic public-HTTP fixtures, immutable publication and actual tiny CPU inference."""
 import copy
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -19,7 +22,8 @@ spec = importlib.util.spec_from_file_location('review_export_test_target', HERE 
 e = importlib.util.module_from_spec(spec); spec.loader.exec_module(e)
 spec = importlib.util.spec_from_file_location('review_publish_test_target', HERE / 'publish_review_insights.py')
 p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
-MODEL_CODE = Path('/workspace/youtopia-r3-implementation-20261128')
+MODEL_CODE = HERE.parent / 'gpu-source/YOUTOPIA_Review_Auxiliary_20261129'
+MODEL_TOOLS = HERE.parent / 'gpu-source/YOUTOPIA_Review_LabelPair_20261129'
 
 
 class FakePredictor:
@@ -352,6 +356,39 @@ class TransferTest(unittest.TestCase):
         result = publisher.publish(artifact, self.root / 'flat-published', taxonomy=HERE.parent / 'ml/reviews/taxonomy.json')
         self.assertEqual(result['status'], 'PUBLISHED')
 
+    def test_cli_forwards_explicit_runtime_code_without_changing_default(self):
+        arguments = ['--model-run', 'sealed-run', '--pair-tools', 'pair-source',
+                     '--input-jsonl', 'private-reviews.jsonl', '--out', 'private-export',
+                     '--training-lock', str(self.root / 'lock')]
+        for override in (None, 'relocated-original-core'):
+            with self.subTest(override=override), patch.object(e, 'SavedPair') as saved, \
+                    patch.object(e, 'export', return_value={'status': 'EXPORTED_NOT_PUBLISHED'}), redirect_stdout(io.StringIO()):
+                e.main(arguments + (['--runtime-code', override] if override else []))
+                saved.assert_called_once_with('sealed-run', 'pair-source', 'cuda', runtime_code=override)
+
+    def test_gitless_gradle_source_blocks_private_outputs_and_publish_inside_submission(self):
+        root = self.root / 'gitless-submitted-source'; scripts = root / 'tools'; scripts.mkdir(parents=True)
+        (root / 'build.gradle').write_text('// synthetic frozen Gradle source marker\n')
+        taxonomy = root / 'ml/reviews/taxonomy.json'; taxonomy.parent.mkdir(parents=True)
+        shutil.copyfile(HERE.parent / 'ml/reviews/taxonomy.json', taxonomy)
+        for name in ('export_review_insights.py', 'publish_review_insights.py'):
+            shutil.copyfile(HERE / name, scripts / name)
+        spec = importlib.util.spec_from_file_location('gitless_export', scripts / 'export_review_insights.py')
+        frozen = importlib.util.module_from_spec(spec); spec.loader.exec_module(frozen)
+        with self.assertRaisesRegex(ValueError, 'EXPORT_MUST_BE_OUTSIDE_REPOSITORY_AND_MODEL'):
+            frozen.export(FakePredictor(), root / 'private-export', app_ids=[570], reader=self.reader(),
+                          per_game_limit=1, now=self.now, clock=lambda: self.now)
+        self.assertEqual(self.calls, []); self.assertFalse((root / 'private-export').exists())
+        self.export(); publisher = frozen._publisher()
+        self.assertEqual(publisher.REPOSITORY, root.resolve())
+        self.assertEqual(publisher.DEFAULT_TAXONOMY, taxonomy)
+        for destination in (root / 'private-snapshots', root / 'tools/private-snapshots'):
+            with self.subTest(destination=destination), self.assertRaisesRegex(ValueError, 'OUTSIDE_REPOSITORY'):
+                publisher.publish(self.artifact, destination)
+            self.assertFalse(destination.exists())
+        with self.assertRaisesRegex(ValueError, 'OUTSIDE_REPOSITORY'):
+            publisher.load_artifact(root / 'private-export')
+
 
 @unittest.skipUnless(MODEL_CODE.is_dir() and importlib.util.find_spec('torch') and importlib.util.find_spec('transformers'),
                      'Install the documented model validation environment for the real tiny CPU loader test')
@@ -365,7 +402,7 @@ class TinySavedPairTest(unittest.TestCase):
         torch.set_num_threads(1); sys.path.insert(0, str(MODEL_CODE))
         from ml.reviews.common import file_hash, seal, write
         cls.common = sys.modules['ml.reviews.common']
-        spec = importlib.util.spec_from_file_location('tiny_export_existing_pair', MODEL_CODE / 'tools/review_label_pair_model.py')
+        spec = importlib.util.spec_from_file_location('tiny_export_existing_pair', MODEL_TOOLS / 'review_label_pair_model.py')
         pair = importlib.util.module_from_spec(spec); spec.loader.exec_module(pair)
         base = cls.root / 'base'; base.mkdir(); vocabulary = ['[PAD]', '[UNK]', '[CLS]', '[SEP]', '[MASK]', '음악', '좋다']
         (base / 'vocab.txt').write_text('\n'.join(vocabulary) + '\n')
@@ -382,7 +419,7 @@ class TinySavedPairTest(unittest.TestCase):
         files = [*sorted((MODEL_CODE / 'ml/reviews').rglob('*.py')), *sorted((MODEL_CODE / 'ml/reviews/labeling').glob('*.json')),
                  MODEL_CODE / 'ml/reviews/taxonomy.json', MODEL_CODE / 'tools/run_review_r3.py']
         identity = {'review_code_sha256': e.digest(e.canonical({str(path.relative_to(MODEL_CODE)): file_hash(path) for path in files})),
-                    'new_tool_files': {'review_label_pair_model.py': file_hash(MODEL_CODE / 'tools/review_label_pair_model.py')}}
+                    'new_tool_files': {'review_label_pair_model.py': file_hash(MODEL_TOOLS / 'review_label_pair_model.py')}}
         settings = {'max_tokens': 512, 'overlap': 64}
         run = {'schema': 'review-label-description-pair-run-v1', 'code': str(MODEL_CODE),
                'code_identity': identity, 'settings': settings, 'identities': {'dataset_sha256': 'c' * 64}}
@@ -401,6 +438,102 @@ class TinySavedPairTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
+    def copy_runtime(self, name):
+        root = self.root / name
+        files = [*sorted((MODEL_CODE / 'ml/reviews').rglob('*.py')),
+                 *sorted((MODEL_CODE / 'ml/reviews/labeling').glob('*.json')),
+                 MODEL_CODE / 'ml/reviews/taxonomy.json', MODEL_CODE / 'tools/run_review_r3.py']
+        for source in files:
+            target = root / source.relative_to(MODEL_CODE)
+            target.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(source, target)
+        # The public source ZIP includes this empty package marker; it is outside
+        # the legacy review-code fingerprint, which only covers ml/reviews.
+        (root / 'ml/__init__.py').write_text('')
+        helpers = root / 'pair-source'; helpers.mkdir()
+        shutil.copyfile(MODEL_TOOLS / 'review_label_pair_model.py', helpers / 'review_label_pair_model.py')
+        return root, helpers
+
+    def test_relocated_identical_runtime_loads_and_scores_without_opening_old_core_or_gold(self):
+        import numpy as np
+        original = e.SavedPair(self.model_run, MODEL_TOOLS, device='cpu', allow_synthetic=True)
+        expected = original.pair.score(original.network, original.tokenizer, ['음악 좋다'],
+            original.descriptions, original.labels, **original.options).tolist()
+        root, helpers = self.copy_runtime('relocated-runtime')
+        ambient = self.root / 'ambient-unverified'; (ambient / 'ml').mkdir(parents=True)
+        (ambient / 'ml/__init__.py').write_text('raise AssertionError("AMBIENT_PACKAGE_MUST_NOT_EXECUTE")\n')
+        # A copied appendix supplies code, not changes to the sealed model artifact.
+        before = {name: (self.model_run / name).read_bytes() for name in ('run.json', 'RUN_SHA256.json',
+            'model/report.json', 'model/READY.json')}
+        script = r'''
+import importlib.util, json, socket, sys
+from pathlib import Path
+from unittest.mock import patch
+import numpy as np
+import torch
+torch.set_num_threads(1)
+assert sys.dont_write_bytecode is False, 'Test must exercise exporter without -B or PYTHON* environment switches'
+spec = importlib.util.spec_from_file_location('relocated_export', sys.argv[1])
+e = importlib.util.module_from_spec(spec); spec.loader.exec_module(e)
+assert sys.dont_write_bytecode is True
+sys.path.insert(0, sys.argv[7])
+old = Path.open
+def guard(path, *args, **kwargs):
+    if path.name in e.FORBIDDEN or path.resolve().is_relative_to(Path(sys.argv[5])):
+        raise AssertionError('OLD_CORE_GOLD_OR_TEST_READ_FORBIDDEN')
+    return old(path, *args, **kwargs)
+with patch.object(Path, 'open', guard), patch.object(socket.socket, 'connect', side_effect=AssertionError('NETWORK_FORBIDDEN')):
+    predictor = e.SavedPair(sys.argv[2], sys.argv[4], device='cpu', allow_synthetic=True, runtime_code=sys.argv[3])
+    from ml.reviews import common
+    assert Path(common.__file__).resolve().is_relative_to(Path(sys.argv[3]))
+    scores = predictor.pair.score(predictor.network, predictor.tokenizer, ['음악 좋다'],
+        predictor.descriptions, predictor.labels, **predictor.options)
+    np.testing.assert_array_equal(scores, np.asarray(json.loads(sys.argv[6]), dtype=scores.dtype))
+    assert len(predictor.predict(['음악 좋다'])) == 1
+    print(json.dumps({'status': 'PASS', 'labels': len(predictor.labels), 'version': predictor.model['version']}))
+'''
+        for namespace in (False, True):
+            if namespace:
+                (root / 'ml/__init__.py').unlink()
+            completed = subprocess.run([sys.executable, '-E', '-c', script, str(HERE / 'export_review_insights.py'),
+                str(self.model_run), str(root), str(helpers), str(MODEL_CODE), json.dumps(expected), str(ambient)],
+                capture_output=True, text=True, timeout=60)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            result = json.loads(completed.stdout)
+            self.assertEqual((result['status'], result['labels'], result['version']), ('PASS', 146, original.model['version']))
+            self.assertEqual(list(root.rglob('__pycache__')), [])
+        self.assertEqual(before, {name: (self.model_run / name).read_bytes() for name in before})
+
+    def test_runtime_override_rejects_changed_added_missing_code_and_helper_before_weights(self):
+        before = (self.model_run / 'run.json').read_bytes()
+        root, helpers = self.copy_runtime('mismatched-runtime')
+        source = root / 'ml/reviews/common.py'; original = source.read_bytes()
+        old_member = e.member
+        def guarded_member(directory, name):
+            if name == 'model.safetensors':
+                raise AssertionError('WEIGHTS_MUST_NOT_LOAD_BEFORE_CODE_IDENTITY_CHECK')
+            return old_member(directory, name)
+        with patch.object(e, 'member', guarded_member):
+            source.write_bytes(original + b'\n# synthetic changed code\n')
+            with self.assertRaisesRegex(ValueError, 'ORIGINAL_ML_CORE_CODE_CHANGED'):
+                e.SavedPair(self.model_run, helpers, device='cpu', allow_synthetic=True, runtime_code=root)
+            source.write_bytes(original)
+            marker = root / 'ml/__init__.py'; marker.write_text('raise AssertionError("UNVERIFIED_INIT_MUST_NOT_EXECUTE")\n')
+            with self.assertRaisesRegex(ValueError, 'NONEMPTY_TOP_LEVEL_ML_PACKAGE_FORBIDDEN'):
+                e.SavedPair(self.model_run, helpers, device='cpu', allow_synthetic=True, runtime_code=root)
+            marker.write_text('')
+            added = root / 'ml/reviews/unexpected_runtime.py'; added.write_text('raise AssertionError("MUST NOT EXECUTE")\n')
+            with self.assertRaisesRegex(ValueError, 'ORIGINAL_ML_CORE_CODE_CHANGED'):
+                e.SavedPair(self.model_run, helpers, device='cpu', allow_synthetic=True, runtime_code=root)
+            added.unlink(); source.unlink()
+            with self.assertRaisesRegex(ValueError, 'ORIGINAL_ML_CORE_CODE_CHANGED'):
+                e.SavedPair(self.model_run, helpers, device='cpu', allow_synthetic=True, runtime_code=root)
+            source.write_bytes(original)
+            with (helpers / 'review_label_pair_model.py').open('ab') as stream:
+                stream.write(b'\n# synthetic altered helper\n')
+            with self.assertRaisesRegex(ValueError, 'SAVED_PAIR_HELPER_CODE_CHANGED'):
+                e.SavedPair(self.model_run, helpers, device='cpu', allow_synthetic=True, runtime_code=root)
+        self.assertEqual(before, (self.model_run / 'run.json').read_bytes())
+
     def test_actual_tiny_cpu_strict_load_inference_export_publish_without_gold_or_network(self):
         old = Path.open; opened = []
         def guard(path, *args, **kwargs):
@@ -408,7 +541,7 @@ class TinySavedPairTest(unittest.TestCase):
                 raise AssertionError('NO_TRAIN_GOLD_OR_TEST_READ')
             opened.append(path.name); return old(path, *args, **kwargs)
         with patch.object(socket.socket, 'connect', side_effect=AssertionError('NETWORK_FORBIDDEN')), patch.object(Path, 'open', guard):
-            predictor = e.SavedPair(self.model_run, MODEL_CODE / 'tools', device='cpu', allow_synthetic=True)
+            predictor = e.SavedPair(self.model_run, MODEL_TOOLS, device='cpu', allow_synthetic=True)
             result = predictor.predict(['음악 좋다'])
             self.assertEqual(len(result), 1); self.assertTrue(set(result[0]) <= set(predictor.labels))
             at = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
@@ -423,7 +556,7 @@ class TinySavedPairTest(unittest.TestCase):
             self.assertEqual(exported['reviews'], 1)
             self.assertEqual(p.publish(artifact, destination)['status'], 'PUBLISHED')
             with self.assertRaisesRegex(ValueError, 'MODEL_REPORT_SCHEMA'):
-                e.SavedPair(self.model_run, MODEL_CODE / 'tools', device='cpu')
+                e.SavedPair(self.model_run, MODEL_TOOLS, device='cpu')
         self.assertIn('report.json', opened); self.assertNotIn('test.jsonl', opened)
 
     def test_v2_and_cap5_saved_report_families_use_existing_pair_loader(self):
@@ -438,7 +571,7 @@ class TinySavedPairTest(unittest.TestCase):
             report.update(schema=model_schema, code_identity=config['code_identity'], run_sha256=e.file_hash(clone / 'run.json'))
             write(clone / 'model/report.json', report); seal(clone / 'model', {'synthetic': True})
             with patch.object(socket.socket, 'connect', side_effect=AssertionError('NETWORK_FORBIDDEN')):
-                predictor = e.SavedPair(clone, MODEL_CODE / 'tools', device='cpu', allow_synthetic=True)
+                predictor = e.SavedPair(clone, MODEL_TOOLS, device='cpu', allow_synthetic=True)
                 self.assertEqual(len(predictor.predict(['음악 좋다'])), 1)
 
 

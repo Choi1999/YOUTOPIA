@@ -18,6 +18,14 @@ and [source-context v2 contract](docs/insight-source-context-v2-20261130.md).
 No model accuracy improvement, live paid-call success or cost savings is claimed
 by the synthetic implementation tests. Production deployment is currently paused.
 
+For the code submission and later demonstration, keep the submitted source and
+the verified prebuilt release fixed. Runtime configuration, private review
+snapshots, model weights and logs live outside the source tree. The
+[frozen-source demonstration guide](docs/SOURCE_FROZEN_DEMO_KO.md) explains the
+offline seal/verification tools and the operating checks still needed. This
+release uses source-text retrieval for RAG; it does not require GraphRAG,
+LangGraph, an embedding model or a vector index.
+
 ```sh
 python3 tools/test_services.py verify
 python3 tools/check_dependencies.py

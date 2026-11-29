@@ -12,10 +12,12 @@ GPU 서버에는 이 문서와 `export_review_insights.py`, `publish_review_insi
 
 `--pair-tools`는 해당 실행에서 사용한 `review_label_pair_model.py`가 있는 폴더다. 아래 V1 예시는 기존 LabelPair 전달 묶음의 경로를 사용한다. 다른 실험은 실제 사용한 도구 경로를 지정한다. 모델의 `run.json`에 기록된 원래 ML core 코드 경로와 코드 지문을 확인하며, 저장된 tokenizer·encoder config·safetensors·분류 설명·threshold·constant mask를 그대로 사용한다. 학습·검증·최종 시험 원문을 열지 않는다. 추론 입력은 리뷰 원문뿐이며 Steam 추천값·플레이타임을 감성 정답으로 사용하지 않는다.
 
+다른 경로에서 재현할 때는 `--runtime-code /실제/경로/YOUTOPIA_Review_Auxiliary_20261129`를 추가한다. 경로만 바꾸며 저장된 코드 지문과 정확히 같은 ML core만 허용한다. `run.json`·보고서·가중치는 수정하지 않는다. 이 옵션을 생략하면 기존 GPU 경로를 계속 사용한다. 제출 묶음의 `gpu-source`에는 원본 Auxiliary·LabelPair 공개 코드를 포함하며, 실제 리뷰·정답·가중치는 포함하지 않는다. 필요한 코드와 해시는 [소스 고정 시연 안내](../docs/SOURCE_FROZEN_DEMO_KO.md)를 따른다.
+
 다음 명령의 모델·도구·출력 경로는 해당 서버의 실제 경로에 맞춘다. 게임 ID는 시연 대상으로 직접 선택한다. 이 예시가 특정 게임의 수집·분석 완료를 뜻하지 않는다.
 
 ```bash
-/data/youtopia-venv/bin/python /data/youtopia-service-tools/export_review_insights.py \
+/data/youtopia-venv/bin/python -B /data/youtopia-service-tools/export_review_insights.py \
   --model-run /data/youtopia-private/run-r3-label-pair-mem1-20261129 \
   --pair-tools /data/youtopia-upload/YOUTOPIA_Review_LabelPair_20261129 \
   --app-ids 570 730 \
@@ -43,7 +45,7 @@ GPU 서버에는 이 문서와 `export_review_insights.py`, `publish_review_insi
 JSONL 모드의 기본 기간 끝은 입력 행 중 가장 이른 `collectedAt`이다. 필요하면 `--as-of 2026-11-30T01:00:00Z`로 UTC 끝을 명시한다. 미래의 기간 끝은 거절하며, 실제 수집·파일 생성 시각을 미래로 바꾸어 맞추지 않는다. 선택한 기간의 끝은 모든 행의 수집 시각보다 늦을 수 없고 리뷰 작성일은 범위 안에 있어야 한다. 자료 제공 모드는 `source.selection=PROVIDED_KOREAN_LIMITED`로 표시해 방금 API에서 수집한 자료와 구별한다.
 
 ```bash
-/data/youtopia-venv/bin/python /data/youtopia-service-tools/export_review_insights.py \
+/data/youtopia-venv/bin/python -B /data/youtopia-service-tools/export_review_insights.py \
   --model-run /data/youtopia-private/run-r3-label-pair-mem1-20261129 \
   --pair-tools /data/youtopia-upload/YOUTOPIA_Review_LabelPair_20261129 \
   --input-jsonl /data/youtopia-private/service-review-input.jsonl \
@@ -58,7 +60,7 @@ JSONL 모드의 기본 기간 끝은 입력 행 중 가장 이른 `collectedAt`�
 서비스 서버에서 다음을 실행한다. destination은 Spring의 `YOUTOPIA_INSIGHTS_DIRECTORY` 또는 `youtopia.insights.directory`와 같은 실제 경로다. Python 표준 라이브러리만 필요하며 GPU·모델·LLM 키·DB 접속은 필요 없다.
 
 ```bash
-python3 /srv/youtopia/transfer-tools/publish_review_insights.py \
+python3 -B /srv/youtopia/transfer-tools/publish_review_insights.py \
   --source /srv/youtopia/private-upload/review-insights-export-20261130-01 \
   --destination /srv/youtopia/private/review-insights \
   --taxonomy /srv/youtopia/source/ml/reviews/taxonomy.json
@@ -79,7 +81,7 @@ index 교체 전에 실패하면 기존 포인터를 유지한다. `PUBLISHED_DU
 ## 검증 범위
 
 ```bash
-python3 -m unittest tools.test_review_insights_transfer -v
+python3 -B -m unittest tools.test_review_insights_transfer -v
 ```
 
 표준 Python으로 fake HTTP·전달 검증·게시·재실행·장애 시 포인터 보존을 검사한다. 실제 tiny CPU safetensors 로딩과 추론 검증에는 문서화된 모델 테스트 가상환경과 별도로 보존된 학습 구현이 필요하며, 없으면 해당 테스트는 명시적으로 skip한다. 여기의 합성 테스트 성공은 실제 Steam 응답·GPU 추론·운영 게시·실제 모델 정확도 확인과 구별한다. 이 작업 환경에서는 실제 네트워크 수집이나 유료 API 호출을 실행하지 않는다.
