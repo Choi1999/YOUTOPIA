@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -13,6 +14,7 @@ import re
 import stat
 import subprocess
 import sys
+import tarfile
 
 sys.dont_write_bytecode = True
 SCHEMA = 'youtopia-source-frozen-demo-v1'
@@ -138,9 +140,10 @@ def inventory(root, ignored=()):
 
 def git(reference, *args):
     try:
-        return subprocess.check_output(['git', '-c', 'core.fsmonitor=false', '-C', str(reference), *args],
+        return subprocess.check_output(['git', '-c', 'core.fsmonitor=false', '-c', 'core.attributesFile=' + os.devnull,
+            '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '-C', str(reference), *args],
             stderr=subprocess.DEVNULL, env={'PATH': os.environ.get('PATH', os.defpath),
-            'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull})
+            'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_ATTR_NOSYSTEM': '1'})
     except Exception:
         raise Invalid('GIT_REFERENCE_REQUIRED_FOR_SEAL') from None
 
@@ -149,7 +152,7 @@ def source_from_git(source, reference):
     head = git(reference, 'rev-parse', 'HEAD').decode().strip()
     require(COMMIT.fullmatch(head), 'UNSUPPORTED_GIT_OBJECT_FORMAT')
     entries = git(reference, 'ls-tree', '-r', '-z', head).split(b'\0')
-    result = {}
+    tracked = {}
     for entry in entries:
         if not entry:
             continue
@@ -157,10 +160,29 @@ def source_from_git(source, reference):
         mode, kind, oid = header.decode().split(' ')
         name = relative(raw_name.decode('utf-8'))
         require(mode in ('100644', '100755') and kind == 'blob', 'GIT_LINK_OR_SUBMODULE_NOT_ALLOWED')
-        raw = read_bytes(source / name)
-        require(hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest() == oid, 'SOURCE_DIFFERS_FROM_GIT')
-        result[name] = digest(raw)
-    require(result, 'EMPTY_SOURCE')
+        tracked[name] = oid
+    require(tracked, 'EMPTY_SOURCE')
+    # Attribute conversion is part of standard git archive (e.g. versioned eol=crlf).
+    # It is not an excuse to accept arbitrary working-tree bytes or local filters.
+    info = Path(git(reference, 'rev-parse', '--git-path', 'info/attributes').decode().strip())
+    info = info if info.is_absolute() else reference / info
+    require(not info.exists() or not read_bytes(info.resolve()).strip(), 'UNVERSIONED_GIT_ATTRIBUTES_NOT_ALLOWED')
+    attributes = git(reference, 'check-attr', '--source=' + head, '--all', '-z', '--', *tracked).split(b'\0')
+    for offset in range(0, len(attributes) - 1, 3):
+        require(attributes[offset + 1] != b'filter' or attributes[offset + 2] == b'unset', 'CUSTOM_GIT_FILTER_NOT_ALLOWED')
+    result = {}
+    with tarfile.open(fileobj=io.BytesIO(git(reference, 'archive', '--format=tar', head)), mode='r:') as archive:
+        for member in archive:
+            if member.isdir():
+                relative(member.name.rstrip('/'));continue
+            name = relative(member.name)
+            require(member.isfile() and name not in result, 'INVALID_GIT_ARCHIVE_MEMBER')
+            require(name in tracked, 'GIT_ARCHIVE_FILE_SET_MISMATCH')
+            raw = archive.extractfile(member).read()
+            expected = digest(raw)
+            require(file_hash(source / name) == expected, 'SOURCE_DIFFERS_FROM_GIT')
+            result[name] = expected
+    require(set(result) == set(tracked), 'GIT_ARCHIVE_FILE_SET_MISMATCH')
     require(inventory(source, ('.git',)) == result, 'SOURCE_ADDITION_OR_REMOVAL')
     return head, result
 
@@ -193,6 +215,8 @@ def seal(source_root, release_root, expected, output, git_reference=None):
     require(artifacts['source_sha'] == head, 'SOURCE_RELEASE_VERSION_MISMATCH')
     value = {'schema': SCHEMA, 'source_sha': head, 'source_files': files,
              'source_inventory_sha256': digest(canonical(files)), 'release': artifacts,
+             'source_git_tree_sha256': digest(git(absolute(git_reference or source), 'ls-tree', '-r', '-z', head)),
+             'source_archive_policy': 'builtin-git-archive-tar-v1',
              'ignored_source_root_entries': ['.git'], 'policy': 'EXACT_SOURCE_FILES_EXTERNAL_RUNTIME_ONLY'}
     raw = canonical(value) + b'\n'
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
@@ -209,8 +233,9 @@ def verify(source_root, release_root, expected, seal_file, seal_sha256):
     require(file_hash(anchor) == seal_sha256, 'SEAL_SHA256_MISMATCH')
     saved = load_json(anchor)
     require(isinstance(saved, dict) and set(saved) == {'schema', 'source_sha', 'source_files', 'source_inventory_sha256',
-            'release', 'ignored_source_root_entries', 'policy'} and saved['schema'] == SCHEMA
+            'release', 'source_git_tree_sha256', 'source_archive_policy', 'ignored_source_root_entries', 'policy'} and saved['schema'] == SCHEMA
             and saved['ignored_source_root_entries'] == ['.git']
+            and SHA.fullmatch(saved['source_git_tree_sha256']) and saved['source_archive_policy'] == 'builtin-git-archive-tar-v1'
             and saved['policy'] == 'EXACT_SOURCE_FILES_EXTERNAL_RUNTIME_ONLY', 'INVALID_SOURCE_SEAL')
     files = saved['source_files']
     require(isinstance(files, dict) and files and saved['source_inventory_sha256'] == digest(canonical(files)), 'INVALID_SOURCE_INVENTORY')
@@ -219,6 +244,7 @@ def verify(source_root, release_root, expected, seal_file, seal_sha256):
     require(inventory(source, ('.git',)) == files, 'SOURCE_CHANGED')
     if (source / '.git').exists():
         require(git(source, 'rev-parse', 'HEAD').decode().strip() == saved['source_sha'], 'SOURCE_GIT_VERSION_CHANGED')
+        require(digest(git(source, 'ls-tree', '-r', '-z', saved['source_sha'])) == saved['source_git_tree_sha256'], 'SOURCE_GIT_TREE_CHANGED')
     artifacts = release_state(release, expected)
     require(artifacts == saved['release'] and artifacts['source_sha'] == saved['source_sha'], 'SEALED_RELEASE_MISMATCH')
     return {'status': 'VERIFIED', 'source_sha': saved['source_sha'], 'source_files': len(files),

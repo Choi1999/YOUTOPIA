@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tarfile
 import unittest
 from unittest.mock import patch
 
@@ -119,6 +120,48 @@ class FrozenDemoTests(unittest.TestCase):
         with self.assertRaisesRegex(d.Invalid, 'SOURCE_DIFFERS_FROM_GIT'):
             d.seal(self.source, self.release, self.manifest_sha, self.root / 'second.json', self.reference)
         self.assertFalse((self.root / 'second.json').exists())
+    def test_versioned_crlf_archive_bytes_are_sealed_and_tampered_bytes_are_rejected(self):
+        (self.reference / '.gitattributes').write_text('gradlew.bat text eol=crlf\n')
+        (self.reference / 'gradlew.bat').write_bytes(b'@echo off\necho synthetic\n')
+        d.git(self.reference, 'add', '.')
+        d.git(self.reference, '-c', 'user.name=Synthetic Test', '-c', 'user.email=synthetic@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'versioned CRLF archive')
+        head = d.git(self.reference, 'rev-parse', 'HEAD').decode().strip()
+        raw_blob = d.git(self.reference, 'show', head + ':gradlew.bat')
+        self.assertNotIn(b'\r\n', raw_blob)
+        shutil.rmtree(self.source);self.source.mkdir()
+        with tarfile.open(fileobj=io.BytesIO(d.git(self.reference, 'archive', '--format=tar', head)), mode='r:') as archive:
+            for member in archive:
+                if member.isfile():
+                    target = self.source / member.name;target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(archive.extractfile(member).read())
+        archived = (self.source / 'gradlew.bat').read_bytes()
+        self.assertIn(b'\r\n', archived);self.assertNotEqual(archived, raw_blob)
+        self.manifest['source_sha'] = head
+        (self.release / 'manifest.json').write_bytes(d.canonical(self.manifest) + b'\n')
+        manifest_sha = d.file_hash(self.release / 'manifest.json');anchor = self.root / 'crlf-seal.json'
+        sealed = d.seal(self.source, self.release, manifest_sha, anchor, self.reference)
+        self.assertEqual(d.verify(self.source, self.release, manifest_sha, anchor, sealed['seal_sha256'])['status'], 'VERIFIED')
+        (self.source / 'gradlew.bat').write_bytes(archived + b'echo tampered\r\n')
+        with self.assertRaisesRegex(d.Invalid, 'SOURCE_CHANGED'):
+            d.verify(self.source, self.release, manifest_sha, anchor, sealed['seal_sha256'])
+        with self.assertRaisesRegex(d.Invalid, 'SOURCE_DIFFERS_FROM_GIT'):
+            d.seal(self.source, self.release, manifest_sha, self.root / 'tampered-seal.json', self.reference)
+    def test_export_ignore_cannot_silently_drop_tracked_submission_files(self):
+        attributes = 'main.txt export-ignore\n'
+        (self.reference / '.gitattributes').write_text(attributes);(self.source / '.gitattributes').write_text(attributes)
+        d.git(self.reference, 'add', '.')
+        d.git(self.reference, '-c', 'user.name=Synthetic Test', '-c', 'user.email=synthetic@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'omission prohibited')
+        with self.assertRaisesRegex(d.Invalid, 'GIT_ARCHIVE_FILE_SET_MISMATCH'):
+            d.source_from_git(self.source, self.reference)
+    def test_custom_git_filter_is_rejected_before_archive_is_invoked(self):
+        attributes = 'main.txt filter=untrusted\n'
+        (self.reference / '.gitattributes').write_text(attributes);(self.source / '.gitattributes').write_text(attributes)
+        d.git(self.reference, 'add', '.')
+        d.git(self.reference, '-c', 'user.name=Synthetic Test', '-c', 'user.email=synthetic@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'filter prohibited')
+        with patch.object(d, 'git', wraps=d.git) as calls:
+            with self.assertRaisesRegex(d.Invalid, 'CUSTOM_GIT_FILTER_NOT_ALLOWED'):
+                d.source_from_git(self.source, self.reference)
+        self.assertFalse(any('archive' in call.args for call in calls.call_args_list))
     def test_source_runtime_and_seal_symlinks_or_overlaps_are_rejected(self):
         original = self.source / 'main.txt';original.unlink();original.symlink_to(self.runtime / 'app.env')
         with self.assertRaisesRegex(d.Invalid, 'SYMLINK_NOT_ALLOWED'):

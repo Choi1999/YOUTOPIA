@@ -30,7 +30,7 @@ python3 -B /reviewed/source/tools/demo_release.py seal \
   --seal /reviewed/source-seal.json
 ```
 
-원본 Git의 HEAD와 릴리스 manifest의 `source_sha`가 같아야 한다. 실제 소스 내용도 Git blob과 대조한다. 이미 있는 seal을 덮어쓰지 않는다. 출력된 `seal_sha256`은 seal 파일과 분리하여 전달·확인한다. 공격자가 seal과 기준 SHA를 함께 바꾸는 것을 이 도구가 스스로 인증하는 것은 아니다.
+원본 Git의 HEAD와 릴리스 manifest의 `source_sha`가 같아야 한다. Git tree의 전체 tracked 파일 집합·객체 식별자를 고정하고, 실제 내용은 builtin `git archive --format=tar`의 바이트와 대조한다. 따라서 버전 관리된 `.gitattributes`의 `eol=crlf` 같은 변환도 동일하게 보존한다. `export-ignore`로 tracked 파일이 빠지거나 custom filter·버전 관리되지 않은 info attributes가 개입하면 거부한다. 이미 있는 seal을 덮어쓰지 않는다. 출력된 `seal_sha256`은 seal 파일과 분리하여 전달·확인한다. 공격자가 seal과 기준 SHA를 함께 바꾸는 것을 이 도구가 스스로 인증하는 것은 아니다.
 
 받는 쪽은 Git이 없어도 검증할 수 있다. 추출 위치가 바뀌어도 소스·릴리스의 상대 경로와 내용이 같으면 통과한다.
 
