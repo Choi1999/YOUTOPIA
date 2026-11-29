@@ -21,11 +21,21 @@ export default defineConfig({
     video: "off",
   },
   webServer: {
-    command: "pnpm exec vite --host 127.0.0.1 --strictPort --port " + webPort,
+    command: "./node_modules/.bin/vite --host 127.0.0.1 --strictPort --port " + webPort,
     url: "http://127.0.0.1:" + webPort,
     reuseExistingServer: false,
   },
   projects: [
+    {
+      name: "review-insights-real",
+      testMatch: "review-insights-real.spec.ts",
+      use: { ...devices["Desktop Chrome"], viewport: {width:1280,height:900}, colorScheme:"light" },
+    },
+    {
+      name: "db-publications",
+      testMatch: "publications-db.spec.ts",
+      use: { ...devices["Desktop Chrome"] },
+    },
     {
       name: "real-service",
       testMatch: "service.spec.ts",

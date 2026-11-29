@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 import argparse
 from release_provenance import validate
+from release_test_results import validate_java_results
 root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('output', nargs='?', type=Path)
@@ -35,14 +36,10 @@ verification = json.loads(report.read_text())
 if (verification.get('status') != 'PASS' or not verification.get('browser_ui_verified')
         or verification.get('jar_sha256') != hashlib.sha256(jars[0].read_bytes()).hexdigest()):
     raise SystemExit('Current JAR must match passing packaged browser verification')
-import xml.etree.ElementTree as ET
-for suite in ['test','integrationTest']:
-    results = list((root/'build/test-results'/suite).glob('TEST-*.xml'))
-    if not results: raise SystemExit('Required Java test results missing')
-    for result in results:
-        summary = ET.parse(result).getroot()
-        if any(int(summary.get(key,0)) for key in ['failures','errors','skipped']):
-            raise SystemExit('Java test results must pass without skips')
+try:
+    java_tests = validate_java_results(root/'build/test-results')
+except ValueError as error:
+    raise SystemExit(str(error)) from None
 output = args.output.resolve() if args.output else root/'build'/('release-'+sha+'.tar.gz')
 if output.exists(): raise SystemExit('Refusing to overwrite release')
 with tempfile.TemporaryDirectory() as temp:
@@ -50,7 +47,8 @@ with tempfile.TemporaryDirectory() as temp:
     import shutil
     shutil.copyfile(jars[0], staging/'app.jar')
     shutil.copytree(root/'frontend/dist', staging/'frontend')
-    manifest = {'source_sha': sha, 'build_provenance': provenance, 'files': {str(p.relative_to(staging)): hashlib.sha256(p.read_bytes()).hexdigest()
+    manifest = {'source_sha': sha, 'build_provenance': provenance,
+                'platform_skipped_tests': java_tests['platform_skipped_tests'], 'java_test_results': java_tests, 'files': {str(p.relative_to(staging)): hashlib.sha256(p.read_bytes()).hexdigest()
                  for p in sorted(staging.rglob('*')) if p.is_file()}}
     (staging/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
     with tarfile.open(output, 'w:gz') as archive:

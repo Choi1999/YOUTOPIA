@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useContext } from "react";
 import { ServiceSessionContext } from "../service/SessionProvider";
 
@@ -107,17 +107,17 @@ function NavigationItem({
 export function AppShell({service=false,admin=false}:{service?:boolean;admin?:boolean}={}) {
   const navigate=useNavigate();
   const session=useContext(ServiceSessionContext);
-  const navigation=admin?[{label:"운영",items:[{label:"이용 현황",route:{href:"/admin",code:"usage"},dark:overviewDark,light:overviewLight},{label:"회원 조회",route:{href:"/admin/users",code:"members"},dark:projectDark,light:projectLight}]}]:service?[{label:"관측",items:[{label:"대시보드",route:{href:"/dashboard",code:"dashboard"},dark:overviewDark,light:overviewLight},{label:"게임 탐색",route:{href:"/games",code:"games"},dark:projectDark,light:projectLight}]},{label:"플랫폼",items:[{label:"Steam 차트",route:{href:"/charts/steam",code:"steam"},dark:steamDark,light:steamLight},{label:"YouTube 관측",route:{href:"/charts/youtube",code:"youtube"},dark:youtubeDark,light:youtubeLight}]}]:groups;
+  const navigation=admin?[{label:"운영",items:[{label:"이용 현황",route:{href:"/admin",code:"usage"},dark:overviewDark,light:overviewLight},{label:"회원 조회",route:{href:"/admin/users",code:"members"},dark:projectDark,light:projectLight}]}]:service?[{label:"관측",items:[{label:"대시보드",route:{href:"/dashboard",code:"dashboard"},dark:overviewDark,light:overviewLight},{label:"게임 탐색",route:{href:"/games",code:"games"},dark:projectDark,light:projectLight},{label:"리뷰 인사이트",route:{href:"/review-insights",code:"review-insights"},dark:keywordsDark,light:keywordsLight}]},{label:"플랫폼",items:[{label:"Steam 차트",route:{href:"/charts/steam",code:"steam"},dark:steamDark,light:steamLight},{label:"YouTube 관측",route:{href:"/charts/youtube",code:"youtube"},dark:youtubeDark,light:youtubeLight}]}]:groups;
   const reportRoute = getRoute("YU-12");
 
   return (
     <div className={"app-shell"+(service?" service-shell":"")}>
       <a className="skip-link" href="#main-content">본문으로 건너뛰기</a>
-      <aside className="app-sidebar" aria-label="YUTOPIA 주 탐색">
-        <div className="sidebar-brand">
+      <aside className="app-sidebar" aria-label="YOUTOPIA 주 탐색">
+        <Link className="sidebar-brand" to={admin ? "/admin" : service ? "/dashboard" : "/"} aria-label="YOUTOPIA 홈">
           <NavigationIcon dark={brandDark} light={brandLight} />
-          <strong className="sidebar-brand-copy">YUTOPIA</strong>
-        </div>
+          <strong className="sidebar-brand-copy">YOUTOPIA</strong>
+        </Link>
 
         <label className="sidebar-search">
           <span className="sr-only">게임 검색</span>

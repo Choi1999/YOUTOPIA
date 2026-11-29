@@ -58,6 +58,39 @@ env.update(YOUTOPIA_DATA_JDBC_URL=jdbc_prefix + 'youtopia_test',
     YOUTOPIA_CONTROL_HMAC_KEY=base64.b64encode(bytes(32)).decode(),
     YOUTOPIA_CONTROL_JDBC_URL=jdbc_prefix + 'youtopia_control_test',
     YOUTOPIA_CONTROL_DB_USER='ytp_test_control_app', YOUTOPIA_CONTROL_DB_PASSWORD='')
+# Literal invented reviews only. Exercise the shipped JAR's file reader and
+# security chain without a GPU, external source, API key, or provider call.
+review_fixture = tempfile.TemporaryDirectory(prefix='youtopia-synthetic-insights-')
+review_directory = Path(review_fixture.name)
+review_snapshot_id = str(uuid.uuid4())
+review_to = '2026-11-30T00:00:00Z'
+review_snapshot = {
+    'schema': 'youtopia.review-insights.snapshot.v1', 'snapshotId': review_snapshot_id,
+    'generatedAt': '2026-11-30T00:01:00Z', 'language': 'korean',
+    'game': {'appId': 570, 'name': 'Packaged Synthetic Game',
+             'genres': [{'id': '1', 'name': '합성 출처 장르'}]},
+    'window': {'from': '2026-10-31T00:00:00Z', 'to': review_to},
+    'source': {'platform': 'STEAM', 'collectedAt': review_to,
+               'selection': 'PROVIDED_KOREAN_LIMITED', 'coverage': 'PARTIAL'},
+    'model': {'id': 'synthetic-packaged-test', 'version': 'a' * 64,
+              'taxonomyVersion': 'v0.6',
+              'labelSchemaSha256': 'fd57280d3da50cb5c4c1ea4b8ff1e8308db7f404311696ba58cbd4d9ce3f562c',
+              'threshold': .5, 'qualityStatus': 'EXPERIMENTAL'}, 'reviews': []}
+for review_id, created, text, labels in [
+    ('991001', '2026-11-28T00:00:00Z', '😀 합성 테스트: 음악이 좋습니다.', ['SOUND.MUSIC_BGM::긍정']),
+    ('991002', '2026-11-22T00:00:00Z', '합성 테스트: 음악에 장단점이 있습니다.', ['SOUND.MUSIC_BGM::긍정', 'SOUND.MUSIC_BGM::부정']),
+    ('991003', '2026-11-29T00:00:00Z', '합성 빈 예측 테스트입니다.', [])]:
+    review_snapshot['reviews'].append({
+        'reviewId': review_id, 'text': text, 'textSha256': hashlib.sha256(text.encode()).hexdigest(),
+        'createdAt': created, 'updatedAt': created, 'votedUp': True,
+        'playtimeAtReviewMinutes': 120, 'playtimeTotalMinutes': 180,
+        'status': 'ANALYZED' if labels else 'NO_ASPECT_PREDICTED', 'labels': labels})
+review_bytes = json.dumps(review_snapshot, ensure_ascii=False).encode()
+(review_directory / (review_snapshot_id+'.json')).write_bytes(review_bytes)
+(review_directory / (review_snapshot_id+'.sha256')).write_text(hashlib.sha256(review_bytes).hexdigest()+'\n')
+(review_directory / 'current.json').write_text(json.dumps({
+    'schema': 'youtopia.review-insights.index.v1', 'games': {'570': review_snapshot_id}}))
+env.update(YOUTOPIA_INSIGHTS_DIRECTORY=str(review_directory), YOUTOPIA_INSIGHT_CHAT_ENABLED='false')
 if arguments.deployment_redis_state:
     # Only an owned, local, loopback-published test container may override Redis.
     descriptor = json.loads(arguments.deployment_redis_state.read_text())
@@ -169,6 +202,24 @@ try:
             subprocess.run(['bash', str(root / 'gradlew'), '--offline', '--no-daemon', '--max-workers=2', 'prepareBrowserFixtures'], cwd=root, env=env, check=True, timeout=90)
         first = start(FIRST_PORT)
         start(SECOND_PORT)
+        assert request(FIRST_PORT, '/api/v1/review-insights/chat/status')[0] == 401
+        status, insight_games, _ = request(FIRST_PORT, '/api/v1/review-insights/games')
+        assert status == 200 and insight_games['state'] == 'READY'
+        assert [g['appId'] for g in insight_games['games']] == [570]
+        status, insight7, insight_headers = request(FIRST_PORT, '/api/v1/review-insights/games/570?days=7')
+        assert status == 200 and insight7['state'] == 'READY'
+        assert insight_headers.get('Cache-Control') == 'no-store'
+        assert insight7['counts'] == dict(collected=2, analyzed=2, labeled=1, noAspectPredicted=1, failed=0, abstained=0)
+        assert insight7['snapshotId'] == review_snapshot_id and insight7['qualityStatus'] == 'EXPERIMENTAL'
+        assert insight7['evidence'][0]['quote'] in review_snapshot['reviews'][0]['text']
+        status, insight30, _ = request(SECOND_PORT, '/api/v1/review-insights/games/570?days=30&snapshotId='+review_snapshot_id)
+        assert status == 200 and insight30['counts']['collected'] == 3
+        assert insight30['aspects'][0]['mixed'] == 1 and insight30['aspects'][0]['uniqueReviews'] == 2
+        assert insight7['contextDigest'] != insight30['contextDigest']
+        assert request(FIRST_PORT, '/api/v1/review-insights/games/570?days=7&days=30')[0] == 400
+        assert request(FIRST_PORT, '/api/v1/review-insights/games/730?days=7')[1]['state'] == 'NO_DATA'
+        result.update(review_snapshot_public_read=True, review_exact_period_and_unique_counts=True,
+                      review_literal_unicode_excerpts=True, review_snapshot_context_bound=True)
         fake = {'email': 'packaged@example.invalid', 'password': 'fake packaged test password 1234'}
         post(FIRST_PORT, '/api/v1/auth/signup', fake, 201)
         identity, headers = post(FIRST_PORT, '/api/v1/auth/login', {'login': fake['email'], 'password': fake['password']}, 200)
@@ -176,6 +227,7 @@ try:
         set_cookie = headers.get('Set-Cookie', '')
         assert all(flag in set_cookie for flag in ['Secure', 'HttpOnly', 'SameSite=Lax'])
         assert request(SECOND_PORT, '/api/v1/auth/me', cookie=cookie)[0] == 200
+        assert request(SECOND_PORT, '/api/v1/review-insights/chat/status', cookie=cookie)[0] == 403
         status, listing, _ = request(SECOND_PORT, '/api/v1/games', cookie=cookie)
         assert status == 200 and listing['page']['totalElements'] == (3 if arguments.with_browser else 1)
         assert listing['content'][0]['gameId'] == 'steam:570'
@@ -221,6 +273,14 @@ try:
             admin, _ = post(FIRST_PORT, '/api/v1/admin/auth/login',
                 {'login':'browser_operator','password':'synthetic browser operator password 1234'}, 200)
             assert admin['kind'] == 'ADMIN'
+            status, chat_status, _ = request(FIRST_PORT, '/api/v1/review-insights/chat/status', cookie=cookie)
+            assert status == 200 and chat_status['available'] is False and chat_status['state'] == 'MAINTENANCE'
+            chat_body = dict(requestId=str(uuid.uuid4()), appId=570, days=7,
+                             snapshotId=review_snapshot_id, contextDigest=insight7['contextDigest'], questionId='SUMMARY')
+            assert request(FIRST_PORT, '/api/v1/review-insights/chat/answers', 'POST', chat_body, cookie)[0] == 403
+            post(FIRST_PORT, '/api/v1/review-insights/chat/answers', chat_body, 503)
+            result.update(review_chat_admin_and_csrf_required=True, review_chat_without_key_fails_closed=True,
+                          live_review_llm_call_performed=False)
             assert request(SECOND_PORT, '/api/v1/admin/members', cookie=cookie)[0] == 200
             assert request(FIRST_PORT, '/api/v1/admin/auth/me', cookie=cookie)[0] == 200
             old_admin_cookie = cookie
@@ -241,7 +301,7 @@ try:
             # Give each browser project its own real session/limiter namespace.
             # Keep the production-default request threshold; aggregate UI projects
             # must not consume each other's per-minute budget or require disabling it.
-            projects = ['real-service', 'service-panels', 'collection-filters', 'visual-desktop-dark', 'visual-mobile-dark',
+            projects = ['review-insights-real', 'real-service', 'service-panels', 'collection-filters', 'visual-desktop-dark', 'visual-mobile-dark',
                         'visual-desktop-light', 'visual-mobile-light']
             if arguments.with_db_link_browser:
                 projects.append('db-publications')
@@ -262,7 +322,7 @@ try:
                     """)
                 session_namespace = 'youtopia:p0-browser:' + project + ':' + uuid.uuid4().hex
                 start(FIRST_PORT)
-                completed = subprocess.run(['pnpm', 'exec', 'playwright', 'test',
+                completed = subprocess.run([str(root/'frontend/node_modules/.bin/playwright'), 'test',
                     '--config=playwright.service.config.ts', '--project='+project],
                     cwd=root / 'frontend', env=browser_env, timeout=240)
                 import shutil
@@ -298,6 +358,7 @@ finally:
         stop(process)
     for log in logs:
         log.close()
+    review_fixture.cleanup()
     serialized = json.dumps(result, indent=2) + '\n'
     (reports / 'result.json').write_text(serialized)
     profile = 'browser' if arguments.with_browser else 'deployment-redis' if arguments.deployment_redis_state else 'sessions'

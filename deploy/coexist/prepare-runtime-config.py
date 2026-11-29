@@ -11,6 +11,9 @@ import stat
 import sys
 from control_contract import validate_connection
 
+OPTIONAL_INSIGHTS_DEFAULTS = {'YOUTOPIA_INSIGHTS_DIRECTORY':'', 'YOUTOPIA_INSIGHT_CHAT_ENABLED':'false',
+                              'YOUTOPIA_INSIGHT_CHAT_MODEL':'gpt-6-luna'}
+
 ROLES = {'DATA':'ytp_app_data_ro', 'MEMBER':'ytp_app_member', 'ADMIN':'ytp_app_admin_auth',
          'AUDIT':'ytp_app_audit', 'EVENT':'ytp_app_event', 'DIRECTORY':'ytp_app_directory',
          'REPORT':'ytp_app_report'}
@@ -20,7 +23,12 @@ def require(condition, message):
         raise ValueError(message)
 
 def validate(config, expected_keys):
-    require(isinstance(config, dict) and set(config) == set(expected_keys), 'Variable-name set must match reviewed source template')
+    require(isinstance(config, dict), 'Configuration object required')
+    # Older inputs predate only these optional source/feature fields. Missing old
+    # required settings and unknown additions still fail the reviewed key set.
+    for key, value in OPTIONAL_INSIGHTS_DEFAULTS.items():
+        config.setdefault(key, value)
+    require(set(config) == set(expected_keys), 'Variable-name set must match reviewed source template')
     for key, value in config.items():
         require(re.fullmatch(r'YOUTOPIA_[A-Z_]+', key) and isinstance(value, str), 'Only named string values are accepted')
         require(not any(ord(c) < 32 or ord(c) == 127 for c in value), 'Control characters are not permitted in environment values')
@@ -63,6 +71,26 @@ def validate(config, expected_keys):
     require(not epoch or bool(re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}',epoch)), 'Invalid budget epoch')
     require(config['YOUTOPIA_CHAT_BUDGET_FILE'] == ('/var/lib/youtopia-app-chat/'+epoch+'.json' if epoch else ''), 'Budget receipt must be in the persistent chat state directory')
     require(not config['YOUTOPIA_CHAT_OPENAI_API_KEY'] or all(32<ord(c)<127 for c in config['YOUTOPIA_CHAT_OPENAI_API_KEY']), 'Invalid chat key format')
+    require(config['YOUTOPIA_INSIGHT_CHAT_ENABLED'] in ('true','false'), 'Explicit insight chat flag required')
+    require(bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}',config['YOUTOPIA_INSIGHT_CHAT_MODEL'])), 'Invalid insight chat model')
+    directory=config['YOUTOPIA_INSIGHTS_DIRECTORY']
+    if directory:
+        path=Path(directory)
+        require(path.is_absolute() and directory!='/' and not directory.startswith('//')
+                and str(path)==directory and '..' not in path.parts and path.resolve()==path,
+                'Insight snapshots require an absolute canonical directory')
+        # Structural guard only: deployment still checks actual ownership,
+        # permissions and readable immutable files on the service host.
+        public_or_transient=('/tmp','/var/tmp','/run','/var/run','/dev','/proc','/sys',
+                             '/var/www','/srv/www','/srv/http','/usr/share/nginx')
+        require(not any(path==Path(root) or path.is_relative_to(root) for root in public_or_transient)
+                and not any(part in ('releases','public_html') for part in path.parts),
+                'Insight snapshots must stay in private persistent storage')
+    if config['YOUTOPIA_INSIGHT_CHAT_ENABLED']=='true':
+        require(config['YOUTOPIA_ACCOUNTS_ENABLED']=='true', 'Enabled insight chat requires existing accounts')
+        require(all(config[k] for k in ('YOUTOPIA_INSIGHTS_DIRECTORY','YOUTOPIA_CHAT_OPENAI_API_KEY',
+                'YOUTOPIA_CHAT_BUDGET_EPOCH','YOUTOPIA_CHAT_BUDGET_FILE')),
+                'Enabled insight chat requires snapshots, shared key and shared budget')
     if config['YOUTOPIA_CHAT_ENABLED']=='true':
         require(all(config[k] for k in ('YOUTOPIA_CHAT_OPENAI_API_KEY','YOUTOPIA_CHAT_MODEL','YOUTOPIA_CHAT_BUDGET_EPOCH','YOUTOPIA_CHAT_BUDGET_FILE')), 'Enabled chat requires all settings')
     return config

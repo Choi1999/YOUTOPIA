@@ -1,0 +1,374 @@
+{
+  "schema": "youtopia.review-insights.taxonomy.v1",
+  "taxonomyVersion": "v0.6",
+  "guidelineVersion": "v1.3.2",
+  "sourceTaxonomySha256": "7ee7c580bdec9e851deebcc42399f2c1e56b9967c7bf3b6d9b8bcfd613abea2e",
+  "labelSchemaSha256": "fd57280d3da50cb5c4c1ea4b8ff1e8308db7f404311696ba58cbd4d9ce3f562c",
+  "leaves": [
+    {
+      "leafId": "STORY.IMMERSION",
+      "label": "서사 몰입",
+      "category": "스토리"
+    },
+    {
+      "leafId": "STORY.NARRATIVE_PACING",
+      "label": "이야기 전개 속도",
+      "category": "스토리"
+    },
+    {
+      "leafId": "STORY.NARRATIVE_TONE",
+      "label": "서사 분위기·표현",
+      "category": "스토리"
+    },
+    {
+      "leafId": "STORY.PLOT_COHERENCE",
+      "label": "줄거리 구성·연결",
+      "category": "스토리"
+    },
+    {
+      "leafId": "STORY.UNSPECIFIED",
+      "label": "세부 미상",
+      "category": "스토리"
+    },
+    {
+      "leafId": "STORY.WORLD_SETTING",
+      "label": "세계관·설정",
+      "category": "스토리"
+    },
+    {
+      "leafId": "CHARACTER.APPEARANCE",
+      "label": "캐릭터 외모·디자인",
+      "category": "캐릭터"
+    },
+    {
+      "leafId": "CHARACTER.MOTIVATION_NARRATIVE",
+      "label": "캐릭터 동기·서사",
+      "category": "캐릭터"
+    },
+    {
+      "leafId": "CHARACTER.PERSONALITY_BEHAVIOR",
+      "label": "캐릭터 성격·행동",
+      "category": "캐릭터"
+    },
+    {
+      "leafId": "CHARACTER.RELATIONSHIP",
+      "label": "캐릭터 관계·상호작용",
+      "category": "캐릭터"
+    },
+    {
+      "leafId": "CHARACTER.UNSPECIFIED",
+      "label": "세부 미상",
+      "category": "캐릭터"
+    },
+    {
+      "leafId": "GAMEPLAY.ACTION",
+      "label": "액션 플레이",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.AUTOMATION",
+      "label": "자동화 플레이",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.BUILDING_MANAGEMENT",
+      "label": "건설·경영 플레이",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.COMBAT",
+      "label": "전투 플레이",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.EXPLORATION",
+      "label": "탐험 플레이",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.HIT_FEEL",
+      "label": "타격감",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.PACING",
+      "label": "플레이 진행 속도",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.PLAYER_AGENCY",
+      "label": "플레이 자유도",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.PUZZLE",
+      "label": "퍼즐 플레이",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.ROMANCE_ACTIVITY",
+      "label": "게임 내 연애 활동",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.RULES_SYSTEM",
+      "label": "플레이 규칙·방식",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.SELF_DIRECTED_DISCOVERY",
+      "label": "스스로 익히는 플레이",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.SESSION_LENGTH",
+      "label": "한 판 소요 시간",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.SESSION_TIME_FLEXIBILITY",
+      "label": "플레이 시작·중단의 자유",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.STRATEGY_CHOICE",
+      "label": "전략·조합·해결 선택",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GAMEPLAY.UNSPECIFIED",
+      "label": "세부 미상",
+      "category": "게임성"
+    },
+    {
+      "leafId": "GRAPHICS.CAMERA_VIEWPOINT",
+      "label": "카메라 시점",
+      "category": "그래픽·연출"
+    },
+    {
+      "leafId": "GRAPHICS.IMAGE_QUALITY",
+      "label": "화질",
+      "category": "그래픽·연출"
+    },
+    {
+      "leafId": "GRAPHICS.LIGHTING_VISIBILITY",
+      "label": "화면 밝기",
+      "category": "그래픽·연출"
+    },
+    {
+      "leafId": "GRAPHICS.UNSPECIFIED",
+      "label": "세부 미상",
+      "category": "그래픽·연출"
+    },
+    {
+      "leafId": "GRAPHICS.VISUAL_DIRECTION",
+      "label": "시각적 연출",
+      "category": "그래픽·연출"
+    },
+    {
+      "leafId": "SOUND.MUSIC_BGM",
+      "label": "음악·BGM",
+      "category": "사운드"
+    },
+    {
+      "leafId": "SOUND.SFX",
+      "label": "효과음",
+      "category": "사운드"
+    },
+    {
+      "leafId": "SOUND.UNSPECIFIED",
+      "label": "세부 미상",
+      "category": "사운드"
+    },
+    {
+      "leafId": "SOUND.VOICE_DUBBING",
+      "label": "더빙·음성 연기",
+      "category": "사운드"
+    },
+    {
+      "leafId": "USABILITY.CONTROLS",
+      "label": "조작감·입력",
+      "category": "조작·편의성"
+    },
+    {
+      "leafId": "USABILITY.LEARNING_GUIDANCE",
+      "label": "튜토리얼·설명·학습 안내",
+      "category": "조작·편의성"
+    },
+    {
+      "leafId": "USABILITY.NAVIGATION",
+      "label": "길찾기",
+      "category": "조작·편의성"
+    },
+    {
+      "leafId": "USABILITY.SETTINGS_ACCESSIBILITY",
+      "label": "설정 기능",
+      "category": "조작·편의성"
+    },
+    {
+      "leafId": "USABILITY.UNSPECIFIED",
+      "label": "세부 미상",
+      "category": "조작·편의성"
+    },
+    {
+      "leafId": "CONTENT.AMOUNT",
+      "label": "콘텐츠 분량",
+      "category": "콘텐츠·분량"
+    },
+    {
+      "leafId": "CONTENT.LONGEVITY",
+      "label": "지속 플레이 매력",
+      "category": "콘텐츠·분량"
+    },
+    {
+      "leafId": "CONTENT.MOD_EXPANSION",
+      "label": "모드 확장",
+      "category": "콘텐츠·분량"
+    },
+    {
+      "leafId": "CONTENT.REPETITIVE_GRIND",
+      "label": "반복 작업",
+      "category": "콘텐츠·분량"
+    },
+    {
+      "leafId": "CONTENT.REPLAYABILITY",
+      "label": "재플레이 매력",
+      "category": "콘텐츠·분량"
+    },
+    {
+      "leafId": "CONTENT.TRACK_CATALOG",
+      "label": "수록곡 구성",
+      "category": "콘텐츠·분량"
+    },
+    {
+      "leafId": "CONTENT.UNSPECIFIED",
+      "label": "세부 미상",
+      "category": "콘텐츠·분량"
+    },
+    {
+      "leafId": "CONTENT.VARIETY",
+      "label": "콘텐츠 다양성",
+      "category": "콘텐츠·분량"
+    },
+    {
+      "leafId": "BALANCE.DIFFICULTY",
+      "label": "체감 난도",
+      "category": "난이도·밸런스"
+    },
+    {
+      "leafId": "BALANCE.RANDOMNESS",
+      "label": "운 의존",
+      "category": "난이도·밸런스"
+    },
+    {
+      "leafId": "BALANCE.RELATIVE_POWER",
+      "label": "상대적 강약",
+      "category": "난이도·밸런스"
+    },
+    {
+      "leafId": "BALANCE.UNSPECIFIED",
+      "label": "세부 미상",
+      "category": "난이도·밸런스"
+    },
+    {
+      "leafId": "TECHNICAL.CONNECTION",
+      "label": "접속",
+      "category": "성능·버그"
+    },
+    {
+      "leafId": "TECHNICAL.CRASH_FREEZE",
+      "label": "충돌·강제 종료·멈춤",
+      "category": "성능·버그"
+    },
+    {
+      "leafId": "TECHNICAL.FUNCTIONAL_BLOCK",
+      "label": "기능·진행 장애",
+      "category": "성능·버그"
+    },
+    {
+      "leafId": "TECHNICAL.GENERAL_BUGS",
+      "label": "버그 전반",
+      "category": "성능·버그"
+    },
+    {
+      "leafId": "TECHNICAL.LOADING",
+      "label": "로딩",
+      "category": "성능·버그"
+    },
+    {
+      "leafId": "TECHNICAL.SAVE_PROGRESS_LOSS",
+      "label": "저장·진행 손실",
+      "category": "성능·버그"
+    },
+    {
+      "leafId": "TECHNICAL.UNSPECIFIED",
+      "label": "세부 미상",
+      "category": "성능·버그"
+    },
+    {
+      "leafId": "MONETIZATION.PRICE_LEVEL",
+      "label": "가격 수준",
+      "category": "가격·과금"
+    },
+    {
+      "leafId": "MONETIZATION.PURCHASE_ACCESS",
+      "label": "구매·이용 구조",
+      "category": "가격·과금"
+    },
+    {
+      "leafId": "MONETIZATION.UNSPECIFIED",
+      "label": "세부 미상",
+      "category": "가격·과금"
+    },
+    {
+      "leafId": "MONETIZATION.VALUE_FOR_MONEY",
+      "label": "가격 대비 가치",
+      "category": "가격·과금"
+    },
+    {
+      "leafId": "OPERATIONS.PATCH_RESPONSE",
+      "label": "패치·업데이트 대응",
+      "category": "운영·지원"
+    },
+    {
+      "leafId": "OPERATIONS.SANCTIONS",
+      "label": "제재 정책",
+      "category": "운영·지원"
+    },
+    {
+      "leafId": "OPERATIONS.TRANSLATION",
+      "label": "번역",
+      "category": "운영·지원"
+    },
+    {
+      "leafId": "OPERATIONS.UNSPECIFIED",
+      "label": "세부 미상",
+      "category": "운영·지원"
+    },
+    {
+      "leafId": "SOCIAL.COOP_EXPERIENCE",
+      "label": "함께하는 플레이 경험",
+      "category": "멀티·이용자"
+    },
+    {
+      "leafId": "SOCIAL.MATCHMAKING",
+      "label": "매칭",
+      "category": "멀티·이용자"
+    },
+    {
+      "leafId": "SOCIAL.PARTICIPATION_ACCESS",
+      "label": "멀티플레이 참여 조건",
+      "category": "멀티·이용자"
+    },
+    {
+      "leafId": "SOCIAL.PLAYER_BEHAVIOR",
+      "label": "다른 이용자의 행동",
+      "category": "멀티·이용자"
+    },
+    {
+      "leafId": "SOCIAL.UNSPECIFIED",
+      "label": "세부 미상",
+      "category": "멀티·이용자"
+    }
+  ]
+}

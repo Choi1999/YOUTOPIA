@@ -22,7 +22,7 @@ export const DEMO_COLLECTION_TOTALS = {
 
 export const DEMO_SOURCE = {
   name: "NEXUS 공식 YouTube 채널",
-  attribution: "공개 영상 3개 · YUTOPIA 고정 DEMO fixture",
+  attribution: "공개 영상 3개 · YOUTOPIA 고정 DEMO fixture",
   observedAt: "2025-04-08 09:05 KST",
   availability: "SIMULATED / 로컬 고정 데이터",
 } as const;

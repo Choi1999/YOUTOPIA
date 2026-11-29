@@ -1,0 +1,31 @@
+package com.youtopia.insights.chat;
+
+import com.youtopia.api.QueryParameters;
+import com.youtopia.chat.ChatAccessPolicy;
+import jakarta.servlet.http.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.util.*;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/review-insights/chat")
+public class InsightChatController {
+    public record Question(String id,String text) {}
+    public record Status(boolean available,String state,String message,List<Question> questions,String accessPolicy,int maxCustomTextLength) {}
+    public record Request(@NotNull UUID requestId,@Min(1) @Max(4294967295L)long appId,int days,@NotNull UUID snapshotId,
+        @NotNull @Pattern(regexp="[0-9a-f]{64}")String contextDigest,@NotNull InsightQuestion questionId,@Size(max=800)String text) {}
+    private final InsightChatService service;private final ChatAccessPolicy access;
+    public InsightChatController(InsightChatService service,ChatAccessPolicy access){this.service=service;this.access=access;}
+    @GetMapping("/status")
+    public Status status(HttpServletRequest request,HttpServletResponse response){
+        QueryParameters.only(request);response.setHeader("Cache-Control","no-store");String state=service.readiness(access.require(request));
+        String message=switch(state){case "READY"->"선택한 게임의 공개 리뷰 분석 자료로 설명합니다.";case "TOTAL_LIMIT"->"소개·리뷰 인사이트 공통 누적 호출 한도에 도달했습니다.";
+            case "ADMIN_RATE_LIMIT"->"공통 분당 호출 한도에 도달했습니다. 잠시 후 확인해 주세요.";case "BUSY"->"다른 응답을 처리 중입니다.";default->"리뷰 인사이트 챗봇을 현재 사용할 수 없습니다.";};
+        return new Status(state.equals("READY"),state,message,Arrays.stream(InsightQuestion.values()).filter(q->q!=InsightQuestion.CUSTOM).map(q->new Question(q.name(),q.text)).toList(),"ADMIN_REVIEW_INSIGHTS",400);
+    }
+    @PostMapping("/answers")
+    public InsightChatService.Answer answer(@Valid @RequestBody Request body,HttpServletRequest request,HttpServletResponse response){
+        QueryParameters.only(request);response.setHeader("Cache-Control","no-store");return service.answer(access.require(request),body.requestId(),body.appId(),body.days(),body.snapshotId(),body.contextDigest(),body.questionId(),body.text());
+    }
+}

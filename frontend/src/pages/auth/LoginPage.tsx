@@ -14,7 +14,7 @@ const DEMO_PASSWORD = "Youtopia123!";
 
 function BrandLogo() {
   return (
-    <div className="brand-lockup" aria-label="YUTOPIA">
+    <div className="brand-lockup" aria-label="YOUTOPIA">
       <svg className="brand-symbol" viewBox="0 0 36 40" aria-hidden="true">
         <defs>
           <linearGradient id="logoGradient" x1="3" y1="4" x2="32" y2="36">
@@ -25,7 +25,7 @@ function BrandLogo() {
         <path d="M4 4.8a3 3 0 0 1 4.5-2.6l25 14.4a3 3 0 0 1 0 5.2l-25 14.4A3 3 0 0 1 4 33.6V4.8Z" fill="url(#logoGradient)" />
         <path d="m13 12.8 12.2 7L13 26.9V12.8Z" fill="#B5F1FF" />
       </svg>
-      <span>YUTOPIA</span>
+      <span>YOUTOPIA</span>
       <small>YouTube Game Intelligence</small>
     </div>
   );
@@ -268,7 +268,7 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
       <div className="login-theme-control">
         <ThemeSelector compact />
       </div>
-      <section className="intro-panel" aria-label="YUTOPIA 소개">
+      <section className="intro-panel" aria-label="YOUTOPIA 소개">
         <div className="intro-grid" aria-hidden="true" />
         <div className="intro-content">
           <BrandLogo />
@@ -329,7 +329,7 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
           <header className="auth-heading">
             <div className="mini-brand" aria-hidden="true">
               <span className="mini-play">▶</span>
-              <span>YUTOPIA에 오신 것을</span>
+              <span>YOUTOPIA에 오신 것을</span>
             </div>
             <h2 id="welcome-title">환영합니다.</h2>
           </header>

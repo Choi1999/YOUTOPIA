@@ -25,6 +25,6 @@ export const yutopiaRoutes: YutopiaRouteDefinition[] = [
 
 export function getRoute(code: YutopiaRouteDefinition["code"]) {
   const route = yutopiaRoutes.find((candidate) => candidate.code === code);
-  if (!route) throw new Error(`Unknown YUTOPIA route: ${code}`);
+  if (!route) throw new Error(`Unknown YOUTOPIA route: ${code}`);
   return route;
 }

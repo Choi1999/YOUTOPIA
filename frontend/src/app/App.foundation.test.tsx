@@ -70,7 +70,7 @@ describe("P0-1 라우터·테마·AppShell 기반", () => {
 
   it("알 수 없는 경로에서 안전한 404 화면을 표시한다", () => {
     renderAt(["/not-a-yutopia-route"]);
-    expect(screen.getByRole("heading", { name: "요청한 YUTOPIA 화면을 찾을 수 없습니다." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "요청한 YOUTOPIA 화면을 찾을 수 없습니다." })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "로그인 화면으로 이동" })).toHaveAttribute("href", "/login");
   });
 });

@@ -42,9 +42,10 @@ export function ChatPreparation(){
  {open&&createPortal(<div className="chat-preparation-backdrop" onClick={e=>{if(e.target===e.currentTarget)setOpen(false)}}><section className="chat-preparation-panel" role="dialog" aria-modal="true" aria-labelledby="analysis-assistant-title" aria-describedby="analysis-assistant-reason" ref={panel}>
  <header><h2 id="analysis-assistant-title">Youtopia 분석 도우미</h2><button aria-label="분석 도우미 닫기" onClick={()=>setOpen(false)}>닫기</button></header>
  <div className="chat-panel-content">
- <p id="analysis-assistant-reason">시연용 AI 안내입니다. 현재는 프로젝트 소개와 지표 설명을 제공하며, 실제 게임 데이터 분석·RAG는 연결되지 않았습니다.</p>
+ <p id="analysis-assistant-reason">이 창은 프로젝트 소개와 일반 지표 설명을 위한 시연입니다. 현재 게임·기간의 리뷰 분석 자료는 이 대화에 전달하지 않습니다.</p>
  <p>현재 화면: {gameId?("Steam 앱 "+gameId.replace("steam:","")):"게임을 선택하지 않았습니다."} · {params.get("days")??(location.pathname.endsWith("/steam")?7:30)}일</p>
- <p className="chart-caption">선택한 게임·기간은 LLM에 전송하지 않습니다. 프로젝트 소개와 일반적인 지표 설명을 제공합니다.</p>
+ <p><Link to={"/review-insights"+(gameId&&/^steam:[1-9][0-9]{0,9}$/.test(gameId)?"?"+new URLSearchParams({appId:gameId.slice(6),days:params.get("days")==="7"?"7":"30"}):"")}>게임별 리뷰 인사이트와 자료 기반 질문 열기</Link></p>
+ <p className="chart-caption">선택한 게임·기간은 이 소개 시연의 LLM에 전송하지 않습니다. 프로젝트 소개와 일반적인 지표 설명을 제공합니다.</p>
  {session.status==="checking"||session.status==="unavailable"?<p role="status">로그인 상태 확인 중에는 대화 기록을 숨깁니다. 기존 기록은 보관합니다.</p>:!admin?<p role="status">현재 시연은 관리자 로그인 상태에서만 이용할 수 있습니다. <Link to="/admin/login">관리자 로그인</Link></p>:<p role="status">{status.loading?"호출 가능 상태 확인 중":status.error?maintenance:status.data?.message??maintenance}</p>}
  <div className="chat-fixed-questions" role="group" aria-label="고정 질문">{questions.map(q=><button key={q.id} disabled={disabled} onClick={()=>{void history.ask(q.id)}}>{q.text}</button>)}</div>
  <div className="chat-transcript" ref={transcript} role="region" aria-label="분석 도우미 대화 기록" tabIndex={0} onScroll={()=>{const node=transcript.current;if(node){follow.current=node.scrollHeight-node.scrollTop-node.clientHeight<48;if(follow.current)setUnread(false);}}}>

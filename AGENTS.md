@@ -15,3 +15,16 @@ For Korean Steam review labeling, NLP training, model comparison, or review insi
 11. Importing labels creates pending approval candidates, never human approvals. Keys/live paid calls, GPU setup/training and production operations remain paused; offline tests do not lift that pause.
 
 Follow the user's authorized branch and operating scope. A source branch used for reference is not authorization to merge it, republish its raw pilots, deploy or change operating resources.
+
+## Review insights service continuation (2026-11-30)
+
+The user authorized implementing the December 1 submission, including a real
+review-analysis-to-insight-chat path and reuse of the other worker's latest UI.
+See `docs/REVIEW_INSIGHTS_DELIVERY_KO.md` and the versioned service contract.
+The Steam insight routes are now separate from the existing YouTube demo contract.
+Use private immutable inference snapshots, actual source metadata, independent
+leaf polarities, explicit experimental/partial status, and the existing admin
+chat access/budget. Do not claim deployment or paid-provider success from mocks.
+Historical pilot counts/exclusions above describe the old pinned package;
+they must not override the user's later accepted R3 794/99/99 split or cause it
+to be regenerated. No model training or gold import is performed by this service.

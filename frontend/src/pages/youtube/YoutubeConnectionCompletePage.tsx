@@ -43,7 +43,7 @@ export function YoutubeConnectionCompletePage() {
             <span className="permission-badge">SIMULATED</span>
           </article>
           <aside className="login-separation-note" aria-label="서비스 로그인 상태 안내">
-            <strong>YUTOPIA 서비스 로그인과 별도 상태입니다.</strong>
+            <strong>YOUTOPIA 서비스 로그인과 별도 상태입니다.</strong>
             <p>이 승인은 새로고침 시 사라지며 자격 증명, 액세스 토큰 또는 채널 비밀을 저장하지 않습니다.</p>
           </aside>
           <div className="approval-actions">

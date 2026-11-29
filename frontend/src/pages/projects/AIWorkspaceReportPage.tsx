@@ -81,7 +81,7 @@ export function AIWorkspaceReportPage() {
   return (
     <ProductScreenFrame title="AI 워크스페이스 · 보고서 공유">
       <div className="ai-workspace-intro">
-        <p>NEXUS 시즌2 · 패치 2025.03.25 · YUTOPIA 시연 / 검증 상태를 우선합니다.</p>
+        <p>NEXUS 시즌2 · 패치 2025.03.25 · YOUTOPIA 시연 / 검증 상태를 우선합니다.</p>
         <span className="simulation-pill">DEMO / SIMULATED</span>
       </div>
 
