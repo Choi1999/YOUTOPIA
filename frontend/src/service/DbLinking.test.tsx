@@ -161,7 +161,7 @@ it.each(["reactions", "keywords", "events"])("opens the existing game context fo
   expect(screen.queryByText(/DEMO|PERF-001|12,842/)).toBeNull();
   expect(serviceApi.publications).not.toHaveBeenCalled();
   if (kind === "events") expect(screen.getByLabelText("이벤트 유형")).toBeDisabled();
-  if (kind === "reactions") expect(screen.getByRole("complementary", { name: "반응 상세" }).children).toHaveLength(1);
+  if (kind === "reactions") expect(screen.getByRole("complementary", { name: "반응 상세" })).toHaveTextContent("현재 표시할 반응 분석 자료가 없습니다");
   fireEvent.change(screen.getByLabelText("관측 기간"), { target: { value: "30" } });
   expect(new URLSearchParams(window.location.search).get("days")).toBe("30");
   fireEvent.click(screen.getByRole("link", { name: "← 게임 상세" }));

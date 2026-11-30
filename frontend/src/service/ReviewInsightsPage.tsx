@@ -1,12 +1,13 @@
 import {useLayoutEffect,useRef,useState} from "react";
 import {Link,useSearchParams} from "react-router-dom";
 import {ApiError,errorText} from "./api";
-import {Frame,number,StatePanel,time,useResource} from "./components";
+import {EmptyState,Frame,number,StatePanel,time,useResource} from "./components";
 import {useSession} from "./SessionProvider";
 import {reviewInsightsApi,uuid,type InsightAnswer,type InsightContextRequest,type InsightEvidence,type InsightMetric,type InsightPoint,type InsightPrepared,type InsightQuestion,type InsightRequest,type InsightSource,type ReviewInsightView} from "./reviewInsightsApi";
 
 const fallbackQuestions=[{id:"SUMMARY" as const,text:"평가 흐름을 요약해 주세요"},{id:"CAUSES" as const,text:"원인 후보와 한계를 설명해 주세요"},{id:"IMPROVEMENTS" as const,text:"검토할 개선 방향을 제안해 주세요"},{id:"REVIEW_ACTIVITY" as const,text:"최근 리뷰 추이"}];
 const stateNames:Record<string,string>={PARTIAL:"확인된 게임의 리뷰 분석 자료만 표시합니다.",NOT_CONFIGURED:"리뷰 분석 자료가 아직 연결되지 않았습니다.",NO_DATA:"선택한 기간의 공개 분석 자료가 없습니다.",NOT_ANALYZED:"수집한 리뷰의 모델 분석이 아직 완료되지 않았습니다.",SNAPSHOT_INVALID:"분석 자료의 무결성을 확인하지 못했습니다.",SOURCE_UNAVAILABLE:"분석 자료를 조회할 수 없습니다."};
+const emptyStates=new Set(["NOT_CONFIGURED","NO_DATA","NOT_ANALYZED"]);
 const contextError=(error:unknown)=>error instanceof ApiError&&error.code!=="CHAT_REQUEST_IN_PROGRESS"&&(["INSIGHT_CONTEXT_CHANGED","INSIGHT_SNAPSHOT_EXPIRED","INSIGHT_SNAPSHOT_NOT_FOUND"].includes(error.code)||error.status===409||error.status===404);
 export function insightError(error:unknown){
  if(contextError(error))return "선택한 분석 묶음 또는 질문에 연결된 관측 자료가 변경됐습니다. 자료를 다시 준비해 주세요.";
@@ -24,7 +25,7 @@ const isActivityAnswer=(prepared?:InsightPrepared)=>prepared?.retrievalMode==="O
 const signed=(value:number)=>`${value>0?"+":""}${number(value)}`;
 export function RecentReviewActivity({view}:{view:ReviewInsightView}){
  const activity=view.recentActivity;
- if(!activity||activity.state==="UNAVAILABLE")return <section className="trend-chart-panel" aria-label="최근 리뷰 작성 현황"><h2>최근 리뷰 작성 현황</h2><p>작성일별 집계 미제공</p><p className="chart-caption">작성일 기준 자료가 연결되면 최근 7일·30일 작성 리뷰 수와 일별 추이를 표시합니다. 자료 미제공을 0개로 표시하지 않습니다.</p></section>;
+ if(!activity||activity.state==="UNAVAILABLE")return <section className="trend-chart-panel" aria-label="최근 리뷰 작성 현황"><h2>최근 리뷰 작성 현황</h2><EmptyState message="작성일 기준 데이터 없음. 자료가 연결되면 최근 7일·30일 작성 리뷰 수와 일별 추이를 표시합니다."><p>작성일별 집계 미제공</p><p className="chart-caption">자료 미제공을 0개로 표시하지 않습니다.</p></EmptyState></section>;
  const partial=activity.state==="PARTIAL",daily=activity.daily,maximum=Math.max(1,...daily.map(d=>d.count));
  const left=40,top=24,width=880,height=160,step=width/Math.max(daily.length,1);
  return <section className="trend-chart-panel" aria-label="최근 리뷰 작성 현황"><h2>최근 리뷰 작성 현황</h2>
@@ -41,7 +42,7 @@ export function RecentReviewActivity({view}:{view:ReviewInsightView}){
 }
 function Evidence({items,prefix="insight-evidence-",title="기본 원문 발췌 · 참고 표본",modelLabels=true}:{items:InsightEvidence[];prefix?:string;title?:string;modelLabels?:boolean}){
  return <section className="review-evidence" aria-label={title}><h3>{title}</h3><p className="chart-caption">실제 원문의 일부입니다. 모델이 검증한 근거 구간이나 게임 전체 이용자의 의견을 뜻하지 않습니다.</p>
-  {items.length===0?<p>표시할 원문 발췌가 없습니다.</p>:<ol>{items.map(e=><li key={e.id} id={prefix+encodeURIComponent(e.id)}><blockquote>{e.quote}</blockquote><p className="chart-caption">작성 {time(e.createdAt)}{modelLabels&&<> · 실험 모델 예측 후보: {e.labels.join(", ")||"빈 예측"}</>}</p>{sourceHref(e.sourceUrl)?<a href={sourceHref(e.sourceUrl)} target="_blank" rel="noopener noreferrer">Steam 리뷰 페이지</a>:<p>원문 링크 미제공</p>}</li>)}</ol>}
+  {items.length===0?<EmptyState title="원문 발췌 데이터 없음" message="표시할 원문 발췌가 없습니다."/>:<ol>{items.map(e=><li key={e.id} id={prefix+encodeURIComponent(e.id)}><blockquote>{e.quote}</blockquote><p className="chart-caption">작성 {time(e.createdAt)}{modelLabels&&<> · 실험 모델 예측 후보: {e.labels.join(", ")||"빈 예측"}</>}</p>{sourceHref(e.sourceUrl)?<a href={sourceHref(e.sourceUrl)} target="_blank" rel="noopener noreferrer">Steam 리뷰 페이지</a>:<p>원문 링크 미제공</p>}</li>)}</ol>}
  </section>;
 }
 function SourceFacts({sources,metrics}:{sources:InsightSource[];metrics:InsightMetric[]}){
@@ -57,15 +58,15 @@ function Points({title,items,answer,prefix}:{title:string;items:InsightPoint[];a
 type Turn={id:string;input:InsightContextRequest;request?:InsightRequest;prepared?:InsightPrepared;state:"preparing"|"prepared"|"no_match"|"pending"|"complete"|"error"|"unknown";question:string;answer?:InsightAnswer;message?:string;contextChanged?:boolean};
 function InsightChat({view}:{view:ReviewInsightView}){
  const session=useSession(),admin=session.status==="authenticated"&&session.identity?.kind==="ADMIN";
- const status=useResource("review-chat-status:"+admin,s=>admin?reviewInsightsApi.status(s):Promise.resolve(null));
+ // Source-only reviews and a verified observed-zero count remain useful even
+ // when the classifier or paid provider is not available.
+ const rawAvailable=["READY","NOT_ANALYZED"].includes(view.state)&&view.counts.collected>0;
+ const canPrepare=admin&&(rawAvailable||hasScopedEmptyActivity(view))&&Boolean(view.snapshotId&&view.contextDigest);
+ const status=useResource("review-chat-status:"+canPrepare,s=>canPrepare?reviewInsightsApi.status(s):Promise.resolve(null));
  const [turns,setTurns]=useState<Turn[]>([]),[custom,setCustom]=useState(""),[busy,setBusy]=useState(false),[blocked,setBlocked]=useState(false);
  const pending=useRef<AbortController|null>(null),epoch=useRef(0),inflight=useRef(false),paidReady=useRef(false),activityReady=useRef(false);
  paidReady.current=Boolean(status.data?.available);activityReady.current=Boolean(status.data?.activityAvailable);
  useLayoutEffect(()=>()=>{++epoch.current;pending.current?.abort()},[]);
- // Raw-source preparation is independent of the provider key, model labels and
- // paid budget. Empty/failed/abstained model outputs can still have useful text.
- const rawAvailable=["READY","NOT_ANALYZED"].includes(view.state)&&view.counts.collected>0;
- const canPrepare=admin&&(rawAvailable||hasScopedEmptyActivity(view))&&Boolean(view.snapshotId&&view.contextDigest);
  async function ask(questionId:InsightQuestion,question:string,prior?:Turn){
   const text=custom.trim();
   if(!canPrepare||(!rawAvailable&&questionId!=="REVIEW_ACTIVITY")||inflight.current||(!prior&&blocked)||!view.snapshotId||!view.contextDigest||(questionId==="CUSTOM"&&!prior&&(!text||Array.from(text).length>400)))return;
@@ -104,7 +105,7 @@ function InsightChat({view}:{view:ReviewInsightView}){
  <div className="review-turns" aria-live="polite" aria-busy={busy}>{turns.map(t=>{
   const prefix="insight-turn-"+t.id+"-";
   return <article key={t.id}><h3>{t.question}</h3>{t.state==="preparing"&&<p role="status">질문별 원문과 관측 자료를 무료로 준비하고 있습니다.</p>}{t.state==="pending"&&<p role="status">준비된 원문과 관측 자료로 답변을 기다리고 있습니다.</p>}
-   {t.message&&<p role={t.state==="no_match"||t.state==="prepared"?"status":"alert"}>{t.message}</p>}
+   {t.message&&(t.state==="no_match"?<EmptyState title="질문 근거 데이터 없음" message={t.message}/>:<p role={t.state==="prepared"?"status":"alert"}>{t.message}</p>)}
    {t.state==="unknown"&&<><p className="chart-caption">{isActivityAnswer(t.prepared)?"같은 요청 ID와 준비한 관측 자료로 작성 수 답변을 다시 확인합니다. 외부 API는 호출하지 않습니다.":"같은 요청 ID와 준비한 자료로 저장된 응답을 확인합니다. 최초 요청이 서버에 접수되지 않았다면 유료 API 호출이 시작되고 호출 한도가 차감될 수 있습니다."}</p><button disabled={busy||!canPrepare||!(isActivityAnswer(t.prepared)?status.data?.activityAvailable:status.data?.available)} onClick={()=>{void ask(t.input.questionId,t.question,t)}}>동일 요청으로 다시 확인</button></>}
    {t.state==="prepared"&&<button disabled={busy||!canPrepare||!(isActivityAnswer(t.prepared)?status.data?.activityAvailable:status.data?.available)} onClick={()=>{void ask(t.input.questionId,t.question,t)}}>{isActivityAnswer(t.prepared)?"준비된 관측 자료로 답변 보기":"준비된 자료로 유료 답변 요청"}</button>}
    {t.contextChanged&&<button disabled={busy} onClick={()=>setBlocked(false)}>질문을 다시 선택해 자료 새로 준비</button>}
@@ -118,7 +119,7 @@ function InsightDetails({view}:{view:ReviewInsightView}){
  const s=useSession();const owner=s.status+":"+(s.identity?.id??"")+":"+(s.identity?.authVersion??"")+":"+(s.identity?.adminGeneration??"")+":"+s.generation;
  return <><section className="trend-chart-panel"><div className="section-heading-row"><div><h2>{view.gameName} · 최근 {view.days}일 리뷰 분석</h2><p>{time(view.window?.from)} ~ {time(view.window?.to)} 미만 · 기준 {time(view.asOf)}</p></div><span className="review-quality-label">{view.qualityStatus==="EXPERIMENTAL"?"실험 모델 예측 · 품질 검토 중":view.qualityStatus}</span></div><div className="review-counts">{[["기간 내 수집 리뷰",view.counts.collected],["분석 완료",view.counts.analyzed],["항목 예측 리뷰",view.counts.labeled],["빈 예측",view.counts.noAspectPredicted],["분석 실패",view.counts.failed],["판정 보류",view.counts.abstained]].map(([label,count])=><div key={label}><span>{label}</span><strong>{number(count as number)}</strong></div>)}</div><p className="chart-caption">빈 예측은 사람이 확인한 ‘평가 없음’이 아닙니다. 같은 리뷰에서 같은 항목의 긍정·부정이 모두 예측되면 양면으로 집계합니다. 실패·보류는 분석 완료 분모에 포함하지 않습니다.</p><details className="review-version"><summary>분석 자료와 모델 버전</summary><dl><dt>분석 묶음</dt><dd>{view.snapshotId}</dd><dt>모델 버전</dt><dd>{view.modelVersion}</dd><dt>분류 기준</dt><dd>{view.taxonomyVersion}</dd><dt>원문 언어</dt><dd>{view.language}</dd></dl></details></section>
  <RecentReviewActivity view={view}/>
- <section className="trend-chart-panel review-model-candidates"><h2>실험 모델의 항목 예측 후보</h2><p>아래 수치는 모델의 검수되지 않은 출력입니다. 실제 이용자 의견 분포나 정확도·긍정 비율을 뜻하지 않으며, 답변의 관측 사실 근거로 전달하지 않습니다.</p><p className="chart-caption">모델 분석 완료 {number(view.counts.analyzed)}개 고유 리뷰 기준입니다. 여러 항목을 평가한 리뷰는 각 항목에 포함됩니다.</p>{view.aspects.length?<div className="review-table-scroll" tabIndex={0} role="region" aria-label="리뷰 항목별 집계 가로 스크롤"><table><caption className="sr-only">세부 항목의 긍정·부정·양면 예측</caption><thead><tr><th>분류 / 평가 항목</th><th>긍정만</th><th>부정만</th><th>양면</th><th>해당 항목 고유 리뷰</th></tr></thead><tbody>{view.aspects.map(a=><tr key={a.leafId}><th scope="row"><small>{a.category}</small>{" "}{a.label}</th><td>{number(a.positiveOnly)}</td><td>{number(a.negativeOnly)}</td><td>{number(a.mixed)}</td><td>{number(a.uniqueReviews)}</td></tr>)}</tbody></table></div>:<p>표시할 세부 항목 예측이 없습니다.</p>}</section>
+ <section className="trend-chart-panel review-model-candidates"><h2>실험 모델의 항목 예측 후보</h2><p>아래 수치는 모델의 검수되지 않은 출력입니다. 실제 이용자 의견 분포나 정확도·긍정 비율을 뜻하지 않으며, 답변의 관측 사실 근거로 전달하지 않습니다.</p><p className="chart-caption">모델 분석 완료 {number(view.counts.analyzed)}개 고유 리뷰 기준입니다. 여러 항목을 평가한 리뷰는 각 항목에 포함됩니다.</p>{view.aspects.length?<div className="review-table-scroll" tabIndex={0} role="region" aria-label="리뷰 항목별 집계 가로 스크롤"><table><caption className="sr-only">세부 항목의 긍정·부정·양면 예측</caption><thead><tr><th>분류 / 평가 항목</th><th>긍정만</th><th>부정만</th><th>양면</th><th>해당 항목 고유 리뷰</th></tr></thead><tbody>{view.aspects.map(a=><tr key={a.leafId}><th scope="row"><small>{a.category}</small>{" "}{a.label}</th><td>{number(a.positiveOnly)}</td><td>{number(a.negativeOnly)}</td><td>{number(a.mixed)}</td><td>{number(a.uniqueReviews)}</td></tr>)}</tbody></table></div>:<EmptyState title="항목 예측 데이터 없음" message="표시할 세부 항목 예측이 없습니다. 원문 작성 건수와 모델의 항목 예측 결과는 구분합니다."/>}</section>
  <section className="review-limitations trend-chart-panel"><h2>해석할 때 확인할 점</h2><ul>{view.limitations.map((l,i)=><li key={i}>{l}</li>)}<li>난도 평가는 이용자층·숙련도·선호가 다른 체감 의견입니다. 플레이타임만으로 숙련도를 추정하거나 게임 간 절대 난도로 비교하지 않습니다.</li><li>이 자료는 수집한 한국어 리뷰의 일부이며 게임 전체 이용자 비율·매출·인과관계를 확정하지 않습니다.</li></ul></section>
  <InsightChat key={owner+":"+view.appId+":"+view.days+":"+view.snapshotId+":"+view.contextDigest} view={view}/><section className="trend-chart-panel"><p className="chart-caption">아래는 기본 참고 표본입니다. 질문에 사용하는 원문은 모델 예측 성공 여부와 관계없이 별도로 검색해 답변 옆에 표시합니다.</p><Evidence items={view.evidence}/></section></>;
 }
@@ -126,17 +127,23 @@ export function ReviewInsightsPage(){
  const [params,setParams]=useSearchParams();const raw=params.get("appId")??"",appId=/^[1-9][0-9]{0,9}$/.test(raw)&&Number(raw)<=4294967295?Number(raw):null;
  const days=params.get("days")==="7"?7:30,genre=params.get("genre")??"ALL",snapshot=params.get("snapshotId")??undefined,invalidSnapshot=snapshot!==undefined&&!uuid(snapshot);
  const games=useResource("review-insight-games",s=>reviewInsightsApi.games(s));
- const view=useResource("review-view:"+appId+":"+days+":"+(snapshot??"")+":"+invalidSnapshot,s=>appId&&!invalidSnapshot?reviewInsightsApi.view(appId,days,snapshot,s):Promise.resolve(null));
+ // Do not query details while a missing/unconfigured catalog is still loading.
+ // An explicit archived snapshot or a source-only NOT_ANALYZED scope can still
+ // be inspected even when it is absent from the currently analyzed game list.
+ const catalogReady=Boolean(games.data&&["READY","PARTIAL","NOT_ANALYZED"].includes(games.data.state));
+ const canQueryView=Boolean(appId&&!invalidSnapshot&&games.data&&(catalogReady||snapshot&&games.data.state==="NO_DATA"));
+ const view=useResource("review-view:"+canQueryView+":"+appId+":"+days+":"+(snapshot??"")+":"+invalidSnapshot,s=>canQueryView?reviewInsightsApi.view(appId!,days,snapshot,s):Promise.resolve(null));
  const options=(games.data?.games??[]).filter(g=>genre==="ALL"||genre==="UNKNOWN"&&!g.genres.length||g.genres.some(x=>x.id===genre));
  function change(key:string,value:string){const p=new URLSearchParams(params);p.set(key,value);if(key!=="snapshotId")p.delete("snapshotId");if(key==="genre")p.delete("appId");setParams(p);}
  function latest(){const p=new URLSearchParams(params);p.delete("snapshotId");setParams(p);if(!snapshot)view.retry();}
  return <Frame title="리뷰 인사이트"><p className="chart-caption">공개된 실제 분석 자료가 있는 게임만 목록에 표시합니다. Steam 순위·태그·영상 관측과 별도의 리뷰 분석 자료입니다.</p>
  <form className="game-filters review-insight-filters" onSubmit={e=>e.preventDefault()}><label>공식 장르<select value={genre} onChange={e=>change("genre",e.target.value)} disabled={games.loading||!games.data?.games.length}><option value="ALL">전체 공식 장르</option><option value="UNKNOWN">공식 장르 정보 없음</option>{genre!=="ALL"&&genre!=="UNKNOWN"&&!games.data?.genres.some(g=>g.id===genre)&&<option value={genre}>현재 목록에 없는 장르</option>}{games.data?.genres.map(g=><option value={g.id} key={g.id}>{g.name}</option>)}</select></label><label>리뷰 분석 게임<select value={appId??""} onChange={e=>change("appId",e.target.value)} disabled={games.loading||!games.data?.games.length}><option value="">게임을 선택해 주세요</option>{appId&&!options.some(g=>g.appId===appId)&&<option value={appId}>Steam {appId} · 현재 공개 목록에 없음</option>}{options.map(g=><option key={g.appId} value={g.appId}>{g.name}</option>)}</select></label><label>리뷰 분석 기간<select value={days} onChange={e=>change("days",e.target.value)}><option value="7">최근 7일</option><option value="30">최근 30일</option></select></label></form>
  <p className="chart-caption">공식 장르는 Steam 태그나 순위 수집 분류와 다릅니다. 정보가 없는 게임은 ‘공식 장르 정보 없음’으로 구분합니다.</p>
- <StatePanel loading={games.loading} error={games.error} retry={games.retry}/>{games.data&&games.data.state!=="READY"&&<section className="trend-chart-panel" role="status"><h2>{stateNames[games.data.state]??"리뷰 분석 자료를 확인해 주세요."}</h2><p>{games.data.message}</p></section>}
- {games.data?.games.length===0&&<p role="status">공개된 리뷰 분석 게임이 없습니다. 관측 목록의 게임이 모두 분석됐다는 뜻은 아닙니다.</p>}
+ <StatePanel loading={games.loading} error={games.error} retry={games.retry}/>
+ {games.data&&games.data.state!=="READY"&&(emptyStates.has(games.data.state)?<EmptyState title={stateNames[games.data.state]} message={games.data.state==="NOT_ANALYZED"?"분석 결과 데이터 없음. 수집 원문과 모델 분석 결과는 구분합니다.":"리뷰 분석 데이터 없음. 자료가 준비되면 현재 화면에서 다시 확인할 수 있습니다."}><p>{games.data.message}</p><button className="back-button" onClick={games.retry}>목록 다시 확인</button></EmptyState>:<section className="trend-chart-panel" role={games.data.state==="PARTIAL"?"status":"alert"}><h2>{stateNames[games.data.state]??"리뷰 분석 자료를 확인해 주세요."}</h2><p>{games.data.message}</p><button className="back-button" onClick={games.retry}>목록 다시 확인</button></section>)}
+ {games.data?.games.length===0&&games.data.state==="READY"&&!appId&&<EmptyState message="공개된 리뷰 분석 게임이 없습니다. 관측 목록의 게임이 모두 분석됐다는 뜻은 아닙니다."><button className="back-button" onClick={games.retry}>목록 다시 확인</button></EmptyState>}
  {raw&&!appId&&<p role="alert">유효한 Steam 앱 ID를 선택해 주세요.</p>}{invalidSnapshot&&<p role="alert">분석 묶음 주소가 올바르지 않습니다. <button onClick={latest}>최신 분석 자료 보기</button></p>}
- {appId&&!invalidSnapshot&&<><StatePanel loading={view.loading}/>{view.error&&<section className="trend-chart-panel" role="alert"><h2>리뷰 분석 자료를 불러오지 못했습니다.</h2><p>{insightError(view.error)}</p><button className="back-button" onClick={contextError(view.error)?latest:view.retry}>{contextError(view.error)?"최신 분석 자료 보기":"자료 다시 확인"}</button></section>}{view.data&&(view.data.state==="READY"||view.data.state==="NOT_ANALYZED"||hasScopedEmptyActivity(view.data))?<>{view.data.state==="NOT_ANALYZED"&&<section className="trend-chart-panel" role="status"><h2>{stateNames.NOT_ANALYZED}</h2><p>모델 항목 분석을 완료했다고 표시하지 않습니다. 확보된 원문과 메타데이터로 질문 자료를 준비할 수 있습니다.</p></section>}<InsightDetails view={view.data}/></>:view.data&&<section className="trend-chart-panel" role="status"><h2>{stateNames[view.data.state]??"리뷰 분석 상태 미확인"}</h2><p>{view.data.message}</p>{snapshot&&<button className="back-button" onClick={latest}>최신 분석 자료 보기</button>}</section>}</>}
+ {canQueryView&&<><StatePanel loading={view.loading}/>{view.error&&<section className="trend-chart-panel" role="alert"><h2>리뷰 분석 자료를 불러오지 못했습니다.</h2><p>{insightError(view.error)}</p><button className="back-button" onClick={contextError(view.error)?latest:view.retry}>{contextError(view.error)?"최신 분석 자료 보기":"자료 다시 확인"}</button></section>}{view.data&&(view.data.state==="READY"||view.data.state==="NOT_ANALYZED"||hasScopedEmptyActivity(view.data))?<>{view.data.state==="NOT_ANALYZED"&&<EmptyState title={stateNames.NOT_ANALYZED} message="모델 분석 결과 데이터 없음. 모델 항목 분석을 완료했다고 표시하지 않습니다."><p>확보된 원문과 메타데이터로 질문 자료를 준비할 수 있습니다.</p></EmptyState>}<InsightDetails view={view.data}/></>:view.data&&(emptyStates.has(view.data.state)?<EmptyState title={stateNames[view.data.state]} message="선택한 게임·기간의 리뷰 분석 데이터 없음. 다른 기간을 선택하거나 자료를 다시 확인해 주세요."><p>{view.data.message}</p>{snapshot&&<button className="back-button" onClick={latest}>최신 분석 자료 보기</button>}</EmptyState>:<section className="trend-chart-panel" role="alert"><h2>{stateNames[view.data.state]??"리뷰 분석 상태 미확인"}</h2><p>{view.data.message}</p><button className="back-button" onClick={latest}>자료 다시 확인</button></section>)}</>}
  {!appId&&games.data?.games.length!==0&&!games.loading&&<section className="trend-chart-panel"><h2>게임을 선택해 리뷰 분석을 확인하세요.</h2><p>게임·기간을 고정한 집계와 원문 발췌를 확인하고, 그 자료에 관한 질문을 할 수 있습니다.</p></section>}
  </Frame>;
 }

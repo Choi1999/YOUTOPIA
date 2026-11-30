@@ -8,6 +8,7 @@ import { useInteractionEvents, usePageView } from "./Activity";
 import { useSession } from "./SessionProvider";
 import {
   Frame,
+  EmptyState,
   StatePanel,
   ObservedChart,
   Unavailable,
@@ -27,9 +28,13 @@ export function Bars({
   const valid = values.filter(
     (v) => v.value !== null && Number.isFinite(v.value),
   );
+  if (!valid.length && values.some(value => value.value !== null && !Number.isFinite(value.value)))
+    return <section className="trend-chart-panel"><h2>{title}</h2><p className="chart-caption">관측 상태 미확인 · 유효한 관측 수치를 확인할 수 없습니다.</p></section>;
   if (!valid.length)
     return (
-      <Unavailable title={title} reason="계산 가능한 관측값이 없습니다." />
+      <EmptyState title={title + " · 데이터 없음"} message="선택 조건에서 비교 가능한 관측값이 없습니다. 확인되지 않은 값은 0으로 채우지 않습니다.">
+        {note && <p className="chart-caption">{note}</p>}
+      </EmptyState>
     );
   const min = Math.min(0, ...valid.map((v) => v.value!)),
     max = Math.max(1, ...valid.map((v) => v.value!)),
@@ -95,9 +100,9 @@ export function Bars({
 function Scatter({ values }: { values: RankPair[] }) {
   if (!values.length)
     return (
-      <Unavailable
-        title="06 · KR 대 국가 미지정 순위"
-        reason="같은 주차의 두 지역 관측쌍이 없습니다."
+      <EmptyState
+        title="06 · KR 대 국가 미지정 순위 · 데이터 없음"
+        message="같은 주차의 두 지역 관측쌍이 없습니다. 지역이나 주차를 바꾸어 확인할 수 있습니다."
       />
     );
   const max = Math.max(
@@ -215,10 +220,12 @@ function RankCharts() {
           관측 원천 / 범주
           <select
             value={chosenKey}
+            disabled={!choices.length}
             onChange={(e) => {
               select("rankScope", e.target.value, ["rankFrom", "rankAppId"]);
             }}
           >
+            {!choices.length && <option value="">{periods.loading ? "관측 원천 확인 중" : periods.error ? "관측 원천 확인 실패" : "관측 원천 없음"}</option>}
             {choices.map(([key, period]) => (
               <option key={key} value={key}>
                 {period.source} / {period.category ?? "범주 미지정"}
@@ -228,7 +235,8 @@ function RankCharts() {
         </label>
         <label>
           시작 주차
-          <select value={from ?? ""} onChange={(e) => select("rankFrom", e.target.value)}>
+          <select value={from ?? ""} disabled={!selectableDates.length} onChange={(e) => select("rankFrom", e.target.value)}>
+            {!selectableDates.length && <option value="">{periods.loading ? "관측 주차 확인 중" : periods.error ? "관측 주차 확인 실패" : "관측 주차 없음"}</option>}
             {selectableDates.map((v) => (
                 <option key={v.start + v.end} value={v.start}>
                   {time(v.start)}
@@ -249,6 +257,7 @@ function RankCharts() {
           선택 원천의 관측 주간 종료 {time(dates.at(-1)?.end)}
         </p>
       )}
+      {data && !data.charts.weeks.length && <EmptyState title="주간 순위 · 데이터 없음" message="선택한 원천·주차에 표시할 주간 순위 관측이 없습니다. 다른 원천이나 주차를 선택할 수 있습니다." />}
       {data && last && region && (
         <>
           <p className="chart-caption">
@@ -264,8 +273,10 @@ function RankCharts() {
             3주 관측 게임
             <select
               value={selected ? String(selected.appId) : ""}
+              disabled={!series.length}
               onChange={(e) => select("rankAppId", e.target.value)}
             >
+              {!series.length && <option value="">관측 게임 없음</option>}
               {series.map((v) => (
                 <option key={v.appId} value={v.appId}>
                   {v.name ?? v.appId}
@@ -285,9 +296,9 @@ function RankCharts() {
                 }))}
               />
             ) : (
-              <Unavailable
-                title="01 · 3주간 게임별 주간 판매 순위"
-                reason="동일 게임의 3주 관측이 부족합니다."
+              <EmptyState
+                title="01 · 3주간 게임별 주간 판매 순위 · 데이터 없음"
+                message="동일 게임의 3주 관측이 부족합니다. 지역이나 시작 주차를 바꾸어 확인할 수 있습니다."
               />
             )}
             <Bars
@@ -345,7 +356,7 @@ function RankCharts() {
               }))}
               note="동일 app ID·주차의 순위 차이 절대값"
             />
-            <section className="trend-chart-panel" aria-label="지역별 원순위 비교">
+            {last.largestGaps.length > 0 ? <section className="trend-chart-panel" aria-label="지역별 원순위 비교">
               <h2>지역별 원순위 비교</h2>
               <p className="game-table-scroll-hint">표를 좌우로 움직여 지역별 원순위를 확인하세요.</p>
               <div className="game-table-wrap" role="region" aria-label="지역별 원순위 비교 가로 스크롤" tabIndex={0}>
@@ -353,8 +364,7 @@ function RankCharts() {
                   <tbody>{last.largestGaps.map(value => <tr key={value.appId}><th>{value.name ?? value.appId}</th><td>{value.krPosition}위</td><td>{value.unspecifiedPosition}위</td><td>{value.absoluteGap}</td></tr>)}</tbody>
                 </table>
               </div>
-              {!last.largestGaps.length && <p>같은 주차에 비교 가능한 지역 관측쌍이 없습니다.</p>}
-            </section>
+            </section> : <EmptyState title="지역별 원순위 비교 · 데이터 없음" message="같은 주차에 비교 가능한 지역 관측쌍이 없습니다. 다른 원천이나 주차를 선택할 수 있습니다." />}
             <Bars
               title="08 · TOP20 진입 및 매주 유지"
               values={data.charts.top20Continuity.flatMap((v) => [
@@ -427,6 +437,7 @@ function CcuSummaryCharts() {
         <button className="primary-action">관측 비교</button>
       </form>
       {(inputError || (params.has("appIds") && !applied)) && <p role="alert">{inputError || "URL의 Steam app ID를 확인해 주세요. 관측 조회를 실행하지 않았습니다."}</p>}
+      {!params.has("appIds") && !applied && <EmptyState title="CCU 비교 · 데이터 없음" message="비교할 Steam app ID를 입력하면 해당 기간의 관측값을 조회합니다. 게임을 선택하기 전에는 비교 요청을 보내지 않습니다." />}
       <StatePanel
         loading={Boolean(applied && charts.loading)}
         error={charts.error}
@@ -477,9 +488,9 @@ function CcuSummaryCharts() {
             note={`고유 앱 ${types.data.composition.total}개. 플레이어 수가 아닙니다. 각 비율 게임 ${number(types.data.composition.gameRatio)}, 비게임 ${number(types.data.composition.nonGameRatio)}, 미확인 ${number(types.data.composition.unknownRatio)}.`}
           />
         ) : (
-          <Unavailable
-            title="14 · 활성 Steam 수집 대상 앱 구성"
-            reason="현재 대상이 없어 분모가 0입니다."
+          <EmptyState
+            title="14 · 활성 Steam 수집 대상 앱 구성 · 데이터 없음"
+            message="현재 조회된 활성 수집 대상이 0개입니다. 대상이 추가되면 앱 구성을 확인할 수 있습니다."
           />
         ))}
     </>
@@ -516,7 +527,7 @@ function QueryAssociations({ appId, days }: { appId: number; days: number }) {
         { label: value.appId + " 비교 가능", value: value.comparableVideos },
       ])}
       note="query 연결 근거 · 게임 관련성 미검증. 같은 영상의 서로 다른 유효 관측 슬롯이 2개 이상일 때만 비교 가능합니다."
-    /> : <section className="trend-chart-panel" role="status"><h2>11 · 게임별 연결 영상과 비교 가능한 영상</h2><p>선택 기간에 조회된 검색어 연결 영상이 없습니다. YouTube 전체 영상 수를 뜻하지 않습니다.</p></section>)}
+    /> : <EmptyState title="11 · 게임별 연결 영상과 비교 가능한 영상 · 데이터 없음" message="선택 기간에 조회된 검색어 연결 영상이 없습니다. YouTube 전체 영상 수를 뜻하지 않습니다." />)}
   </>;
 }
 function GameYoutubePage({ gameId }: { gameId: string }) {
@@ -566,6 +577,7 @@ function NativeYoutubePage() {
   return <Frame title="YouTube 관측 분석">
     <Link className="back-button" to={returnTo} state={location.state?.publicationReturnState}>← 게시 영상 목록</Link>
     <p className="chart-caption"><Link to="/games">게임 목록에서 게임을 선택해 일별 게시 영상 확인 →</Link></p>
+    {!params.has("videoId") && !applied && <EmptyState title="영상 관측 · 데이터 없음" message="게임의 게시 영상 목록에서 영상을 선택하거나 아래 도구에 영상 ID를 입력해 주세요. 영상 선택 전에는 통계 관측을 요청하지 않습니다." />}
     <details open={Boolean(applied)}><summary>보조 도구 · 영상별 통계 관측</summary>
       <form className="game-filters" onSubmit={submit}>
         <label>영상 ID<input aria-label="YouTube 영상 ID" value={id} onChange={event => setId(event.target.value)} pattern="[A-Za-z0-9_-]{11}" minLength={11} maxLength={11} required /></label>
@@ -581,7 +593,8 @@ function NativeYoutubePage() {
       {videos.data && <>
         <p className="chart-caption">마지막 영상 관측 {time(videos.data.observations.at(-1)?.slot)} · 조회 시각 {time(videos.data.to)} · 신선도 {videos.data.freshness === "UNASSESSED" ? "판정 전" : videos.data.freshness}</p>
         <ObservedChart title="10 · 영상 최초·마지막 누적 조회수" unit="회" points={videos.data.observations.map(value => ({ at: value.slot, value: value.views }))} />
-        <p className="chart-caption">최초 {number(videos.data.comparison.first?.views)} → 마지막 {number(videos.data.comparison.last?.views)} · 차이 {number(videos.data.comparison.cumulativeDifference)} · 실제 간격 {number(videos.data.comparison.elapsedSeconds)}초 · 게임 관련성을 뜻하지 않습니다.</p>
+        {videos.data.observations.length > 0 ? <p className="chart-caption">최초 {number(videos.data.comparison.first?.views)} → 마지막 {number(videos.data.comparison.last?.views)} · 차이 {number(videos.data.comparison.cumulativeDifference)} · 실제 간격 {number(videos.data.comparison.elapsedSeconds)}초 · 게임 관련성을 뜻하지 않습니다.</p>
+          : <p className="chart-caption">선택 기간에 저장된 영상 관측이 없습니다. 누적 조회수 0회로 판정한 결과는 아닙니다.</p>}
       </>}
     </details>
     <Unavailable title="12 · 조회 증가 가속도 계산 가능 비율" reason="관측 간격·최소 표본 정책 확정 전입니다. 0%를 뜻하지 않습니다." />

@@ -1,6 +1,6 @@
 import { Link, NavLink, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { serviceApi } from "./api";
-import { Frame, StatePanel, Unavailable, useResource } from "./components";
+import { EmptyState, Frame, StatePanel, Unavailable, useResource } from "./components";
 import { periodDays, periodSearch } from "./queryState";
 import { usePageView } from "./Activity";
 
@@ -48,16 +48,17 @@ export function GameAnalysisPage({ kind }: { kind: keyof typeof titles }) {
       <p className="chart-caption">선택 게임 · {context.data.game.name} · 관측 기간 {days}일. 기간 선택은 화면 문맥을 유지하며, 연결되지 않은 분석을 실행하지 않습니다.</p>
       {kind === "reactions" && <>
         <div className="service-chart-grid">{["긍정 반응", "부정 반응", "복합 반응"].map(title => <Unavailable key={title} title={title} reason="게임 반응 분석 원천이 연결되지 않았습니다. 반응이 없다는 뜻이 아닙니다." />)}</div>
-        <aside className="trend-chart-panel" aria-label="반응 상세"><header><h2>반응 상세</h2></header></aside>
+        <aside aria-label="반응 상세"><EmptyState title="반응 상세 · 데이터 없음" message="현재 표시할 반응 분석 자료가 없습니다. 분석 원천이 연결되면 이곳에서 상세 내용을 확인할 수 있습니다. 반응 0건으로 판정한 결과는 아닙니다." /></aside>
       </>}
       {kind === "keywords" && <>
         <Unavailable title="기간별 키워드 변화" reason="키워드 분석 원천이 연결되지 않았습니다. 시계열을 조회할 수 없습니다." />
         <Unavailable title="신규 키워드 · 변화 요약" reason="검증된 키워드와 요약이 제공되지 않습니다. 키워드 0개를 뜻하지 않습니다." />
+        <EmptyState title="키워드 상세 · 데이터 없음" message="현재 표시할 키워드 분석 자료가 없습니다. 게임·기간을 바꾸거나 다른 관측 화면을 계속 이용할 수 있습니다." />
       </>}
       {kind === "events" && <>
         <p id="event-type-availability" className="chart-caption">이벤트 원천과 유형 목록이 연결되지 않아 유형별 조회를 사용할 수 없습니다.</p>
         <Unavailable title="게임 이벤트 목록" reason="이벤트 원천이 연결되지 않았습니다. 확인된 이벤트 없음과 구분합니다." />
-        <aside className="trend-chart-panel" aria-label="이벤트 상세"><header><h2>이벤트 상세</h2></header></aside>
+        <aside aria-label="이벤트 상세"><EmptyState title="이벤트 상세 · 데이터 없음" message="현재 표시할 이벤트 자료가 없습니다. 이벤트 원천이 연결되면 목록과 상세 내용을 확인할 수 있습니다. 실제 이벤트가 없다는 뜻은 아닙니다." /></aside>
       </>}
     </>}
   </Frame>;

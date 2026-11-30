@@ -1,6 +1,6 @@
 {
   "schema": "youtopia.submission-local-validation.v1",
-  "checked_at": "2026-12-01T05:46:47.474619+09:00",
+  "checked_at": "2026-12-01T08:07:12.210162+09:00",
   "scope": "source verification with synthetic fixtures; not production/model quality acceptance",
   "checks": [
     {
@@ -21,21 +21,24 @@
         "skipped": 0
       },
       "test_fixture_tools_tests": 11,
-      "note": "Unit tasks were up to date for unchanged Java sources; integration always executes. Eleven Windows native DPAPI tests are skipped on Linux."
+      "note": "Unit tasks were up to date for unchanged Java sources; integration always executes. Eleven Windows native DPAPI tests are skipped on Linux.",
+      "rechecked_for_empty_data_followup": false
     },
     {
       "id": "frontend_tests",
       "status": "PASS",
       "command": "frontend/node_modules/.bin/vitest run",
-      "tests": 400,
-      "test_files": 38,
-      "note": "Installed locked dependencies used. pnpm runtime dependency check could not open its external SQLite store in this sandbox; direct project binaries ran successfully."
+      "tests": 424,
+      "test_files": 39,
+      "note": "Installed locked dependencies; existing project vitest binary, no dependency changes. Includes empty states, preserved selections, real zero, invalid values, source errors and disabled detail/chat requests.",
+      "rechecked_for_empty_data_followup": true
     },
     {
       "id": "frontend_build",
       "status": "PASS",
       "command": "frontend/node_modules/.bin/tsc --noEmit && frontend/node_modules/.bin/vite build",
-      "note": "Chunk size advisory remains; not a build error."
+      "note": "Chunk size advisory remains; not a build error.",
+      "rechecked_for_empty_data_followup": true
     },
     {
       "id": "review_tools_with_tiny_cpu_models",
@@ -44,7 +47,8 @@
       "environment": "existing model-validation CPU venv",
       "tests": 83,
       "skipped": 2,
-      "note": "Two owned-PG cases require the explicit integration invocation; four real tiny CPU saved-model tests executed successfully."
+      "note": "Two owned-PG cases require the explicit integration invocation; four real tiny CPU saved-model tests executed successfully.",
+      "rechecked_for_empty_data_followup": false
     },
     {
       "id": "review_db_pipeline_synthetic_postgres",
@@ -52,35 +56,40 @@
       "command": "python3 tools/test_review_db_pipeline.py --integration -v",
       "tests": 14,
       "skipped": 0,
-      "note": "Only this checkout-owned disposable loopback PostgreSQL. Includes the two cases skipped in generic discovery; totals overlap."
+      "note": "Only this checkout-owned disposable loopback PostgreSQL. Includes the two cases skipped in generic discovery; totals overlap.",
+      "rechecked_for_empty_data_followup": false
     },
     {
       "id": "steam_source_contract",
       "status": "PASS",
       "command": "python3 -m unittest discover -s tools/tests -p test_collect_steam_review_corpus.py -q",
       "tests": 19,
-      "live_steam_requests": 0
+      "live_steam_requests": 0,
+      "rechecked_for_empty_data_followup": false
     },
     {
       "id": "partial_export_orchestration",
       "status": "PASS",
       "command": "python3 -m unittest discover -s tools -p test_start_pubg_review_preparation.py -q",
       "tests": 1,
-      "scenarios": 3
+      "scenarios": 3,
+      "rechecked_for_empty_data_followup": false
     },
     {
       "id": "historical_v130_core",
       "status": "PASS",
       "command": "python -m unittest discover -s ml/reviews/tests -q",
       "tests": 137,
-      "note": "Historical module compatibility, not the current R3 eligibility policy."
+      "note": "Historical module compatibility, not the current R3 eligibility policy.",
+      "rechecked_for_empty_data_followup": false
     },
     {
       "id": "source_submission_packager",
       "status": "PASS",
       "command": "python3 -m unittest discover -s tools -p test_package_submission.py -q",
       "tests": 15,
-      "note": "Temporary Git repos test tampering, dirty/untracked source, path restrictions, checksums, archive equivalence and non-execution of figure source packaged identically in both ZIPs."
+      "note": "Temporary Git repos test tampering, dirty/untracked source, path restrictions, checksums, archive equivalence and non-execution of figure source packaged identically in both ZIPs.",
+      "rechecked_for_empty_data_followup": false
     },
     {
       "id": "preserved_current_ml_snapshot",
@@ -90,7 +99,25 @@
       "python_ast_files": 143,
       "shell_syntax_files": 14,
       "live_gpu_or_api_calls": 0,
-      "note": "Independent submitted GPU source directory; source inventory verified against original delivery file SHA256s. See gpu-source/VALIDATION_CURRENT.json."
+      "note": "Independent submitted GPU source directory; source inventory verified against original delivery file SHA256s. See gpu-source/VALIDATION_CURRENT.json.",
+      "rechecked_for_empty_data_followup": false
+    },
+    {
+      "id": "empty_data_desktop_mobile_browser",
+      "status": "PASS",
+      "command": "YOUTOPIA_TEST_CHROME_PATH=/usr/bin/chromium node_modules/.bin/playwright test --config=playwright.empty-data.config.ts",
+      "tests": 12,
+      "scenarios": 6,
+      "viewports": [
+        "1280x900",
+        "390x844"
+      ],
+      "runtime": "Built frontend with synthetic HTTP contracts; Google font stylesheet fulfilled locally; other outbound requests blocked.",
+      "browser_report_sha256": "a3db7d7bc5e42673f2e86426c4fc74856e96ce1c546a6eaf15eef6e56cbd86c9",
+      "no_unexpected_page_or_console_errors": true,
+      "no_unnecessary_detail_or_chat_requests": true,
+      "live_production_or_paid_api_requests": 0,
+      "rechecked_for_empty_data_followup": true
     }
   ],
   "not_established": [
@@ -103,7 +130,9 @@
   "paid_api_calls_this_submission_task": 0,
   "production_changes_this_submission_task": false,
   "raw_data_included": false,
-  "verification_result_count_policy": "Do not sum overlapping suites or equate code tests with model accuracy.",
+  "verification_result_count_policy": "Suites overlap. Latest UI checks are marked rechecked_for_empty_data_followup; unchanged backend/ML checks retain their earlier evidence. No sum is model accuracy.",
   "ml_snapshot_validation": "gpu-source/VALIDATION_CURRENT.json",
-  "archive_verification": "Final clean-commit source files and SHA256 live in the external source-manifest.json; no self-referential hash is embedded here."
+  "archive_verification": "Final clean-commit source files and SHA256 live in the external source-manifest.json; no self-referential hash is embedded here.",
+  "previous_verification_at": "2026-12-01T05:46:47.474619+09:00",
+  "latest_change_scope": "Frontend empty-data handling and related documentation/tests only; backend, model and frozen GPU source unchanged."
 }

@@ -2,7 +2,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useEffect, useRef } from "react";
 import { useInteractionEvents, usePageView } from "./Activity";
 import { ApiError, serviceApi } from "./api";
-import { StatePanel, number, time, useResource } from "./components";
+import { EmptyState, StatePanel, number, time, useResource } from "./components";
 import { calendarDate, pageNumber, periodDays } from "./queryState";
 import { YoutubeObservationSummary } from "./ObservationSummary";
 
@@ -20,9 +20,10 @@ export function GamePublications({ gameId, trackView = false }: { gameId: string
   const resource = useResource(gameId + ":" + params, signal => serviceApi.publications(gameId, params, signal));
   const data = resource.data, videos = data?.videos;
   const scopeMismatch = Boolean(data && ["AVAILABLE", "EMPTY"].includes(data.dataStatus) && scope === "period" && data.videoScope !== "period");
+  const missingVideoPage = Boolean(data?.dataStatus === "AVAILABLE" && !videos);
   const interaction = useInteractionEvents();
   const pendingPeriod = useRef<{ from: number; to: number } | null>(null);
-  const ready = Boolean(data && !scopeMismatch && ["AVAILABLE", "EMPTY"].includes(data.dataStatus));
+  const ready = Boolean(data && !scopeMismatch && !missingVideoPage && ["AVAILABLE", "EMPTY"].includes(data.dataStatus));
   usePageView("analysis.youtube", trackView && ready, data?.appId, "YOUTUBE");
   useEffect(() => {
     const change = pendingPeriod.current;
@@ -49,20 +50,20 @@ export function GamePublications({ gameId, trackView = false }: { gameId: string
       }}><option value="7">최근 7일</option><option value="30">최근 30일</option></select></label>
       <label>게시 영상 범위<select value={scope} onChange={e => select({ videoScope: e.target.value, videoDate: null, videoPage: null })}><option value="date">선택 날짜</option><option value="period">선택 기간 전체</option></select></label>
     </div>
-    <StatePanel loading={resource.loading} error={resource.error || (scopeMismatch ? new ApiError(0, "INVALID_RESPONSE") : undefined)} retry={resource.retry} />
-    {data && !scopeMismatch && <YoutubeObservationSummary data={data} days={days} />}
+    <StatePanel loading={resource.loading} error={resource.error || (scopeMismatch || missingVideoPage ? new ApiError(0, "INVALID_RESPONSE") : undefined)} retry={resource.retry} />
+    {data && !scopeMismatch && !missingVideoPage && <YoutubeObservationSummary data={data} days={days} />}
     {data && !["AVAILABLE", "EMPTY"].includes(data.dataStatus) && <div><p role="status">게시 영상 상태 미확인 · {data.dataStatus === "PENDING_CONTRACT" ? "게임-검색어-검색 결과의 승인된 조회 연결 준비가 필요합니다." : "조회 권한과 연결 상태 확인이 필요합니다."} 영상 0개를 뜻하지 않습니다.</p><button onClick={resource.retry}>게시 영상 다시 확인</button></div>}
     {data && videos && ready && <>
       <p className="chart-caption">기준 {time(data.asOf)} · 전체 연결 이력 중 게시 시각 누락 {number(data.missingPublishedAt)}개(날짜 집계 제외) · 수집 범위 완전성 미확인</p>
-      <div className="publication-days" role="group" aria-label="게시일별 영상 수 차트">
+      {data.points.length > 0 ? <div className="publication-days" role="group" aria-label="게시일별 영상 수 차트">
         {data.points.map(point => <button key={point.date} aria-pressed={scope === "date" && data.selectedDate === point.date} onClick={() => select({ videoScope: "date", videoDate: point.date, videoPage: null })} aria-label={point.date + " 관측 영상 " + point.observedVideos + "개" + (point.inProgress ? " 진행 중" : "")}>
           <span aria-hidden="true" className="publication-bar" style={{ height: Math.max(2, 80 * point.observedVideos / Math.max(1, ...data.points.map(value => value.observedVideos))) }} />
           <span>{point.date.slice(5)}</span><strong>{point.observedVideos}</strong>{point.inProgress && <small>진행 중</small>}
         </button>)}
-      </div>
-      <h3>{scope === "period" ? "선택한 " + data.days + "일" : data.selectedDate} 게시 영상 · {videos.page.totalElements}개 관측</h3>
+      </div> : <p className="chart-caption">일별 관측 데이터 없음 · 선택 기간에 표시할 게시일별 관측값이 없습니다.</p>}
+      <h3>{scope === "period" ? "선택한 " + data.days + "일" : data.selectedDate ?? "선택 날짜"} 게시 영상 · {videos.page.totalElements}개 관측</h3>
       {videos.content.length === 0 ? videos.page.totalElements === 0
-        ? <p>선택 {scope === "period" ? "기간" : "날짜"}에 관측한 게시 영상 없음 · 실제 게시량 0개를 뜻하지 않습니다.</p>
+        ? <EmptyState title="게시 영상 · 데이터 없음" message={`선택 ${scope === "period" ? "기간" : "날짜"}에 관측한 게시 영상 없음 · 실제 게시량 0개를 뜻하지 않습니다. 기간이나 날짜를 바꾸어 확인할 수 있습니다.`} />
         : <div role="status"><p>현재 페이지에 표시할 영상이 없습니다. 선택 범위에는 {videos.page.totalElements}개 영상이 관측되었습니다.</p><button onClick={() => select({ videoPage: null })}>첫 영상 페이지로</button></div>
         : <ul className="publication-videos">{videos.content.map(video => <li key={video.videoId}>
         <a href={"https://www.youtube.com/watch?v=" + encodeURIComponent(video.videoId)} target="_blank" rel="noopener noreferrer">{video.title?.trim() || "제목 정보 없음"}</a>
@@ -71,5 +72,6 @@ export function GamePublications({ gameId, trackView = false }: { gameId: string
       </li>)}</ul>}
       <nav aria-label="게시 영상 페이지"><button disabled={videos.page.number === 0} onClick={() => select({ videoPage: String(Math.max(0, videos.page.number - 1)) })}>이전 영상</button><button disabled={!videos.page.hasNext} onClick={() => select({ videoPage: String(videos.page.number + 1) })}>다음 영상</button></nav>
     </>}
+    {data?.dataStatus === "EMPTY" && !videos && ready && <EmptyState title="게시 영상 · 데이터 없음" message="현재 조회 범위에 표시할 게시 영상 자료가 없습니다. 실제 게시량 0개를 뜻하지 않습니다. 기간이나 날짜를 바꾸어 확인할 수 있습니다." />}
   </section>;
 }

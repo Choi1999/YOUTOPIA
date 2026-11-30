@@ -76,6 +76,18 @@ Vite port. Playwright refuses to reuse an existing server. The Vite proxy gets
 the API port from the runner; it is always a loopback destination. The
 preserved demo profile uses a separate port and disables product events.
 
+The empty-data regression uses the built frontend and synthetic HTTP responses
+only. It covers desktop/mobile navigation, empty catalogs, missing analysis
+sources, real zero observations and a separate retryable 503. It blocks outbound
+requests and does not exercise production DBs, models or paid providers.
+
+```sh
+(cd frontend && pnpm build && pnpm exec playwright test --config=playwright.empty-data.config.ts)
+```
+
+The runner owns a temporary loopback preview on port 4194 and refuses an existing
+listener. Results and screenshots are written under `frontend/test-results/`.
+
 The database integration suite performs real restricted-role queries,
 transactions, RLS/negative privilege checks and a backup/restore of synthetic
 data. It does not establish production DDL equivalence, real source quality,

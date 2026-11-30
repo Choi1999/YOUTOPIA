@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, errorText } from "./api";
-import { Frame, number, StatePanel, time, useResource } from "./components";
+import { EmptyState, Frame, number, StatePanel, time, useResource } from "./components";
 import { useSession } from "./SessionProvider";
 import { marketInsightsApi, marketNumber, marketRatioPercent, marketRun, type MarketAnswer, type MarketContextRequest, type MarketCoverage, type MarketMetric, type MarketPoint, type MarketPrepared, type MarketQuestion, type MarketRequest, type MarketView } from "./marketInsightsApi";
 
@@ -36,6 +36,7 @@ function metricBasis(metric: MarketMetric) {
   return "같은 관측 시점 " + denominator + "개 기준";
 }
 function Metrics({ metrics, label }: { metrics: MarketMetric[]; label: string }) {
+  if (!metrics.length) return <EmptyState title={label} message="데이터 없음. 이 범위에 제공되는 통계가 없습니다. 자료 미제공을 0으로 표시하지 않습니다." />;
   return <section className="insight-metric-grid" aria-label={label}>{metrics.map(metric => <article className="insight-metric-card" key={metric.id} aria-label={metric.label}>
     <span>{metric.label}</span><strong style={{ overflowWrap: "anywhere" }}>{metricValue(metric)}</strong>
     <small>{metric.state === "AVAILABLE" ? metricBasis(metric) : "이 지표의 계산 조건을 충족하지 못했습니다."}</small>
@@ -54,7 +55,9 @@ function Points({ title, points, answer }: { title: string; points: MarketPoint[
 }
 function MarketChat({ view }: { view: MarketView }) {
   const session = useSession(), admin = session.status === "authenticated" && session.identity?.kind === "ADMIN";
-  const status = useResource("market-chat-status:" + admin, signal => admin ? marketInsightsApi.status(signal) : Promise.resolve(null));
+  const hasStatistics = view.state === "READY" && view.metrics.some(metric => metric.id === "ccu.meanTotal" && metric.state === "AVAILABLE" && metric.value !== null);
+  const canPrepare = admin && hasStatistics;
+  const status = useResource("market-chat-status:" + canPrepare, signal => canPrepare ? marketInsightsApi.status(signal) : Promise.resolve(null));
   const [custom, setCustom] = useState(""), [prepared, setPrepared] = useState<MarketPrepared | null>(null), [request, setRequest] = useState<MarketRequest | null>(null);
   const [answer, setAnswer] = useState<MarketAnswer | null>(null), [busy, setBusy] = useState<"prepare" | "answer" | null>(null), [error, setError] = useState(""), [unknown, setUnknown] = useState(false);
   const pending = useRef<AbortController | null>(null), epoch = useRef(0), inFlight = useRef(false);
@@ -62,7 +65,7 @@ function MarketChat({ view }: { view: MarketView }) {
   function invalidate() { ++epoch.current; pending.current?.abort(); inFlight.current = false; setBusy(null); setPrepared(null); setRequest(null); setAnswer(null); setError(""); setUnknown(false); }
   async function prepare(questionId: MarketQuestion) {
     const text = custom.trim();
-    if (!admin || inFlight.current || questionId === "CUSTOM" && (!text || Array.from(text).length > 400)) return;
+    if (!canPrepare || inFlight.current || questionId === "CUSTOM" && (!text || Array.from(text).length > 400)) return;
     invalidate(); const version = epoch.current, cancel = new AbortController(); pending.current = cancel; inFlight.current = true; setBusy("prepare");
     const input: MarketContextRequest = { profile: view.profile, tagId: view.tagId, runId: view.runId, ...(view.selectedAppId ? { appId: view.selectedAppId } : {}), contextDigest: view.contextDigest, questionId, ...(questionId === "CUSTOM" ? { text } : {}) };
     try {
@@ -73,7 +76,7 @@ function MarketChat({ view }: { view: MarketView }) {
     finally { if (version === epoch.current && !cancel.signal.aborted) { inFlight.current = false; setBusy(null); } }
   }
   async function askPaid() {
-    if (!admin || !prepared?.answerable || !request || !status.data?.available || inFlight.current) return;
+    if (!canPrepare || !prepared?.answerable || !request || !status.data?.available || inFlight.current) return;
     const version = epoch.current, cancel = new AbortController(); pending.current = cancel; inFlight.current = true; setBusy("answer"); setError("");
     try {
       const result = await marketInsightsApi.answer(request, prepared, session.identity!.id, cancel.signal);
@@ -90,22 +93,23 @@ function MarketChat({ view }: { view: MarketView }) {
     <h2 id="market-chat-title">태그 시장 인사이트 도우미</h2>
     <p>선택한 집계와 비교 게임의 실제 수치로 관측·해석·검토할 방향을 설명합니다. 시장 통계 질문에는 리뷰 원문이 없어도 답할 수 있습니다.</p>
     <p className="chart-caption">자료 준비는 무료입니다. 준비된 범위를 확인한 다음 유료 답변을 직접 요청합니다. 계산된 수치는 서버 자료로 표시하고, 모델이 새로운 통계나 원인을 만들어 채우지 않습니다.</p>
-    {!admin ? <p role="status">질문은 관리자 시연 계정에서 이용할 수 있습니다. <Link to="/admin/login" state={{ from: "/market-insights?" + new URLSearchParams({ profile: view.profile, tagId: String(view.tagId), runId: view.runId, ...(view.selectedAppId ? { appId: String(view.selectedAppId) } : {}) }) }}>관리자 로그인</Link></p> : <>
+    {!hasStatistics && <EmptyState title="질문 근거 데이터 없음" message="선택한 범위에 답변의 근거로 사용할 시장 통계가 없습니다. 다른 태그·집계 조건을 선택해 주세요. 자료 준비와 유료 답변은 요청하지 않습니다." />}
+    {!admin ? <p role="status">질문은 관리자 시연 계정에서 이용할 수 있습니다. <Link to="/admin/login" state={{ from: "/market-insights?" + new URLSearchParams({ profile: view.profile, tagId: String(view.tagId), runId: view.runId, ...(view.selectedAppId ? { appId: String(view.selectedAppId) } : {}) }) }}>관리자 로그인</Link></p> : hasStatistics ? <>
       <p role="status">{status.loading ? "유료 호출 상태 확인 중 · 무료 자료 준비는 이용할 수 있습니다." : status.error ? marketError(status.error) : status.data?.message ?? "유료 호출 상태 미확인"}</p>
       <button className="back-button" disabled={status.loading || busy !== null} onClick={status.retry}>호출 상태 다시 확인</button>
-    </>}
-    <div className="chat-fixed-questions" role="group" aria-label="태그 시장 분석 질문">{(status.data?.questions.length ? status.data.questions : fixedQuestions).map(question => <button key={question.id} disabled={!admin || busy !== null} onClick={() => { void prepare(question.id); }}>{question.text}</button>)}</div>
+    </> : null}
+    <div className="chat-fixed-questions" role="group" aria-label="태그 시장 분석 질문">{(status.data?.questions.length ? status.data.questions : fixedQuestions).map(question => <button key={question.id} disabled={!canPrepare || busy !== null} onClick={() => { void prepare(question.id); }}>{question.text}</button>)}</div>
     <form onSubmit={event => { event.preventDefault(); void prepare("CUSTOM"); }}>
       <label htmlFor="market-custom-question">선택한 태그 통계에 질문하기</label>
-      <textarea id="market-custom-question" rows={3} maxLength={800} value={custom} disabled={!admin} placeholder="예: 평균과 중앙값, 상위 게임 비중을 함께 보면 무엇을 확인할 수 있나요?" onChange={event => { invalidate(); setCustom(event.target.value); }} />
-      <div className="review-question-footer"><small>{Array.from(custom).length}/400자</small><button className="primary-action" disabled={!admin || busy !== null || !custom.trim() || Array.from(custom.trim()).length > 400}>질문 자료 무료 준비</button></div>
+      <textarea id="market-custom-question" rows={3} maxLength={800} value={custom} disabled={!canPrepare} placeholder="예: 평균과 중앙값, 상위 게임 비중을 함께 보면 무엇을 확인할 수 있나요?" onChange={event => { invalidate(); setCustom(event.target.value); }} />
+      <div className="review-question-footer"><small>{Array.from(custom).length}/400자</small><button className="primary-action" disabled={!canPrepare || busy !== null || !custom.trim() || Array.from(custom.trim()).length > 400}>질문 자료 무료 준비</button></div>
     </form>
     <div aria-live="polite" aria-busy={busy !== null}>
       {busy === "prepare" && <p role="status">고정된 집계에서 질문에 필요한 통계를 준비하고 있습니다.</p>}
       {busy === "answer" && <p role="status">확인한 통계로 답변을 기다리고 있습니다.</p>}
       {error && <p role="alert">{error}</p>}
       {prepared && <section className="review-question-sources" aria-label="질문에 준비된 통계"><h3>{prepared.questionText}</h3>
-        <p role="status">{prepared.answerable ? answer || busy === "answer" || unknown ? "이 질문에 확인한 고정 통계입니다." : "질문 자료 준비 완료 · 유료 답변은 아직 요청하지 않았습니다." : prepareReasons[prepared.reason] ?? "이 질문에 필요한 계산 조건을 충족하지 못했습니다."}</p>
+        {prepared.answerable ? <p role="status">{answer || busy === "answer" || unknown ? "이 질문에 확인한 고정 통계입니다." : "질문 자료 준비 완료 · 유료 답변은 아직 요청하지 않았습니다."}</p> : <EmptyState title="질문 근거 데이터 없음" message={prepareReasons[prepared.reason] ?? "이 질문에 필요한 계산 조건을 충족하지 못했습니다."} />}
         <p className="chart-caption">고정 실행 {prepared.runId} · {time(prepared.window.from)} ~ {time(prepared.window.to)} 미만</p>
         <Metrics metrics={prepared.metrics} label="준비된 질문의 실제 통계" />
         {prepared.limitations.length > 0 && <ul className="chart-caption">{prepared.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul>}
@@ -132,7 +136,7 @@ function MarketDetails({ view }: { view: MarketView }) {
       <p className="chart-caption">표시된 시작·종료 시각 사이의 연속 {view.windowDays}일을 집계한 저장 자료입니다. 달력 주간이나 현재 시각 기준의 실시간 값과 구분합니다.</p>
       <Coverage coverage={view.coverage} />
       <p className="chart-caption">태그 소속 확인 시점에 속한 게임 중 관측 조건을 만족한 게임군입니다. Steam 전체나 이 태그의 모든 게임을 대표하지 않습니다. 개별 게임 관측 기준 {marketRatioPercent(view.minGameCoverage)}, 공통 시각 기준 {marketRatioPercent(view.minCompleteSlotCoverage)}는 수집 충족 조건이며 통계적 신뢰도가 아닙니다.</p>
-      {view.state !== "READY" && <p role="status">{stateNames[view.state]} 부족한 자료를 영으로 표시하지 않습니다.</p>}
+      {view.state !== "READY" && <EmptyState title={stateNames[view.state]} message="이 집계 범위의 분석 데이터 없음. 관측 조건을 충족한 자료가 준비되면 표시합니다. 부족한 자료를 영으로 표시하지 않습니다." />}
       <Metrics metrics={view.metrics.filter(metric => !metric.id.startsWith("comparison."))} label="태그 규모와 분포" />
     </section>
     <section className="trend-chart-panel"><h2>이전 기간과 비교</h2><p>{comparisonNames[view.comparisonState] ?? "비교 상태를 확인해 주세요."}</p>
@@ -146,7 +150,7 @@ function MarketDetails({ view }: { view: MarketView }) {
       {view.benchmarks.length ? <div className="review-table-scroll" tabIndex={0} role="region" aria-label="태그 비교 게임 통계 가로 스크롤"><table><caption className="sr-only">같은 관측 시점의 게임별 평균과 비중</caption><thead><tr><th>게임</th><th>같은 시점 평균 CCU</th><th>게임군 내 CCU 비중</th><th>동률 포함 누적 위치</th><th>비교 증감률</th></tr></thead><tbody>{view.benchmarks.map(game => {
         const value = (id: string) => { const metric = game.metrics.find(item => item.id === id); return metric ? metricValue(metric) : "미제공"; };
         return <tr key={game.appId}><th scope="row"><Link to={"/games/steam:" + game.appId}>{game.gameName}</Link>{view.selectedAppId === game.appId && <span> · 선택 게임</span>}</th><td>{value("game.mean")}</td><td>{value("game.sharePercent")}</td><td>{value("game.cumulativePercentile")}</td><td>{value("game.changePercent")}</td></tr>;
-      })}</tbody></table></div> : <p>관측 충족 조건을 만족한 비교 게임이 없습니다.</p>}
+      })}</tbody></table></div> : <EmptyState title="비교 게임 데이터 없음" message="관측 충족 조건을 만족한 비교 게임이 없습니다." />}
       {view.selectedGame && <><h3>{view.selectedGame.gameName} · 선택 게임 통계</h3><Metrics metrics={view.selectedGame.metrics} label="선택한 비교 게임의 실제 통계" /><Link to={"/review-insights?appId=" + view.selectedGame.appId + "&days=" + (view.windowDays === 7 ? 7 : 30)}>이 게임의 별도 리뷰 분석 확인</Link></>}
     </section>
     <MarketChat key={owner + ":" + view.contextDigest} view={view} />
@@ -172,7 +176,11 @@ export function MarketInsightsPage() {
   const [runInput, setRunInput] = useState(requestedRun ?? "");
   useEffect(() => setRunInput(requestedRun ?? ""), [requestedRun]);
   const selection = { profile, tagId: tagId ?? 0, ...(requestedRun ? { runId: requestedRun } : {}), ...(selectedApp ? { appId: selectedApp } : {}) };
-  const view = useResource("market-view:" + profile + ":" + tagRaw + ":" + (requestedRun ?? "") + ":" + (appRaw ?? ""), signal => !invalidParameters ? marketInsightsApi.view(selection, signal) : Promise.resolve(null));
+  // A valid-looking URL must not start detail requests before the source catalog
+  // is available. Explicit archived runs remain readable when the current list is empty.
+  const catalogReady = catalog.data?.state === "AVAILABLE" || catalog.data?.state === "EMPTY" && params.has("runId");
+  const canQueryView = catalogReady && !invalidParameters;
+  const view = useResource("market-view:" + canQueryView + ":" + profile + ":" + tagRaw + ":" + (requestedRun ?? "") + ":" + (appRaw ?? ""), signal => canQueryView ? marketInsightsApi.view(selection, signal) : Promise.resolve(null));
   function changeScope(nextProfile: string, nextTag: string) { const next = new URLSearchParams({ profile: nextProfile, tagId: nextTag }); setParams(next); }
   function latest() { const next = new URLSearchParams(params); next.delete("runId"); next.delete("appId"); setParams(next); catalog.retry(); view.retry(); }
   const profiles = [...new Set(scopes.map(scope => scope.profile))];
@@ -191,12 +199,12 @@ export function MarketInsightsPage() {
       <button className="back-button" type="button" onClick={latest} disabled={catalog.loading || view.loading}>최신 게시 자료 확인</button>
     </form>
     <form className="game-filters" onSubmit={event => { event.preventDefault(); if (marketRun(runInput) && tagId) { const next = new URLSearchParams(params); next.set("profile", profile); next.set("tagId", String(tagId)); next.set("runId", runInput); setParams(next); } }}>
-      <label>고정 실행 ID<input value={runInput} inputMode="numeric" maxLength={19} onChange={event => setRunInput(event.target.value)} /></label><button className="back-button" disabled={!tagId || !marketRun(runInput)}>이 실행 조회</button>
+      <label>고정 실행 ID<input value={runInput} disabled={!catalogReady} inputMode="numeric" maxLength={19} onChange={event => setRunInput(event.target.value)} /></label><button className="back-button" disabled={!catalogReady || !tagId || !marketRun(runInput)}>이 실행 조회</button>
     </form>
     <StatePanel loading={catalog.loading} error={catalog.error} retry={catalog.retry} />
-    {catalog.data && catalog.data.state !== "AVAILABLE" && <section className="trend-chart-panel" role="status"><h2>{stateNames[catalog.data.state] ?? "태그 집계를 확인해 주세요."}</h2><p>{catalog.data.message}</p></section>}
+    {catalog.data && catalog.data.state !== "AVAILABLE" && (["EMPTY", "NOT_CONFIGURED", "PENDING_CONTRACT"].includes(catalog.data.state) ? <EmptyState title={stateNames[catalog.data.state]} message="태그 집계 데이터 없음. 자료가 준비되면 같은 화면에서 조건과 태그를 선택할 수 있습니다."><p>{catalog.data.message}</p></EmptyState> : <section className="trend-chart-panel" role="alert"><h2>{stateNames[catalog.data.state] ?? "태그 집계를 확인해 주세요."}</h2><p>{catalog.data.message}</p><button className="back-button" onClick={catalog.retry}>목록 다시 확인</button></section>)}
     {invalidParameters && (profileParam || tagParam || params.has("runId") || appRaw) && <p role="alert">태그·집계 조건·실행 ID·비교 게임 주소를 확인해 주세요. <button onClick={() => setParams(new URLSearchParams())}>현재 게시 목록에서 다시 선택</button></p>}
-    {!invalidParameters && <><StatePanel loading={view.loading} />{view.error && <section className="trend-chart-panel" role="alert"><h2>태그 시장 통계를 불러오지 못했습니다.</h2><p>{marketError(view.error)}</p><button className="back-button" onClick={changedContext(view.error) ? latest : view.retry}>{changedContext(view.error) ? "현재 게시 자료 다시 선택" : "자료 다시 확인"}</button></section>}{view.data && <MarketDetails view={view.data} />}</>}
-    {!scopes.length && !catalog.loading && !catalog.error && <p>실제로 게시된 집계 조건과 태그가 준비되면 이곳에서 확인할 수 있습니다. 자료 없음은 CCU가 영이라는 뜻이 아닙니다.</p>}
+    {canQueryView && <><StatePanel loading={view.loading} />{view.error && <section className="trend-chart-panel" role="alert"><h2>태그 시장 통계를 불러오지 못했습니다.</h2><p>{marketError(view.error)}</p><button className="back-button" onClick={changedContext(view.error) ? latest : view.retry}>{changedContext(view.error) ? "현재 게시 자료 다시 선택" : "자료 다시 확인"}</button></section>}{view.data && <MarketDetails view={view.data} />}</>}
+    {!scopes.length && catalog.data?.state === "AVAILABLE" && <EmptyState message="게시된 집계 조건과 태그 데이터 없음. 자료가 준비되면 이곳에서 확인할 수 있습니다. 자료 없음은 CCU가 영이라는 뜻이 아닙니다." />}
   </Frame>;
 }

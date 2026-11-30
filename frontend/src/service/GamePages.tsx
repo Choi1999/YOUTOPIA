@@ -220,7 +220,7 @@ export function GameListPage({ dashboard = false }: { dashboard?: boolean }) {
         </label>
         <label>
           수집 분류
-          <select aria-describedby="game-classification-note" value={selectedClassification} onChange={e=>change("classification",e.target.value)} disabled={selectedClassification==="ALL"&&(classifications.loading||classifications.data?.state!=="AVAILABLE")}>
+          <select aria-describedby="game-classification-note" value={selectedClassification} onChange={e=>change("classification",e.target.value)} disabled={selectedClassification==="ALL"&&(classifications.loading||classifications.data?.state!=="AVAILABLE"||!classifications.data.options.length)}>
             <option value="ALL">전체</option>
             {unknownClassification&&<option value={selectedClassification} disabled>선택 분류 확인 불가</option>}
             {classifications.data?.options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
@@ -228,7 +228,7 @@ export function GameListPage({ dashboard = false }: { dashboard?: boolean }) {
         </label>
         <label>
           Steam 태그
-          <select aria-describedby="game-steam-tag-note" value={selectedTag} onChange={e=>change("tagId",e.target.value)} disabled={selectedTag==="ALL"&&(tags.loading||tags.data?.state!=="AVAILABLE")}>
+          <select aria-describedby="game-steam-tag-note" value={selectedTag} onChange={e=>change("tagId",e.target.value)} disabled={selectedTag==="ALL"&&(tags.loading||tags.data?.state!=="AVAILABLE"||!tags.data.options.length)}>
             <option value="ALL">전체 · 태그 해제</option>
             {unknownTag&&<option value={selectedTag} disabled>선택 태그 확인 불가</option>}
             {tags.data?.options.map(option=><option key={option.tagId} value={option.tagId}>{option.label}</option>)}
@@ -265,9 +265,9 @@ export function GameListPage({ dashboard = false }: { dashboard?: boolean }) {
         }}>전체 조건 초기화</button>
       </form>
       {searchTooLong && <p role="alert" id="game-search-limit">게임명 검색어는 100자까지 입력할 수 있습니다.</p>}
-      <p className="chart-caption" id="game-classification-note">{classifications.loading?"수집 분류 확인 중":classifications.error?"수집 분류를 불러오지 못했습니다. 장르가 없다는 뜻이 아닙니다.":classifications.data?.state==="AVAILABLE"?classifications.data.meaning:classifications.data?.state==="EMPTY"?"확인된 분류 수집 이력이 없습니다. 공식 장르가 없다는 뜻이 아닙니다.":"수집 분류 원천·권한을 확인할 수 없습니다. 전체 게임 목록은 계속 이용할 수 있습니다."}</p>
+      <p className="chart-caption" id="game-classification-note">{classifications.loading?"수집 분류 확인 중":classifications.error?"수집 분류를 불러오지 못했습니다. 장르가 없다는 뜻이 아닙니다.":classifications.data?.state==="AVAILABLE"?(classifications.data.options.length?classifications.data.meaning:"선택 가능한 수집 분류가 없습니다. 전체 게임 목록과 다른 조건은 계속 이용할 수 있습니다."):classifications.data?.state==="EMPTY"?"확인된 분류 수집 이력이 없습니다. 공식 장르가 없다는 뜻이 아닙니다.":"수집 분류 원천·권한을 확인할 수 없습니다. 전체 게임 목록은 계속 이용할 수 있습니다."}</p>
       <p className="chart-caption">데이터 우선은 인기·트렌드 순위가 아닙니다. 판정 기간 {params.get("days") ?? 30}일 · CCU는 관측 슬롯, YouTube는 한국 시간 게시일 기준입니다. 양쪽 → 한쪽 → 과거 데이터 → 확인된 데이터 없음 순이며, 일부 원천 미확인 게임은 부분 판정으로 표시합니다.</p>
-      <p id="game-steam-tag-note" className="chart-caption" role={tags.error?"status":undefined}>{tags.error?"Steam 태그를 불러오지 못했습니다. 태그 없음으로 판정하지 않습니다.":tags.loading?"Steam 태그 확인 중…":tags.data?.state==="AVAILABLE"?tags.data.meaning:tags.data?.state==="EMPTY"?"조회 가능한 활성 Steam 태그 연결이 없습니다. 비활성·과거 태그 전체가 없다는 뜻은 아닙니다.":"Steam 태그 원천·권한을 확인할 수 없습니다. 태그를 해제한 목록은 계속 이용할 수 있습니다."}{tag&&<> 선택 태그 연결 마지막 확인 {time(tag.lastSeenAt)} · 태그 이름 마지막 확인 {time(tag.tagLastSeenAt)}</>}</p>
+      <p id="game-steam-tag-note" className="chart-caption" role={tags.error?"status":undefined}>{tags.error?"Steam 태그를 불러오지 못했습니다. 태그 없음으로 판정하지 않습니다.":tags.loading?"Steam 태그 확인 중…":tags.data?.state==="AVAILABLE"?(tags.data.options.length?tags.data.meaning:"선택 가능한 Steam 태그가 없습니다. 태그를 해제한 목록과 다른 조건은 계속 이용할 수 있습니다."):tags.data?.state==="EMPTY"?"조회 가능한 활성 Steam 태그 연결이 없습니다. 비활성·과거 태그 전체가 없다는 뜻은 아닙니다.":"Steam 태그 원천·권한을 확인할 수 없습니다. 태그를 해제한 목록은 계속 이용할 수 있습니다."}{tag&&<> 선택 태그 연결 마지막 확인 {time(tag.lastSeenAt)} · 태그 이름 마지막 확인 {time(tag.tagLastSeenAt)}</>}</p>
       {Boolean(failure) && <p role="alert">{errorText(failure)}</p>}
       <StatePanel
         loading={resource.loading || busy}
@@ -507,8 +507,10 @@ export function GameDetailPage() {
               },
               {
                 label: "Steam 리뷰 분석 자료",
-                value: data.game.reviewAvailability === "AVAILABLE" ? "공개 자료 있음" : "공개 자료 미확인",
-                note: "정확한 게임·기간과 모델 예측 한계는 리뷰 인사이트에서 확인합니다.",
+                value: data.game.reviewAvailability === "AVAILABLE" ? "공개 자료 있음" : data.game.reviewAvailability === "EMPTY" ? "공개 자료 없음" : data.game.reviewAvailability === "UNAVAILABLE" ? "분석 자료 미연결" : "공개 자료 미확인",
+                note: data.game.reviewAvailability === "UNAVAILABLE"
+                  ? "현재 게시된 분석 자료가 연결되지 않았습니다. 리뷰 0건이나 평가 없음으로 판정한 결과는 아닙니다."
+                  : "정확한 게임·기간과 모델 예측 한계는 리뷰 인사이트에서 확인합니다.",
               },
             ]}
           />

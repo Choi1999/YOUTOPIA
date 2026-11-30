@@ -55,6 +55,8 @@ python3 -m unittest discover -s tools -p 'test_start_pubg_review_preparation.py'
 
 전체 환경·브라우저 검증은 [테스트 안내](docs/testing.md), 현재 분석기의 실행 순서는 [파일 분석 안내](tools/REVIEW_FILE_ANALYZER_KO.md), DB 연결 설계는 [작성일 집계·DB·GPU 전달](docs/REVIEW_DATE_PIPELINE_KO.md)을 따른다. 과거 백엔드의 상세 API·설정 설명은 [백엔드 참고 문서](docs/BACKEND_REFERENCE_EN.md)에 보존했다.
 
+자료가 없는 페이지는 [빈 데이터 표시 기준](docs/EMPTY_DATA_BEHAVIOR_KO.md)에 따라 정상적으로 열리고 해당 영역에 없음을 표시한다. 실제 관측 0과 원천 미연결·조회 오류는 구분하며, 자료가 없는 상태에서 상세 조회나 유료 챗봇 요청을 자동 실행하지 않는다.
+
 실제 서비스 실행에는 원천 DB의 조회 뷰·최소 권한 계정·Redis·게시 스냅샷과 별도 설정이 필요하다. 웹 앱은 시작할 때 운영 스키마를 만들거나 자동 이관하지 않는다. 단순히 bootRun이 시작됐다는 사실만으로 운영 자료·모델·챗봇이 연결되지는 않는다. 유료 답변은 서버의 키·관리자 세션·기능 설정·예산이 준비된 경우에만 호출한다.
 
 실제 리뷰·정답·검수 이력·모델 가중치·DB 덤프·환경파일·키는 Git과 제출 ZIP에 포함하지 않는다. 원시 자료를 외부에서 준비하는 이유와 필요한 형식은 [제출 안내](docs/SUBMISSION_KO.md)에 정리한다. 비어 있는 자료를 샘플 값으로 대체해 실제 분석으로 표시하지 않는다.

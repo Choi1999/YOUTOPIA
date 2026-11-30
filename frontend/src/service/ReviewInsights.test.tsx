@@ -67,12 +67,39 @@ it("clears old answers on account context refresh and hides chat for non-adminis
  await screen.findByText(/질문은 관리자 시연 계정/);expect(screen.queryByText("수집된 리뷰의 관측 결과입니다.")).toBeNull();
  expect(screen.getByRole("button",{name:"평가 흐름을 요약해 주세요"})).toBeDisabled();
 });
-it("shows not-configured and no-analysis honestly without calling the answer endpoint",async()=>{
+it("shows an unconfigured catalog as empty without requesting detail or chat for a preserved game URL",async()=>{
  vi.mocked(reviewInsightsApi.games).mockResolvedValue({state:"NOT_CONFIGURED",games:[],genres:[],message:"분석 디렉터리가 연결되지 않았습니다."});
- vi.mocked(reviewInsightsApi.view).mockResolvedValue({...view(),state:"NOT_ANALYZED",counts:{collected:5,analyzed:0,labeled:0,noAspectPredicted:0,failed:4,abstained:1},aspects:[],evidence:[]});
  go();expect(await screen.findByRole("heading",{name:"리뷰 분석 자료가 아직 연결되지 않았습니다."})).toBeVisible();
- expect(await screen.findByRole("heading",{name:"수집한 리뷰의 모델 분석이 아직 완료되지 않았습니다."})).toBeVisible();
- expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
+ expect(screen.getByText(/리뷰 분석 데이터 없음/)).toBeVisible();
+ expect(screen.getByLabelText("리뷰 분석 게임")).toBeDisabled();expect(screen.getByLabelText("리뷰 분석 기간")).toHaveValue("30");
+ expect(window.location.search).toContain("appId=570");expect(screen.queryByText("관측 데이터를 불러오고 있습니다.")).toBeNull();
+ expect(reviewInsightsApi.view).not.toHaveBeenCalled();expect(reviewInsightsApi.status).not.toHaveBeenCalled();
+ expect(reviewInsightsApi.context).not.toHaveBeenCalled();expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
+});
+it("keeps an empty catalog's selected genre and period while allowing its list to be checked again",async()=>{
+ vi.mocked(reviewInsightsApi.games).mockResolvedValue({state:"NO_DATA",games:[],genres:[],message:"아직 게시된 리뷰 분석 자료가 없습니다."});
+ go("/review-insights?appId=570&days=7&genre=2");
+ await screen.findByRole("heading",{name:"선택한 기간의 공개 분석 자료가 없습니다."});
+ expect(screen.getByLabelText("공식 장르")).toHaveValue("2");expect(screen.getByLabelText("리뷰 분석 기간")).toHaveValue("7");
+ expect(screen.getByLabelText("리뷰 분석 게임")).toBeDisabled();expect(screen.queryByRole("table")).toBeNull();
+ const priorCalls=vi.mocked(reviewInsightsApi.games).mock.calls.length;
+ fireEvent.click(screen.getByRole("button",{name:"목록 다시 확인"}));await waitFor(()=>expect(vi.mocked(reviewInsightsApi.games).mock.calls.length).toBeGreaterThan(priorCalls));
+ expect(reviewInsightsApi.view).not.toHaveBeenCalled();expect(reviewInsightsApi.context).not.toHaveBeenCalled();expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
+});
+it("keeps an empty selected period visible without fabricated metrics or a chat request",async()=>{
+ vi.mocked(reviewInsightsApi.view).mockResolvedValue({...view(),state:"NO_DATA",counts:{collected:0,analyzed:0,labeled:0,noAspectPredicted:0,failed:0,abstained:0},aspects:[],metrics:[],evidence:[]});
+ go("/review-insights?appId=570&days=7");
+ await screen.findByRole("heading",{name:"선택한 기간의 공개 분석 자료가 없습니다."});
+ expect(screen.getByText(/선택한 게임·기간의 리뷰 분석 데이터 없음/)).toBeVisible();
+ expect(screen.getByLabelText("리뷰 분석 게임")).toHaveValue("570");expect(screen.getByLabelText("리뷰 분석 기간")).toHaveValue("7");
+ expect(screen.queryByRole("table")).toBeNull();expect(screen.queryByText("기간 내 수집 리뷰")).toBeNull();
+ expect(reviewInsightsApi.status).not.toHaveBeenCalled();expect(reviewInsightsApi.context).not.toHaveBeenCalled();expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
+});
+it("retains query failures and invalid snapshots as errors instead of a normal empty state",async()=>{
+ vi.mocked(reviewInsightsApi.view).mockResolvedValue({...view(),state:"SNAPSHOT_INVALID",aspects:[],metrics:[],evidence:[]});
+ go();await screen.findByRole("heading",{name:"분석 자료의 무결성을 확인하지 못했습니다."});
+ expect(screen.getByRole("alert")).toHaveTextContent("분석 자료의 무결성을 확인하지 못했습니다.");
+ expect(screen.queryByText(/선택한 게임·기간의 리뷰 분석 데이터 없음/)).toBeNull();expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
 });
 it("rejects overlong custom questions and never automatically repeats an unknown request",async()=>{
  vi.mocked(reviewInsightsApi.answer).mockRejectedValue(new ApiError(0,"REQUEST_TIMEOUT"));
@@ -126,6 +153,7 @@ it("retains valid published games when the catalog is partial",async()=>{
 it("does not send a paid request when the free context has no matching source",async()=>{
  vi.mocked(reviewInsightsApi.context).mockImplementation(async request=>({...prepared(request),answerable:false,evidence:[]}));
  go();await askSummary();expect(await screen.findByText(/질문과 일치하는 원문을 찾지 못했습니다/)).toBeVisible();
+ expect(screen.getByRole("heading",{name:"질문 근거 데이터 없음"})).toBeVisible();
  expect(screen.getByText("CCU 원천 미지원")).toBeVisible();expect(reviewInsightsApi.context).toHaveBeenCalledTimes(1);expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
 });
 it("allows free source preparation without provider availability and requires a manual paid follow-up",async()=>{

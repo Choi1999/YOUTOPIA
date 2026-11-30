@@ -79,6 +79,23 @@ export function StatePanel({
     </section>
   );
 }
+export function EmptyState({
+  title = "데이터 없음",
+  message,
+  children,
+}: {
+  title?: string;
+  message: string;
+  children?: ReactNode;
+}) {
+  return (
+    <section className="trend-chart-panel empty-state" role="status" aria-label={title}>
+      <h2>{title}</h2>
+      <p className="chart-caption">{message}</p>
+      {children}
+    </section>
+  );
+}
 export function Frame({
   title,
   children,
@@ -160,9 +177,11 @@ export function ObservedChart({
   const [index, setIndex] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const current = values[Math.min(index, values.length - 1)];
+  if (!values.length && !points.length)
+    return <EmptyState title={title} message="선택 기간 관측 없음 · 비교할 실제 관측점이 없습니다." />;
   if (!values.length)
     return (
-      <section className="trend-chart-panel"><h2>{title}</h2><p className="chart-caption">{points.length ? "관측 상태 미확인 · 유효한 관측점을 확인할 수 없습니다." : "선택 기간 관측 없음 · 비교할 실제 관측점이 없습니다."}</p></section>
+      <section className="trend-chart-panel"><h2>{title}</h2><p className="chart-caption">관측 상태 미확인 · 유효한 관측점을 확인할 수 없습니다.</p></section>
     );
   const start = Date.parse(values[0].at),
     span = Math.max(1, Date.parse(values.at(-1)!.at) - start),

@@ -93,6 +93,12 @@ it("preserves an explicitly selected unavailable tag and displays missing metric
   expect(screen.getByLabelText("Steam 태그")).toHaveValue("100");
   expect(within(screen.getByRole("article", { name: "공통 시점 평균 합산 CCU" })).getByText("미제공")).toBeVisible();
   expect(vi.mocked(marketInsightsApi.view).mock.calls.at(-1)?.[0]).toMatchObject({ tagId: 100, runId: run });
+  expect(screen.getByRole("heading", { name: "질문 근거 데이터 없음" })).toBeVisible();
+  expect(screen.getByLabelText("선택한 태그 통계에 질문하기")).toBeDisabled();
+  const question = screen.getByRole("button", { name: "선택한 태그의 관측 규모와 분포를 설명해 주세요." });
+  expect(question).toBeDisabled(); fireEvent.click(question);
+  expect(marketInsightsApi.status).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "호출 상태 다시 확인" })).toBeNull();
   expect(marketInsightsApi.context).not.toHaveBeenCalled(); expect(marketInsightsApi.answer).not.toHaveBeenCalled();
 });
 it("requires a separate explicit paid click after free preparation, without any review quotes", async () => {
@@ -164,8 +170,43 @@ it("keeps a failed paid request explicit and reuses the original UUID only on ma
 });
 it("shows no source data as unavailable rather than zero and makes no answer request", async () => {
   vi.mocked(marketInsightsApi.scopes).mockResolvedValue({ state: "NOT_CONFIGURED", scopes: [], message: "분석 스키마 미연결" });
-  go("/market-insights"); await screen.findByRole("heading", { name: "태그 시장 분석이 아직 연결되지 않았습니다." });
+  go("/market-insights?profile=recent-7d-v1&tagId=100&runId=" + run); await screen.findByRole("heading", { name: "태그 시장 분석이 아직 연결되지 않았습니다." });
+  expect(screen.getByText(/태그 집계 데이터 없음/)).toBeVisible();
+  expect(screen.getByLabelText("집계 조건")).toHaveValue("recent-7d-v1"); expect(screen.getByLabelText("집계 조건")).toBeDisabled();
+  expect(screen.getByLabelText("Steam 태그")).toHaveValue("100"); expect(screen.getByLabelText("Steam 태그")).toBeDisabled();
+  expect(screen.getByLabelText("고정 실행 ID")).toHaveValue(run); expect(screen.getByRole("button", { name: "이 실행 조회" })).toBeDisabled();
+  expect(screen.queryByText("관측 데이터를 불러오고 있습니다.")).toBeNull();
+  expect(marketInsightsApi.view).not.toHaveBeenCalled(); expect(marketInsightsApi.status).not.toHaveBeenCalled(); expect(marketInsightsApi.context).not.toHaveBeenCalled(); expect(marketInsightsApi.answer).not.toHaveBeenCalled();
+});
+it("does not fetch stale detail URLs while an empty catalog is loading or after it resolves", async () => {
+  let finish!: (value: Awaited<ReturnType<typeof marketInsightsApi.scopes>>) => void;
+  vi.mocked(marketInsightsApi.scopes).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  go("/market-insights?profile=recent-7d-v1&tagId=200");
+  expect(await screen.findByText("관측 데이터를 불러오고 있습니다.")).toBeVisible(); expect(marketInsightsApi.view).not.toHaveBeenCalled();
+  await act(async () => finish({ state: "EMPTY", scopes: [], message: "게시된 태그 집계가 없습니다." }));
+  expect(await screen.findByRole("heading", { name: "게시된 태그 집계가 없습니다." })).toBeVisible();
+  expect(screen.queryByText("관측 데이터를 불러오고 있습니다.")).toBeNull(); expect(screen.getByLabelText("Steam 태그")).toHaveValue("200");
   expect(marketInsightsApi.view).not.toHaveBeenCalled(); expect(marketInsightsApi.answer).not.toHaveBeenCalled();
+});
+it("does not disguise a catalog permission failure as an empty or zero result", async () => {
+  vi.mocked(marketInsightsApi.scopes).mockResolvedValue({ state: "PERMISSION_UNCONFIRMED", scopes: [], message: "집계 조회 권한 미확인" });
+  go(); await screen.findByRole("heading", { name: "태그 집계 조회 권한을 확인할 수 없습니다." });
+  expect(screen.getByRole("alert")).toHaveTextContent("집계 조회 권한 미확인");
+  expect(screen.queryByText(/태그 집계 데이터 없음/)).toBeNull(); expect(marketInsightsApi.view).not.toHaveBeenCalled(); expect(marketInsightsApi.answer).not.toHaveBeenCalled();
+});
+it("shows an uninstalled aggregate view as an unconnected data source without requesting details", async () => {
+  vi.mocked(marketInsightsApi.scopes).mockResolvedValue({ state: "PENDING_CONTRACT", scopes: [], message: "집계 뷰 연결 준비 중" });
+  go(); await screen.findByRole("heading", { name: "태그 집계 조회가 준비되지 않았습니다." });
+  expect(screen.getByText(/태그 집계 데이터 없음/)).toBeVisible(); expect(screen.queryByRole("alert")).toBeNull();
+  expect(marketInsightsApi.view).not.toHaveBeenCalled(); expect(marketInsightsApi.context).not.toHaveBeenCalled(); expect(marketInsightsApi.answer).not.toHaveBeenCalled();
+});
+it("keeps measured zero CCU available for free question preparation", async () => {
+  vi.mocked(marketInsightsApi.view).mockImplementation(async selection => { const current = view(selection); return { ...current, metrics: current.metrics.map(m => m.id === "ccu.meanTotal" ? { ...m, value: "0" } : m) }; });
+  go(); const button = await screen.findByRole("button", { name: "선택한 태그의 관측 규모와 분포를 설명해 주세요." });
+  await waitFor(() => expect(button).not.toBeDisabled());
+  expect(within(screen.getByRole("article", { name: "공통 시점 평균 합산 CCU" })).getByText("0 명")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "질문 근거 데이터 없음" })).toBeNull();
+  expect(marketInsightsApi.answer).not.toHaveBeenCalled();
 });
 it("preserves decimal text and distinguishes negative values, exact zero, and missing data", () => {
   expect(marketNumber("900719925474099312345678.125000")).toBe("900,719,925,474,099,312,345,678.125");
