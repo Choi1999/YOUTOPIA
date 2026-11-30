@@ -34,14 +34,14 @@ cd /data/youtopia-upload/YOUTOPIA_Review_Analyzer_Ready_20261201
 
 ## 작성일로 범위를 고정하고 작업 생성
 
-다음 예시는 PUBG의 한국 시간 **2026-09-01 00:00부터 2026-10-09 00:00 전까지**다. UTC로 저장하며 10월 8일까지 포함한다. 먼저 그 기간을 포함하도록 수집기를 실행한 전달물이 있어야 한다. 최근 30일 자료만 수집한 폴더에 과거 기간을 지정하여 자료가 있는 것처럼 만들 수 없다.
+다음 예시는 PUBG의 한국 시간 **2026-09-01 00:00부터 2026-10-08 00:00 전까지**다. UTC로 저장하며 10월 7일까지 포함한다. 먼저 그 기간을 포함하도록 수집기를 실행한 전달물이 있어야 한다. 최근 30일 자료만 수집한 폴더에 과거 기간을 지정하여 자료가 있는 것처럼 만들 수 없다.
 
 ```bash
 python3 -B tools/prepare_review_file_job.py --stage prepare \
   --corpus /data/youtopia-private/review-transfer-20261201 \
   --model-spec /data/youtopia-private/selected-review-model-20261201.json \
   --app-ids 578080 \
-  --from 2026-08-31T15:00:00Z --to 2026-10-08T15:00:00Z \
+  --from 2026-08-31T15:00:00Z --to 2026-10-07T15:00:00Z \
   --out /data/youtopia-private/pubg-review-job-20261201
 
 python3 -B tools/prepare_review_file_job.py --stage check \
