@@ -11,5 +11,6 @@ public final class InsightChatSettings {
         @Value("${youtopia.insights.chat.model:gpt-6-luna}")String model){this.enabled=enabled;this.key=key;this.model=model;}
     public boolean configured(){return enabled&&!key.isBlank()&&key.chars().allMatch(c->c>32&&c<127)
         &&model.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}");}
+    public boolean enabled(){return enabled;}
     @Override public String toString(){return "InsightChatSettings[redacted]";}
 }

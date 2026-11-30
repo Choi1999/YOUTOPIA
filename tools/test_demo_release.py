@@ -56,6 +56,7 @@ class FrozenDemoTests(unittest.TestCase):
             YOUTOPIA_SESSION_REDIS_PASSWORD='synthetic-redis-secret-at-least-32bytes',
             YOUTOPIA_ACCOUNT_HMAC_KEY=base64.b64encode(b'A'*32).decode(),
             YOUTOPIA_CONTROL_HMAC_KEY=base64.b64encode(b'B'*32).decode(),
+            YOUTOPIA_INSIGHTS_STORAGE='file',
             YOUTOPIA_INSIGHTS_DIRECTORY=str(self.runtime / 'exports'),
             YOUTOPIA_CHAT_OPENAI_API_KEY='synthetic-api-key-never-real')
         self.config = {'schema': d.RUNTIME_SCHEMA, 'runtime_root': str(self.runtime), 'app_input_file': str(self.runtime / 'input.json'),
@@ -206,6 +207,33 @@ class FrozenDemoTests(unittest.TestCase):
         self.assertEqual(rows['eda_facts']['state'], 'CONFIGURED_DB_NOT_CHECKED')
         self.assertFalse(report['eda_database_verified']);self.assertFalse(report['service_ready_verified'])
         self.assertFalse(report['network_access_performed']);self.assertFalse(report['budget_initialized_or_reset'])
+    def test_jdbc_review_source_skips_file_references_without_claiming_database_success(self):
+        self.app.update(YOUTOPIA_INSIGHTS_STORAGE='jdbc',YOUTOPIA_INSIGHTS_DIRECTORY=str(self.runtime / 'unused-exports'))
+        (self.runtime / 'exports').rmdir();self.write_runtime()
+        before_source=d.inventory(self.source);before_env=(self.runtime / 'app.env').read_bytes()
+        with patch.object(subprocess,'run',side_effect=AssertionError('No command execution')):
+            report=self.check(True)
+        rows={row['name']:row for row in report['checks']}
+        self.assertEqual(report['status'],'INPUT_REFERENCES_PREPARED')
+        self.assertEqual(rows['review_storage_jdbc'],{'name':'review_storage_jdbc','ready':True,'state':'CONFIGURED_DB_NOT_CHECKED'})
+        for name in ('snapshot_directory','published_snapshots'):
+            self.assertEqual(rows[name],{'name':name,'ready':True,'state':'NOT_SELECTED_JDBC'})
+        self.assertFalse(report['review_database_verified']);self.assertFalse(report['service_ready_verified'])
+        self.assertFalse(report['network_access_performed']);self.assertFalse(report['budget_initialized_or_reset'])
+        self.assertEqual(d.inventory(self.source),before_source);self.assertEqual((self.runtime / 'app.env').read_bytes(),before_env)
+        self.assertFalse((self.runtime / 'new.env').exists())
+    def test_jdbc_storage_does_not_bypass_invalid_selection_or_unused_path_security(self):
+        self.app.update(YOUTOPIA_INSIGHTS_STORAGE='sqlite',YOUTOPIA_INSIGHTS_DIRECTORY='');self.write_runtime()
+        report=self.check();rows={row['name']:row for row in report['checks']}
+        self.assertEqual(report['status'],'NOT_PREPARED');self.assertFalse(rows['app_input']['ready'])
+        self.app['YOUTOPIA_INSIGHTS_STORAGE']='jdbc'
+        linked=self.runtime / 'linked-exports';linked.symlink_to(self.runtime / 'exports')
+        self.config['snapshot_directory']=str(linked);self.write_runtime()
+        with self.assertRaisesRegex(d.Invalid,'SYMLINK_NOT_ALLOWED'):
+            self.check()
+        self.config['snapshot_directory']=str(self.source);self.write_runtime()
+        with self.assertRaisesRegex(d.Invalid,'PATH_OVERLAPS_FROZEN_INPUTS'):
+            self.check()
     def test_eda_chat_alone_checks_existing_shared_receipt_without_creating_or_resetting_it(self):
         epoch = '11111111-1111-4111-8111-111111111111';receipt = Path('/var/lib/youtopia-app-chat') / (epoch + '.json')
         self.app.update(YOUTOPIA_EDA_ENABLED='true', YOUTOPIA_EDA_CHAT_ENABLED='true',
@@ -287,9 +315,19 @@ class FrozenDemoTests(unittest.TestCase):
         report = self.prepare_update();prepared = json.loads(Path(report['input_file']).read_text())
         self.assertEqual(set(prepared) - set(legacy), optional)
         self.assertEqual(prepared['YOUTOPIA_EDA_CHAT_MODEL'], 'existing-reviewed-model')
+        self.assertEqual(prepared['YOUTOPIA_INSIGHTS_STORAGE'], 'file')
         self.assertEqual(report['model_source'], 'EXISTING_INTRODUCTION_MODEL')
         for key, value in legacy.items():
             self.assertEqual(prepared[key], value)
+    def test_external_config_preparation_preserves_existing_jdbc_storage_selection(self):
+        self.app.update(YOUTOPIA_INSIGHTS_STORAGE='jdbc',YOUTOPIA_INSIGHTS_DIRECTORY='');self.write_runtime()
+        before=(self.runtime / 'app.env').read_bytes()
+        report=self.prepare_update();prepared=json.loads(Path(report['input_file']).read_text())
+        self.assertEqual(prepared['YOUTOPIA_INSIGHTS_STORAGE'],'jdbc')
+        self.assertEqual(prepared['YOUTOPIA_INSIGHTS_DIRECTORY'],'')
+        self.assertEqual(d.parse_environment(Path(report['environment_file']).read_text())['YOUTOPIA_INSIGHTS_STORAGE'],'jdbc')
+        self.assertEqual((self.runtime / 'app.env').read_bytes(),before)
+        self.assertFalse(report['configuration_applied']);self.assertFalse(report['network_access_performed'])
     def test_quoted_literal_secrets_roundtrip_without_shell_expansion_or_secret_stdout(self):
         marker = self.runtime / 'must-not-execute'
         secret = 'literal $(touch ' + str(marker) + ') `touch marker` # 한글 "quote" \\end'

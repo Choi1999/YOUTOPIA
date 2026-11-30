@@ -3,6 +3,8 @@ package com.youtopia.insights;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -20,9 +22,15 @@ import org.springframework.stereotype.Service;
 public class ReviewInsightService {
     public static final int MAX_EVIDENCE = 6;
     public static final int MAX_QUOTE_CODEPOINTS = 800;
-    public static final String AGGREGATION_POLICY = "unique-review-created-at-half-open-v1;independent-polarities-mixed-v1;literal-excerpts-v1";
+    public static final String AGGREGATION_POLICY = "unique-review-created-at-half-open-v2;independent-polarities-mixed-v1;literal-excerpts-v1;publication-activity-kst-source-coverage-v1";
     public static final String RETRIEVAL_POLICY = "bounded-korean-lexical-v1;all-source-statuses-v1;representative-metadata-v1;literal-codepoint-clips-v1";
     private static final int MAX_QUERY_CODEPOINTS = 400, MAX_QUERY_TOKENS = 24, MAX_SEARCH_TERMS = 48;
+    private static final ZoneId ACTIVITY_ZONE = ZoneId.of("Asia/Seoul");
+    private static final List<String> ACTIVITY_LIMITATIONS = List.of(
+        "리뷰 수는 작성 시각(createdAt) 기준의 고유 리뷰 수입니다. 수집·수정·분석 시각을 새 리뷰 작성일로 사용하지 않습니다.",
+        "현재 원천은 부분 수집 표본입니다. 표시된 건수와 날짜 범위가 Steam 전체 한국어 리뷰의 완전한 수집을 뜻하지 않습니다.",
+        "이전 기간 전체가 보관 범위 밖이면 이전 건수는 미제공입니다. 미제공을 0건으로 바꾸지 않습니다.",
+        "부분 수집 표본으로 전체 여론의 증감률을 확정하지 않으므로 변화량·변화율은 제공하지 않습니다.");
     private static final Pattern QUERY_TOKEN = Pattern.compile("[\\p{IsHangul}A-Za-z0-9]+");
     private static final Set<String> QUERY_STOP_WORDS = Set.of(
         "게임", "리뷰", "평가", "의견", "내용", "원문", "부분", "이유", "원인", "무엇", "무슨", "어떤", "어떻게",
@@ -94,7 +102,8 @@ public class ReviewInsightService {
         Instant to = snapshot.window().to(); Instant requested = to.minusSeconds(days * 86400L);
         Instant from = requested.isBefore(snapshot.window().from()) ? snapshot.window().from() : requested;
         var window = new ReviewInsights.Window(from, to);
-        List<ReviewSnapshotRepository.Review> scoped = snapshot.reviews().stream()
+        List<ReviewSnapshotRepository.Review> unique = uniqueReviews(snapshot);
+        List<ReviewSnapshotRepository.Review> scoped = unique.stream()
             .filter(row -> !row.createdAt().isBefore(from) && row.createdAt().isBefore(to)).toList();
         int labeled = 0, empty = 0, failed = 0, abstained = 0, recommended = 0;
         Map<String, int[]> totals = new TreeMap<>();
@@ -127,18 +136,24 @@ public class ReviewInsightService {
         });
         aspects.sort(Comparator.comparingInt(ReviewInsights.Aspect::uniqueReviews).reversed().thenComparing(ReviewInsights.Aspect::leafId));
         List<ReviewInsights.Metric> metrics = metrics(counts, recommended, aspects);
+        var activity = recentActivity(snapshot, unique, days);
         List<String> limits = new ArrayList<>(LIMITATIONS);
-        limits.add(snapshot.selection().equals("PROVIDED_KOREAN_LIMITED")
-            ? "제공된 원문 묶음에 대한 분석입니다. 이번 조회가 Steam API를 새로 수집했다는 뜻은 아닙니다."
-            : "최근 한국어 리뷰를 제한된 범위에서 수집한 분석이며 수집 범위는 PARTIAL입니다.");
+        if ("COMPLETE_FOR_QUERY".equals(snapshot.coverage())) limits.set(0,
+            "수집 완전성은 이 게임·한국어·조회 조건·보관 범위에 한해 확인됐습니다. Steam 전체 이용자나 전체 시장을 대표하지 않습니다.");
+        limits.addAll(activity.limitations());
+        limits.add(switch (snapshot.selection()) {
+            case "PROVIDED_KOREAN_LIMITED" -> "제공된 원문 묶음에 대한 분석입니다. 이번 조회가 Steam API를 새로 수집했다는 뜻은 아닙니다.";
+            case "DATABASE_KOREAN_WINDOW" -> "DB에 보관된 한국어 리뷰를 작성일과 고정 조회 시각으로 선택했습니다. 완전성은 표시된 조회 범위와 조건에만 적용됩니다.";
+            default -> "최근 한국어 리뷰를 제한된 범위에서 수집한 분석이며 수집 범위는 PARTIAL입니다.";
+        });
         if (!from.equals(requested)) limits.add("요청 기간보다 확보된 원문 기간이 짧아 실제 확보 범위만 표시합니다.");
         String digest = FileReviewSnapshotRepository.sha256((snapshot.sha256() + "\n" + appId + "\n" + days
-            + "\n" + from + "\n" + to + "\n" + AGGREGATION_POLICY).getBytes(StandardCharsets.UTF_8));
+            + "\n" + from + "\n" + to + "\n" + snapshot.coverage() + "\n" + AGGREGATION_POLICY).getBytes(StandardCharsets.UTF_8));
         String state = scoped.isEmpty() ? "NO_DATA" : analyzed == 0 ? "NOT_ANALYZED" : "READY";
         return new ReviewInsights.View(state, appId, snapshot.gameName(), snapshot.id(), digest, days,
             snapshot.generatedAt(), window, snapshot.genres(), snapshot.language(), snapshot.qualityStatus(),
             snapshot.modelVersion(), snapshot.taxonomyVersion(), counts, aspects, metrics,
-            excerpts(snapshot, scoped, aspects), limits, FileReviewSnapshotRepository.message(state));
+            excerpts(snapshot, scoped, aspects), limits, FileReviewSnapshotRepository.message(state), activity);
     }
 
     /** Question-specific literal source retrieval. No model, network, or database call. */
@@ -160,7 +175,7 @@ public class ReviewInsightService {
         var snapshot = selection.snapshot();
         Instant to = snapshot.window().to(), requested = to.minusSeconds(days * 86400L);
         Instant from = requested.isBefore(snapshot.window().from()) ? snapshot.window().from() : requested;
-        List<ReviewSnapshotRepository.Review> scoped = snapshot.reviews().stream()
+        List<ReviewSnapshotRepository.Review> scoped = uniqueReviews(snapshot).stream()
             .filter(row -> !row.createdAt().isBefore(from) && row.createdAt().isBefore(to))
             .sorted(Comparator.comparing(ReviewSnapshotRepository.Review::createdAt).reversed()
                 .thenComparing(ReviewSnapshotRepository.Review::reviewId)).toList();
@@ -285,6 +300,7 @@ public class ReviewInsightService {
                                                        List<ReviewInsights.Aspect> aspects) {
         List<ReviewInsights.Metric> values = new ArrayList<>();
         add(values, "reviews.collected", "수집된 고유 리뷰", counts.collected(), counts.collected());
+        add(values, "reviews.published.currentWindow", "작성일 기준 선택 범위의 수집 리뷰", counts.collected(), counts.collected());
         add(values, "reviews.analyzed", "모델 분석 완료", counts.analyzed(), counts.collected());
         add(values, "reviews.labeled", "항목 예측 리뷰", counts.labeled(), counts.collected());
         add(values, "reviews.noAspectPredicted", "모델 빈 예측", counts.noAspectPredicted(), counts.collected());
@@ -303,6 +319,72 @@ public class ReviewInsightService {
     }
     private static void add(List<ReviewInsights.Metric> values, String id, String label, long value, long denominator) {
         values.add(new ReviewInsights.Metric(id, label, value, "reviews", denominator));
+    }
+
+    /** A changed review replaces the old revision; its publication time never becomes its edit time. */
+    private static List<ReviewSnapshotRepository.Review> uniqueReviews(ReviewSnapshotRepository.Snapshot snapshot) {
+        Map<String, ReviewSnapshotRepository.Review> result = new TreeMap<>();
+        for (var review : snapshot.reviews()) {
+            var previous = result.get(review.reviewId());
+            if (previous == null) result.put(review.reviewId(), review);
+            else {
+                if (!previous.createdAt().equals(review.createdAt()))
+                    throw new IllegalStateException("Conflicting review publication time");
+                int revision = review.updatedAt().compareTo(previous.updatedAt());
+                if (revision > 0) result.put(review.reviewId(), review);
+                else if (revision == 0 && !review.equals(previous))
+                    throw new IllegalStateException("Conflicting same-time review revision");
+            }
+        }
+        return List.copyOf(result.values());
+    }
+
+    private static ReviewInsights.RecentActivity recentActivity(ReviewSnapshotRepository.Snapshot snapshot,
+            List<ReviewSnapshotRepository.Review> reviews, int selectedDays) {
+        var available = snapshot.window(); Instant to = available.to();
+        boolean sourceComplete = "COMPLETE_FOR_QUERY".equals(snapshot.coverage());
+        List<ReviewInsights.ReviewPeriodActivity> periods = new ArrayList<>();
+        for (int days : List.of(7, 30)) {
+            Instant currentFrom = to.minusSeconds(days * 86400L);
+            Instant previousFrom = currentFrom.minusSeconds(days * 86400L);
+            var current = new ReviewInsights.Window(currentFrom, to);
+            var previous = new ReviewInsights.Window(previousFrom, currentFrom);
+            boolean currentCovered = !currentFrom.isBefore(available.from());
+            boolean previousCovered = !previousFrom.isBefore(available.from());
+            long currentCount = publicationCount(reviews, later(currentFrom, available.from()), to);
+            Long previousCount = previousCovered ? publicationCount(reviews, previousFrom, currentFrom) : null;
+            String comparison = !currentCovered ? "CURRENT_WINDOW_PARTIAL"
+                : !previousCovered ? "PREVIOUS_WINDOW_UNAVAILABLE" : !sourceComplete ? "PARTIAL_SOURCE"
+                : previousCount == 0 ? "ZERO_BASELINE" : "READY";
+            // Time coverage alone never upgrades a limited source into a complete query population.
+            Long change = sourceComplete && currentCovered && previousCovered ? currentCount - previousCount : null;
+            Double percent = change != null && previousCount > 0 ? change * 100.0 / previousCount : null;
+            periods.add(new ReviewInsights.ReviewPeriodActivity(days, current, previous, currentCount,
+                previousCount, currentCovered, previousCovered, comparison, change, percent));
+        }
+        Instant from = later(to.minusSeconds(selectedDays * 86400L), available.from());
+        List<ReviewInsights.ReviewDailyActivity> daily = new ArrayList<>();
+        LocalDate day = from.atZone(ACTIVITY_ZONE).toLocalDate();
+        while (day.atStartOfDay(ACTIVITY_ZONE).toInstant().isBefore(to)) {
+            Instant dayStart = day.atStartOfDay(ACTIVITY_ZONE).toInstant();
+            Instant dayEnd = day.plusDays(1).atStartOfDay(ACTIVITY_ZONE).toInstant();
+            Instant clippedFrom = later(dayStart, from), clippedTo = dayEnd.isBefore(to) ? dayEnd : to;
+            if (clippedFrom.isBefore(clippedTo)) daily.add(new ReviewInsights.ReviewDailyActivity(day.toString(),
+                new ReviewInsights.Window(clippedFrom, clippedTo), (int) publicationCount(reviews, clippedFrom, clippedTo),
+                clippedFrom.equals(dayStart) && clippedTo.equals(dayEnd)));
+            day = day.plusDays(1);
+        }
+        List<String> limits = new ArrayList<>(ACTIVITY_LIMITATIONS);
+        if (sourceComplete) {
+            limits.set(1, "수집 완전성은 이 게임·한국어·조회 조건·보관 범위에 한합니다. Steam 전체 시장이나 모든 이용자를 대표하지 않습니다.");
+            limits.set(3, "전기 비교는 두 기간의 완전한 조회 범위를 확인한 경우에만 제공합니다. 이전 건수가 0이면 변화율은 미제공입니다.");
+        }
+        return new ReviewInsights.RecentActivity(sourceComplete ? "COMPLETE_FOR_QUERY" : "PARTIAL",
+            "REVIEW_CREATED_AT", ACTIVITY_ZONE.getId(), to, available, periods, daily, limits);
+    }
+    private static Instant later(Instant one, Instant two) { return one.isBefore(two) ? two : one; }
+    private static long publicationCount(List<ReviewSnapshotRepository.Review> reviews, Instant from, Instant to) {
+        return reviews.stream().filter(row -> !row.createdAt().isBefore(from) && row.createdAt().isBefore(to)).count();
     }
 
     private static List<ReviewInsights.Evidence> excerpts(ReviewSnapshotRepository.Snapshot snapshot,
@@ -347,6 +429,8 @@ public class ReviewInsightService {
     }
     private static ReviewInsights.View unavailable(String state, long appId, int days, UUID id, String message) {
         return new ReviewInsights.View(state, appId, null, id, null, days, null, null, List.of(), "korean",
-            null, null, null, new ReviewInsights.Counts(0, 0, 0, 0, 0, 0), List.of(), List.of(), List.of(), LIMITATIONS, message);
+            null, null, null, new ReviewInsights.Counts(0, 0, 0, 0, 0, 0), List.of(), List.of(), List.of(), LIMITATIONS, message,
+            new ReviewInsights.RecentActivity("UNAVAILABLE", "REVIEW_CREATED_AT", ACTIVITY_ZONE.getId(), null, null,
+                List.of(), List.of(), ACTIVITY_LIMITATIONS));
     }
 }

@@ -20,6 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Bounded read-only source facts at the review snapshot's cutoff, not model opinions. */
 @Service
 public class InsightObservationService {
+    public static final String PUBLICATION_METRIC="reviews.published.currentWindow";
+    public static final String PUBLICATION_SOURCE="STEAM_REVIEW_PUBLICATION";
     private final Supplier<CcuRepository> ccu;
     private final Supplier<GameVideoRepository> videos;
     private final PlatformTransactionManager transactions;
@@ -36,8 +38,36 @@ public class InsightObservationService {
         if(view==null||view.window()==null||view.window().from()==null||view.window().to()==null
             ||!view.window().from().isBefore(view.window().to()))throw new IllegalArgumentException("Observation window required");
         var metrics=new ArrayList<ReviewInsights.Metric>();var sources=new ArrayList<InsightContext.SourceFact>();
-        ccu(view,metrics,sources);videos(view,metrics,sources);
+        publication(view,sources);ccu(view,metrics,sources);videos(view,metrics,sources);
         return new InsightContext.ObservationFacts(metrics,sources);
+    }
+    /** The selected-window count is supplied by the source snapshot, independent of model success or predicted labels. */
+    public static boolean supportsPublicationCount(ReviewInsights.View view) {
+        if(view==null||view.window()==null||view.window().from()==null||view.window().to()==null
+            ||!view.window().from().isBefore(view.window().to())||view.counts()==null||view.recentActivity()==null)return false;
+        var activity=view.recentActivity();
+        if(!Set.of("PARTIAL","COMPLETE_FOR_QUERY").contains(activity.state())
+            ||!"REVIEW_CREATED_AT".equals(activity.timeBasis())||!"Asia/Seoul".equals(activity.timezone())
+            ||activity.asOf()==null||!activity.asOf().equals(view.window().to())||activity.availableWindow()==null
+            ||activity.availableWindow().from()==null||activity.availableWindow().to()==null
+            ||!activity.availableWindow().from().isBefore(activity.availableWindow().to())
+            ||activity.availableWindow().from().isAfter(view.window().from())
+            ||activity.availableWindow().to().isBefore(view.window().to()))return false;
+        var values=view.metrics().stream().filter(m->PUBLICATION_METRIC.equals(m.id())).toList();
+        return values.size()==1&&values.getFirst().value()==view.counts().collected()
+            &&values.getFirst().denominator()==view.counts().collected()&&values.getFirst().value()>=0;
+    }
+    private static void publication(ReviewInsights.View view,List<InsightContext.SourceFact> sources) {
+        if(!supportsPublicationCount(view))return;
+        var activity=view.recentActivity();
+        String scope="COMPLETE_FOR_QUERY".equals(activity.state())
+            ?"선택한 게임·언어·작성일 범위의 수집 질의가 완료된 모집단입니다. Steam 전체 게임이나 전체 이용자의 총량을 뜻하지 않습니다."
+            :"일부 수집된 모집단의 관측 건수이며 Steam 전체 리뷰 수나 전체 이용자의 총량을 뜻하지 않습니다.";
+        sources.add(source(view,PUBLICATION_SOURCE,activity.state(),null,
+            "SNAPSHOT_SCOPED_DISTINCT_REVIEW_PUBLICATIONS_BY_CREATED_AT",List.of(PUBLICATION_METRIC),
+            "REVIEW_CREATED_AT · Asia/Seoul 기준의 고유 리뷰 작성 건수입니다. "+scope
+            +" 과거 리뷰를 오늘 수집하거나 수정·분석한 것은 최근 신규 작성으로 세지 않습니다. 실패·보류·빈 예측도 원문 작성 건수에 포함됩니다."
+            +" 수집 시각과 스냅샷 생성 시각은 작성 시각이 아닙니다. 이 문맥에는 이전 기간의 비교 지표가 없어 증가량·증가율을 판단하지 않습니다."));
     }
     private <T> T read(Supplier<T> operation) {
         if(transactions==null)return operation.get();

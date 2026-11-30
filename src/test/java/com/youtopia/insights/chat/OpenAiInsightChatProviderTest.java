@@ -53,6 +53,54 @@ class OpenAiInsightChatProviderTest {
         assertThatThrownBy(()->provider.answer(new InsightChatProvider.Context(InsightQuestion.SUMMARY,InsightQuestion.SUMMARY.text,InsightChatFixtures.view(),bad))).isInstanceOf(ChatFailure.class);
         verifyNoInteractions(client);
     }
+    @Test void publicationOnlyContextAllowsNoRawExcerptAndItsSchemaDoesNotUseEmptyEnums()throws Exception {
+        var context=InsightChatFixtures.activityContext();
+        var input=json.readTree(OpenAiInsightChatProvider.validateInputBounds(context,json));
+        assertThat(input.path("sourceReviewExcerpts")).isEmpty();
+        assertThat(input.path("metrics")).hasSize(1);assertThat(input.path("sources")).hasSize(1);
+        assertThat(input.path("snapshotGeneratedAt").asText()).isNotEqualTo(input.at("/window/to").asText());
+        assertThat(input.path("sources").toString()).contains("REVIEW_CREATED_AT","Asia/Seoul","PARTIAL").doesNotContain("aspect.");
+        var schema=json.valueToTree(OpenAiInsightChatProvider.schema(context));
+        assertThat(schema.at("/properties/observations/items/properties/evidenceIds/maxItems").asInt()).isZero();
+        assertThat(schema.at("/properties/observations/items/properties/evidenceIds/items/enum").isMissingNode()).isTrue();
+        for(String field:List.of("interpretations","causeCandidates","recommendations"))assertThat(schema.at("/properties/"+field+"/maxItems").asInt()).isZero();
+        assertThatCode(()->OpenAiInsightChatProvider.validate(InsightChatFixtures.activityResult(),context)).doesNotThrowAnyException();
+        var transport=mock(HttpClient.class);
+        var provider=new OpenAiInsightChatProvider(InsightChatFixtures.settings(),json,transport,URI.create("https://api.openai.com/v1/responses"));
+        assertThatThrownBy(()->provider.answer(context)).isInstanceOf(ChatFailure.class);
+        verifyNoInteractions(transport);
+    }
+    @Test void numericOnlyExceptionCannotBeUsedForSemanticQuestionsOrWithFabricatedSource() {
+        var good=InsightChatFixtures.activityContext();var p=good.prepared();
+        var client=mock(HttpClient.class);var provider=new OpenAiInsightChatProvider(InsightChatFixtures.settings(),json,client,URI.create("https://api.openai.com/v1/responses"));
+        var wrongQuestion=new com.youtopia.insights.InsightContext.Prepared(p.appId(),p.days(),p.snapshotId(),p.contextDigest(),p.answerContextDigest(),
+            InsightQuestion.SUMMARY.name(),InsightQuestion.SUMMARY.text,p.retrievalPolicy(),p.retrievalMode(),true,p.metrics(),p.evidence(),p.sources(),p.limitations());
+        var missingSource=new com.youtopia.insights.InsightContext.Prepared(p.appId(),p.days(),p.snapshotId(),p.contextDigest(),p.answerContextDigest(),
+            p.questionId(),p.questionText(),p.retrievalPolicy(),p.retrievalMode(),true,p.metrics(),p.evidence(),List.of(),p.limitations());
+        assertThatThrownBy(()->provider.answer(new InsightChatProvider.Context(InsightQuestion.SUMMARY,InsightQuestion.SUMMARY.text,good.view(),wrongQuestion))).isInstanceOf(ChatFailure.class);
+        assertThatThrownBy(()->provider.answer(new InsightChatProvider.Context(good.question(),good.questionText(),good.view(),missingSource))).isInstanceOf(ChatFailure.class);
+        var plain=InsightChatFixtures.context();var ep=plain.prepared();
+        var empty=new com.youtopia.insights.InsightContext.Prepared(ep.appId(),ep.days(),ep.snapshotId(),ep.contextDigest(),ep.answerContextDigest(),
+            ep.questionId(),ep.questionText(),ep.retrievalPolicy(),ep.retrievalMode(),true,ep.metrics(),List.of(),ep.sources(),ep.limitations());
+        assertThatThrownBy(()->provider.answer(new InsightChatProvider.Context(plain.question(),plain.questionText(),plain.view(),empty))).isInstanceOf(ChatFailure.class);
+        verifyNoInteractions(client);
+    }
+    @Test void publicationOnlyResultCannotIntroduceCausesOrRecommendationsEvenWithValidMetricId(){
+        var good=InsightChatFixtures.activityResult();var point=good.observations().getFirst();
+        for(var bad:List.of(
+            new InsightChatProvider.Result(good.summary(),good.observations(),List.of(point),List.of(),List.of(),good.limitations()),
+            new InsightChatProvider.Result(good.summary(),good.observations(),List.of(),List.of(point),List.of(),good.limitations()),
+            new InsightChatProvider.Result(good.summary(),good.observations(),List.of(),List.of(),List.of(point),good.limitations())))
+            assertThatThrownBy(()->OpenAiInsightChatProvider.validate(bad,InsightChatFixtures.activityContext())).isInstanceOf(ChatFailure.class);
+    }
+    @Test void currentPublicationCountCannotBecomeAnUnmeasuredGrowthClaim(){
+        var good=InsightChatFixtures.activityResult();
+        for(String text:List.of("최근 작성 리뷰가 증가했습니다.","최근 리뷰가 늘었습니다.","최근 리뷰가 감소하고 있습니다.")){
+            var bad=new InsightChatProvider.Result(text,good.observations(),List.of(),List.of(),List.of(),good.limitations());
+            assertThatThrownBy(()->OpenAiInsightChatProvider.validate(bad,InsightChatFixtures.activityContext())).isInstanceOf(ChatFailure.class);
+        }
+        assertThatCode(()->OpenAiInsightChatProvider.validate(good,InsightChatFixtures.activityContext())).doesNotThrowAnyException();
+    }
     private InsightChatProvider.Result observation(String text){
         var result=InsightChatFixtures.result();
         return new InsightChatProvider.Result(result.summary(),List.of(new InsightChatProvider.Point(text,List.of("evidence-a"),List.of())),

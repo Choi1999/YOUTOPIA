@@ -42,6 +42,7 @@ class OperatorBoundaryTests(unittest.TestCase):
             del self.config[name]
         result=self.render();self.assertEqual(result.returncode,0)
         output=self.output.read_text()
+        self.assertIn('YOUTOPIA_INSIGHTS_STORAGE="file"',output)
         self.assertIn('YOUTOPIA_INSIGHTS_DIRECTORY=""',output)
         self.assertIn('YOUTOPIA_INSIGHT_CHAT_ENABLED="false"',output)
         self.assertIn('YOUTOPIA_INSIGHT_CHAT_MODEL="gpt-6-luna"',output)
@@ -99,6 +100,25 @@ class OperatorBoundaryTests(unittest.TestCase):
             self.assertNotEqual(self.render().returncode,0,missing);self.assertFalse(self.output.exists())
         self.config=dict(valid);self.config['YOUTOPIA_ACCOUNTS_ENABLED']='false'
         self.assertNotEqual(self.render().returncode,0)
+    def test_jdbc_insight_chat_requires_existing_shared_settings_but_no_file_directory(self):
+        epoch='11111111-1111-4111-8111-111111111111'
+        self.config.update(YOUTOPIA_INSIGHTS_STORAGE='jdbc',YOUTOPIA_INSIGHTS_DIRECTORY='',
+            YOUTOPIA_INSIGHT_CHAT_ENABLED='true',YOUTOPIA_CHAT_OPENAI_API_KEY='synthetic-jdbc-key-never-real',
+            YOUTOPIA_CHAT_BUDGET_EPOCH=epoch,YOUTOPIA_CHAT_BUDGET_FILE='/var/lib/youtopia-app-chat/'+epoch+'.json')
+        result=self.render();self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertIn('YOUTOPIA_INSIGHTS_STORAGE="jdbc"',self.output.read_text())
+        self.assertNotIn('synthetic-jdbc-key-never-real',result.stdout+result.stderr)
+        self.output.unlink();valid=dict(self.config)
+        for missing in ('YOUTOPIA_CHAT_OPENAI_API_KEY','YOUTOPIA_CHAT_BUDGET_EPOCH','YOUTOPIA_CHAT_BUDGET_FILE'):
+            self.config=dict(valid);self.config[missing]=''
+            self.assertNotEqual(self.render().returncode,0,missing);self.assertFalse(self.output.exists())
+    def test_insight_storage_selection_is_optional_but_only_file_or_jdbc_are_valid(self):
+        for value in ('', 'JDBC', 'postgres', 'file,jdbc', 123):
+            self.config['YOUTOPIA_INSIGHTS_STORAGE']=value
+            result=self.render();self.assertNotEqual(result.returncode,0,repr(value))
+            self.assertFalse(self.output.exists())
+        self.config['YOUTOPIA_INSIGHTS_STORAGE']='file'
+        self.assertEqual(self.render().returncode,0)
     def test_insight_directory_is_optional_but_nonempty_paths_are_canonical_and_private(self):
         self.assertEqual(self.render().returncode,0);self.output.unlink()
         for invalid in ('relative/exports','/','//var/lib/reviews','/var/lib/reviews/','/var/lib/../reviews',

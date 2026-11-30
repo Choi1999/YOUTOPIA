@@ -64,6 +64,73 @@ class InsightChatServiceTest {
         assertThatThrownBy(()->service.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,prepared.answerContextDigest(),InsightQuestion.CUSTOM,"찾지 못할 질문"))
             .isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("INSIGHT_EVIDENCE_NOT_FOUND");verifyNoInteractions(budget,provider);
     }
+    @Test void publicationCountQuestionUsesObservedMetricsWithoutLexicalEvidenceOrModelPredictions(){
+        var view=InsightChatFixtures.activityView("NOT_ANALYZED",3,"PARTIAL");
+        when(insights.view(anyLong(),anyInt(),any())).thenReturn(view);
+        when(observations.facts(any())).thenReturn(InsightChatFixtures.activityFacts(view));
+        when(provider.answer(any())).thenReturn(InsightChatFixtures.activityResult());
+        for(var question:List.of(InsightQuestion.REVIEW_ACTIVITY,InsightQuestion.CUSTOM)){
+            String text=question==InsightQuestion.CUSTOM?"최근 리뷰가 몇 개나 늘었어?":null;
+            var p=service.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,question,text);
+            assertThat(p.answerable()).isTrue();assertThat(p.evidence()).isEmpty();
+            assertThat(p.retrievalMode()).isEqualTo(InsightQuestion.ACTIVITY_MODE);
+            assertThat(p.metrics()).extracting(Metric::id).containsExactly("reviews.published.currentWindow");
+            assertThat(p.metrics().getFirst().value()).isEqualTo(3);assertThat(p.sources()).hasSize(1);
+            assertThat(p.sources().getFirst().note()).contains("REVIEW_CREATED_AT","Asia/Seoul","과거 리뷰","일부 수집");
+            var result=service.answer(owner,UUID.randomUUID(),570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,p.answerContextDigest(),question,text);
+            assertThat(result.observations()).hasSize(1);assertThat(result.evidence()).isEmpty();assertThat(result.causeCandidates()).isEmpty();
+        }
+        verify(insights,never()).retrieve(anyLong(),anyInt(),any(),anyString());
+        verifyNoInteractions(budget,provider);
+    }
+    @Test void deterministicPublicationAnswersNeedNoProviderKeyAndRemainStableOnReplayButHonorFeatureFlag(){
+        var view=InsightChatFixtures.activityView("NOT_ANALYZED",3,"PARTIAL");
+        when(insights.view(anyLong(),anyInt(),any())).thenReturn(view);
+        when(observations.facts(any())).thenReturn(InsightChatFixtures.activityFacts(view));
+        var noKey=new InsightChatService(insights,observations,budget,provider,new InsightChatSettings(true,"","gpt-6-luna"),json);
+        var p=noKey.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.REVIEW_ACTIVITY,null);
+        var first=noKey.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,p.answerContextDigest(),InsightQuestion.REVIEW_ACTIVITY,null);
+        assertThat(noKey.activityAvailable()).isTrue();assertThat(noKey.readiness(owner)).isEqualTo("MAINTENANCE");
+        assertThat(noKey.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,p.answerContextDigest(),InsightQuestion.REVIEW_ACTIVITY,null)).isEqualTo(first);
+        var disabled=new InsightChatService(insights,observations,budget,provider,new InsightChatSettings(false,"","gpt-6-luna"),json);
+        assertThat(disabled.activityAvailable()).isFalse();
+        assertThatThrownBy(()->disabled.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,p.answerContextDigest(),InsightQuestion.REVIEW_ACTIVITY,null))
+            .isInstanceOf(ChatFailure.class).extracting("category").isEqualTo("CONFIGURATION");
+        when(insights.view(anyLong(),anyInt(),any())).thenReturn(InsightChatFixtures.activityView("NOT_ANALYZED",3,"COMPLETE_FOR_QUERY"));
+        when(observations.facts(any())).thenReturn(InsightChatFixtures.activityFacts(InsightChatFixtures.activityView("NOT_ANALYZED",3,"COMPLETE_FOR_QUERY")));
+        assertThatThrownBy(()->noKey.answer(owner,request,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,p.answerContextDigest(),InsightQuestion.REVIEW_ACTIVITY,null))
+            .isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("INSIGHT_CONTEXT_CHANGED");
+        verifyNoInteractions(budget,provider);
+    }
+    @Test void scopedZeroPublicationCountIsAnswerableButMissingSnapshotAndSemanticQuestionsAreNot(){
+        var view=InsightChatFixtures.activityView("NO_DATA",0,"COMPLETE_FOR_QUERY");
+        when(insights.view(anyLong(),anyInt(),any())).thenReturn(view);
+        when(observations.facts(any())).thenReturn(InsightChatFixtures.activityFacts(view));
+        var p=service.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.REVIEW_ACTIVITY,null);
+        assertThat(p.answerable()).isTrue();assertThat(p.metrics().getFirst().value()).isZero();
+        assertThat(p.sources().getFirst().state()).isEqualTo("COMPLETE_FOR_QUERY");
+        assertThat(p.sources().getFirst().note()).doesNotContain("일부 수집된");
+        assertThatThrownBy(this::prepare).isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("INSIGHT_DATA_NOT_READY");
+        assertThatThrownBy(()->service.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.CUSTOM,"리뷰 수와 음악 평가를 알려줘"))
+            .isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("INSIGHT_DATA_NOT_READY");
+        when(insights.view(anyLong(),anyInt(),any())).thenReturn(InsightChatFixtures.state("NO_DATA",0,List.of()));
+        assertThatThrownBy(()->service.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.REVIEW_ACTIVITY,null))
+            .isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("INSIGHT_DATA_NOT_READY");
+        verifyNoInteractions(budget,provider);
+    }
+    @Test void activityRequiresAuthoritativePublicationSourceAndDoesNotRelaxOtherCustomQuestions(){
+        var view=InsightChatFixtures.activityView("NOT_ANALYZED",3,"PARTIAL");
+        when(insights.view(anyLong(),anyInt(),any())).thenReturn(view);
+        // Existing unrelated source metrics cannot make a numeric activity answerable.
+        var p=service.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.REVIEW_ACTIVITY,null);
+        assertThat(p.answerable()).isFalse();assertThat(p.sources()).isEmpty();
+        when(insights.retrieve(anyLong(),anyInt(),any(),anyString())).thenReturn(new Retrieval("NO_RELEVANT_EVIDENCE","review-lexical-v2","LEXICAL_QUERY",List.of(),List.of()));
+        for(String text:List.of("최근 리뷰 수와 음악 평가를 알려줘","최근 리뷰가 늘어난 이유는 뭐야","지난달 리뷰 몇 개야")){
+            var other=service.prepare(owner,570,7,InsightChatFixtures.SNAPSHOT,InsightChatFixtures.DIGEST,InsightQuestion.CUSTOM,text);
+            assertThat(other.answerable()).isFalse();assertThat(other.retrievalMode()).isEqualTo("LEXICAL_QUERY");
+        }
+        verifyNoInteractions(budget,provider);
+    }
     @Test void successfulResponseUsesQuestionRetrievedServerEvidenceAndActualMetrics(){
         var answer=answer();assertThat(answer.basis()).isEqualTo("GAME_REVIEW_SNAPSHOT");assertThat(answer.evidence()).isEqualTo(InsightChatFixtures.retrieval().evidence());
         assertThat(answer.metrics()).extracting(Metric::id).doesNotContain("aspect.SOUND.MUSIC_BGM.uniqueReviews");

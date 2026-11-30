@@ -328,7 +328,9 @@ def prepare_eda_config(source_root, release_root, expected, seal_file, seal_sha2
         raise Invalid('ENVIRONMENT_FORMAT_UNSUPPORTED') from None
     config = dict(original)
     template = load_json(source / 'deploy/coexist/app-input.example.json')
-    require(set(original) <= set(template), 'EXISTING_ENVIRONMENT_ENTRIES_REQUIRE_REVIEW')
+    with source_module(source, 'prepare-runtime-config') as validator:
+        reviewed_keys = set(template) | set(validator.OPTIONAL_INSIGHTS_DEFAULTS)
+    require(set(original) <= reviewed_keys, 'EXISTING_ENVIRONMENT_ENTRIES_REQUIRE_REVIEW')
     model = original.get('YOUTOPIA_EDA_CHAT_MODEL')
     model_source = 'EXISTING_EDA_MODEL'
     if model is None:
@@ -415,15 +417,19 @@ def runtime_state(source, release, config_file):
         add(name, ready, 'PRESENT_NOT_EXECUTED' if ready else 'MISSING_OR_NOT_EXECUTABLE')
     app = None
     review_selected = None
+    review_storage = None
     if paths['app_input_file'].is_file() and private_file(paths['app_input_file']):
         app = load_json(paths['app_input_file'])
         try:
             with source_module(source, 'prepare-runtime-config') as validator:
                 app = validator.validate(app, load_json(source / 'deploy/coexist/app-input.example.json'))
                 encoded = validator.encode(app).encode()
-            review_selected = bool(app['YOUTOPIA_INSIGHTS_DIRECTORY'])
+            review_storage = app.get('YOUTOPIA_INSIGHTS_STORAGE', 'file')
+            review_selected = review_storage == 'file' and bool(app['YOUTOPIA_INSIGHTS_DIRECTORY'])
             if review_selected:
                 require(app['YOUTOPIA_INSIGHTS_DIRECTORY'] == str(paths['snapshot_directory']), 'SNAPSHOT_CONFIG_PATH_MISMATCH')
+            if review_storage == 'jdbc':
+                add('review_storage_jdbc', True, 'CONFIGURED_DB_NOT_CHECKED')
             add('app_input', True, 'STRUCTURE_VALIDATED_VALUES_SUPPRESSED')
             env_ready = paths['environment_file'].is_file() and private_file(paths['environment_file'])
             env_ready = env_ready and read_bytes(paths['environment_file'], 512 * 1024) == encoded
@@ -462,7 +468,7 @@ def runtime_state(source, release, config_file):
         except (Invalid, OSError, ValueError, TypeError):
             add('published_snapshots', False, 'MISSING_OR_INVALID_REFERENCES')
     else:
-        state = 'NOT_SELECTED' if review_selected is False else 'SOURCE_SELECTION_UNCONFIRMED'
+        state = 'NOT_SELECTED_JDBC' if review_storage == 'jdbc' else 'NOT_SELECTED' if review_selected is False else 'SOURCE_SELECTION_UNCONFIRMED'
         add('snapshot_directory', review_selected is False, state)
         add('published_snapshots', review_selected is False, state)
     files = config.get('required_files', [])
@@ -483,10 +489,12 @@ def runtime_state(source, release, config_file):
               'checks': checks, 'paths': {k: str(v) for k, v in sorted(paths.items())},
               'runtime_config_file': str(path), 'service_ready_verified': False, 'network_access_performed': False,
               'eda_database_verified': False,
+              'review_database_verified': False,
               'keys_printed': False, 'budget_initialized_or_reset': False,
               'limits': ['Paths and hashes do not prove DB/Redis/TLS/auth/provider/model compatibility.',
                          'EDA enable flags are configuration only; no EDA view, query, permission or live source was checked.',
-                         'Lexical retrieval uses published snapshots; no new semantic worker or vector index is required here.',
+                         'Review storage selects immutable published file or JDBC snapshots; JDBC contracts and read permissions are checked by the backend, not this tool.',
+                         'Lexical retrieval needs no new semantic worker or vector index here.',
                          'No service start, deployment, provider request, package installation or download was performed.']}
     return report, config, paths
 

@@ -23,6 +23,22 @@ final class InsightChatFixtures {
     static Prepared prepared(){var v=view();return new Prepared(v.appId(),v.days(),v.snapshotId(),v.contextDigest(),"d".repeat(64),InsightQuestion.SUMMARY.name(),InsightQuestion.SUMMARY.text,
         retrieval().policy(),retrieval().mode(),true,java.util.stream.Stream.concat(view().metrics().stream().filter(m->!m.id().startsWith("aspect.")),facts().metrics().stream()).toList(),retrieval().evidence(),facts().sources(),retrieval().limitations());}
     static InsightChatProvider.Context context(){return new InsightChatProvider.Context(InsightQuestion.SUMMARY,InsightQuestion.SUMMARY.text,view(),prepared());}
+    static View activityView(String state,int count,String coverage){
+        var v=view();var metric=new Metric("reviews.published.currentWindow","작성일 기준 선택 범위의 수집 리뷰",count,"reviews",count);
+        return new View(state,v.appId(),v.gameName(),v.snapshotId(),v.contextDigest(),v.days(),v.asOf().plusSeconds(86400),v.window(),v.genres(),v.language(),
+            v.qualityStatus(),v.modelVersion(),v.taxonomyVersion(),new Counts(count,0,0,0,count==0?0:count-1,count==0?0:1),v.aspects(),List.of(metric),List.of(),v.limitations(),v.message(),
+            new RecentActivity(coverage,"REVIEW_CREATED_AT","Asia/Seoul",v.window().to(),v.window(),List.of(),List.of(),List.of("수집 범위의 실제 작성 건수이며 전체 시장의 총량이 아닙니다.")));
+    }
+    static ObservationFacts activityFacts(View view){return new com.youtopia.insights.InsightObservationService((com.youtopia.steam.repository.CcuRepository)null,(com.youtopia.games.GameVideoRepository)null).facts(view);}
+    static InsightChatProvider.Context activityContext(){
+        var v=activityView("NOT_ANALYZED",3,"PARTIAL");var sources=activityFacts(v).sources().stream().filter(s->s.source().equals("STEAM_REVIEW_PUBLICATION")).toList();
+        var p=new Prepared(v.appId(),v.days(),v.snapshotId(),v.contextDigest(),"d".repeat(64),InsightQuestion.REVIEW_ACTIVITY.name(),InsightQuestion.REVIEW_ACTIVITY.text,
+            "review-publication-metrics-v1",InsightQuestion.ACTIVITY_MODE,true,v.metrics(),List.of(),sources,v.recentActivity().limitations());
+        return new InsightChatProvider.Context(InsightQuestion.REVIEW_ACTIVITY,InsightQuestion.REVIEW_ACTIVITY.text,v,p);
+    }
+    static InsightChatProvider.Result activityResult(){return new InsightChatProvider.Result("선택한 범위의 수집 리뷰 작성 건수를 확인할 수 있습니다.",
+        List.of(new InsightChatProvider.Point("작성일 기준의 수집 리뷰 건수이며 분류 실패와 보류도 포함합니다.",List.of(),List.of("reviews.published.currentWindow"))),
+        List.of(),List.of(),List.of(),List.of("이전 기간의 비교 지표가 없어 증가 여부는 확인할 수 없습니다."));}
     static InsightChatProvider.Result result(){return new InsightChatProvider.Result("음악에 대한 긍정 평가가 관측되었습니다.",
         List.of(new InsightChatProvider.Point("음악을 좋게 평가한 의견이 관측됩니다.",List.of("evidence-a"),List.of("reviews.analyzed"))),
         List.of(new InsightChatProvider.Point("음악이 경험의 장점일 가능성을 살펴볼 수 있습니다.",List.of("evidence-a"),List.of())),

@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/review-insights/chat")
 public class InsightChatController {
     public record Question(String id,String text) {}
-    public record Status(boolean available,String state,String message,List<Question> questions,String accessPolicy,int maxCustomTextLength) {}
+    public record Status(boolean available,String state,String message,List<Question> questions,String accessPolicy,int maxCustomTextLength,boolean activityAvailable) {}
     public record Request(@NotNull UUID requestId,@Min(1) @Max(4294967295L)long appId,int days,@NotNull UUID snapshotId,
         @NotNull @Pattern(regexp="[0-9a-f]{64}")String contextDigest,
         @NotNull @Pattern(regexp="[0-9a-f]{64}")String answerContextDigest,@NotNull InsightQuestion questionId,@Size(max=800)String text) {}
@@ -26,7 +26,7 @@ public class InsightChatController {
         QueryParameters.only(request);response.setHeader("Cache-Control","no-store");String state=service.readiness(access.require(request));
         String message=switch(state){case "READY"->"선택한 게임의 공개 리뷰 분석 자료로 설명합니다.";case "TOTAL_LIMIT"->"소개·리뷰 인사이트 공통 누적 호출 한도에 도달했습니다.";
             case "ADMIN_RATE_LIMIT"->"공통 분당 호출 한도에 도달했습니다. 잠시 후 확인해 주세요.";case "BUSY"->"다른 응답을 처리 중입니다.";default->"리뷰 인사이트 챗봇을 현재 사용할 수 없습니다.";};
-        return new Status(state.equals("READY"),state,message,Arrays.stream(InsightQuestion.values()).filter(q->q!=InsightQuestion.CUSTOM).map(q->new Question(q.name(),q.text)).toList(),"ADMIN_REVIEW_INSIGHTS",400);
+        return new Status(state.equals("READY"),state,message,Arrays.stream(InsightQuestion.values()).filter(q->q!=InsightQuestion.CUSTOM).map(q->new Question(q.name(),q.text)).toList(),"ADMIN_REVIEW_INSIGHTS",400,service.activityAvailable());
     }
     @PostMapping("/context")
     public InsightContext.Prepared context(@Valid @RequestBody ContextRequest body,HttpServletRequest request,HttpServletResponse response){

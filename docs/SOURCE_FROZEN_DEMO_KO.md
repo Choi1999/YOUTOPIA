@@ -69,6 +69,8 @@ Python 실행에는 `-B`를 사용한다. 도구 자체도 bytecode 생성을 �
 
 EDA 관측 사실 화면만 준비한다면 `YOUTOPIA_EDA_ENABLED=true`, `YOUTOPIA_EDA_CHAT_ENABLED=false`로 두고 리뷰 게시 경로를 선택하지 않을 수 있다. `YOUTOPIA_INSIGHTS_DIRECTORY`가 빈 값이면 legacy `snapshot_directory` 설정은 유지하되 폴더 존재·경로 일치·`current.json` 준비를 요구하지 않으며 두 리뷰 검사는 `NOT_SELECTED`로 표시한다. 경로의 소스 외부 배치·symlink 검사는 그대로 적용한다. 리뷰 경로를 선택하면 기존 일치·게시 자료 해시 검사가 다시 필수다. EDA 채팅을 켜면 소개·리뷰 채팅이 꺼져 있어도 기존 공유 키·epoch·예산 파일이 필요하며 같은 영수증 존재 검사를 수행한다.
 
+리뷰 저장소 선택값 `YOUTOPIA_INSIGHTS_STORAGE`는 생략하면 `file`이며 `file` 또는 `jdbc`만 허용한다. `jdbc`는 기존 읽기 전용 데이터 DB 설정을 사용하고 파일 게시 경로를 요구하지 않는다. 이 모드의 `check/plan`은 두 파일 검사를 `NOT_SELECTED_JDBC`, 저장소를 `CONFIGURED_DB_NOT_CHECKED`로 표시한다. 기존 `snapshot_directory` 항목의 외부 경로·symlink 검사는 유지하지만 폴더 존재·경로 일치·`current.json`·게시 파일 해시는 검사하지 않는다. 실제 DB 객체·권한·계약과 게시 자료 유효성은 백엔드에서 확인하며 `review_database_verified=false`로 남긴다. 저장소 변경은 기존 공유 키·예산·계정 요구사항을 바꾸거나 설정 적용·재시작을 실행하지 않는다.
+
 선택 필드는 외부 `model_cache_directory`, `transfer_directory`, `required_files` 목록(`path`, `sha256`), `requirements_lock`(`path`, `sha256`)과 `wheelhouse_directory`다. 필요한 경우에만 이미 선택·고정한 파일을 적는다. 새 패키지나 모델을 필수로 만들지 않는다. 메인 Java 서비스의 상시 실행에는 Python 가상환경이 필요하지 않으며 Python 경로는 준비 도구의 계획에 사용한다.
 
 ## 준비 상태와 계획 확인

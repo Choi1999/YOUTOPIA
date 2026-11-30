@@ -11,7 +11,7 @@ import stat
 import sys
 from control_contract import validate_connection
 
-OPTIONAL_INSIGHTS_DEFAULTS = {'YOUTOPIA_INSIGHTS_DIRECTORY':'', 'YOUTOPIA_INSIGHT_CHAT_ENABLED':'false',
+OPTIONAL_INSIGHTS_DEFAULTS = {'YOUTOPIA_INSIGHTS_STORAGE':'file', 'YOUTOPIA_INSIGHTS_DIRECTORY':'', 'YOUTOPIA_INSIGHT_CHAT_ENABLED':'false',
                               'YOUTOPIA_INSIGHT_CHAT_MODEL':'gpt-6-luna',
                               'YOUTOPIA_EDA_ENABLED':'false','YOUTOPIA_EDA_CHAT_ENABLED':'false',
                               'YOUTOPIA_EDA_CHAT_MODEL':'gpt-6-luna'}
@@ -30,7 +30,7 @@ def validate(config, expected_keys):
     # required settings and unknown additions still fail the reviewed key set.
     for key, value in OPTIONAL_INSIGHTS_DEFAULTS.items():
         config.setdefault(key, value)
-    require(set(config) == set(expected_keys), 'Variable-name set must match reviewed source template')
+    require(set(config) == set(expected_keys) | set(OPTIONAL_INSIGHTS_DEFAULTS), 'Variable-name set must match reviewed source template and optional defaults')
     for key, value in config.items():
         require(re.fullmatch(r'YOUTOPIA_[A-Z_]+', key) and isinstance(value, str), 'Only named string values are accepted')
         require(not any(ord(c) < 32 or ord(c) == 127 for c in value), 'Control characters are not permitted in environment values')
@@ -81,6 +81,8 @@ def validate(config, expected_keys):
         require(all(config[k] for k in ('YOUTOPIA_CHAT_OPENAI_API_KEY','YOUTOPIA_CHAT_BUDGET_EPOCH','YOUTOPIA_CHAT_BUDGET_FILE')),
                 'Enabled EDA chat requires the existing shared key and budget')
     require(bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}',config['YOUTOPIA_INSIGHT_CHAT_MODEL'])), 'Invalid insight chat model')
+    storage=config['YOUTOPIA_INSIGHTS_STORAGE']
+    require(storage in ('file','jdbc'), 'Insight storage must be file or jdbc')
     directory=config['YOUTOPIA_INSIGHTS_DIRECTORY']
     if directory:
         path=Path(directory)
@@ -96,9 +98,10 @@ def validate(config, expected_keys):
                 'Insight snapshots must stay in private persistent storage')
     if config['YOUTOPIA_INSIGHT_CHAT_ENABLED']=='true':
         require(config['YOUTOPIA_ACCOUNTS_ENABLED']=='true', 'Enabled insight chat requires existing accounts')
-        require(all(config[k] for k in ('YOUTOPIA_INSIGHTS_DIRECTORY','YOUTOPIA_CHAT_OPENAI_API_KEY',
+        require(storage=='jdbc' or bool(directory), 'Enabled file insight chat requires snapshot directory')
+        require(all(config[k] for k in ('YOUTOPIA_CHAT_OPENAI_API_KEY',
                 'YOUTOPIA_CHAT_BUDGET_EPOCH','YOUTOPIA_CHAT_BUDGET_FILE')),
-                'Enabled insight chat requires snapshots, shared key and shared budget')
+                'Enabled insight chat requires shared key and shared budget')
     if config['YOUTOPIA_CHAT_ENABLED']=='true':
         require(all(config[k] for k in ('YOUTOPIA_CHAT_OPENAI_API_KEY','YOUTOPIA_CHAT_MODEL','YOUTOPIA_CHAT_BUDGET_EPOCH','YOUTOPIA_CHAT_BUDGET_FILE')), 'Enabled chat requires all settings')
     return config

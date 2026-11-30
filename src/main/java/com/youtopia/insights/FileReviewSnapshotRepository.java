@@ -30,9 +30,11 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 /** First storage adapter: bounded private files, no database or network access. */
 @Repository
+@ConditionalOnProperty(name = "youtopia.insights.storage", havingValue = "file", matchIfMissing = true)
 public class FileReviewSnapshotRepository implements ReviewSnapshotRepository {
     public static final int MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024;
     public static final int MAX_REVIEWS = 5000;
@@ -117,7 +119,7 @@ public class FileReviewSnapshotRepository implements ReviewSnapshotRepository {
         if (!hex(expected)) throw new InvalidSnapshot();
         if (!sha256(raw).equals(expected)) throw new InvalidSnapshot();
         JsonNode node = parse(raw);
-        Snapshot snapshot = snapshot(node, id, expected);
+        Snapshot snapshot = snapshot(node, id, expected, false);
         if (snapshot.appId() != appId) throw new InvalidSnapshot();
         return new Selection("READY", snapshot, message("READY"));
     }
@@ -147,7 +149,15 @@ public class FileReviewSnapshotRepository implements ReviewSnapshotRepository {
         return result;
     }
 
-    private Snapshot snapshot(JsonNode root, UUID expectedId, String digest) {
+    static Snapshot databaseSnapshot(byte[] raw, UUID id, long appId, String expected) {
+        if (raw.length > MAX_SNAPSHOT_BYTES || !hex(expected) || !sha256(raw).equals(expected))
+            throw new InvalidSnapshot();
+        Snapshot snapshot = snapshot(parse(raw), id, expected, true);
+        if (snapshot.appId() != appId) throw new InvalidSnapshot();
+        return snapshot;
+    }
+
+    private static Snapshot snapshot(JsonNode root, UUID expectedId, String digest, boolean database) {
         fields(root, "schema", "snapshotId", "generatedAt", "game", "language", "window", "source", "model", "reviews");
         if (!text(root, "schema", 80).equals(SNAPSHOT_SCHEMA)
                 || !fileUuid(text(root, "snapshotId", 36)).equals(expectedId)
@@ -166,20 +176,31 @@ public class FileReviewSnapshotRepository implements ReviewSnapshotRepository {
         }
         JsonNode rawWindow = root.path("window"); fields(rawWindow, "from", "to");
         Instant from = instant(rawWindow, "from"), to = instant(rawWindow, "to");
-        if (!from.isBefore(to) || from.isBefore(to.minusSeconds(31L * 86400))) throw new InvalidSnapshot();
+        if (!from.isBefore(to) || from.isBefore(to.minusSeconds((database ? 62L : 31L) * 86400))) throw new InvalidSnapshot();
         JsonNode source = root.path("source"); fields(source, "platform", "collectedAt", "selection", "coverage");
         Instant collected = instant(source, "collectedAt"); String selection = text(source, "selection", 50);
-        if (!text(source, "platform", 20).equals("STEAM") || !text(source, "coverage", 20).equals("PARTIAL")
-                || !Set.of("RECENT_KOREAN_LIMITED", "PROVIDED_KOREAN_LIMITED").contains(selection)
+        String coverage = text(source, "coverage", 30);
+        if (!text(source, "platform", 20).equals("STEAM")
+                || !(database ? Set.of("PARTIAL", "COMPLETE_FOR_QUERY").contains(coverage) : coverage.equals("PARTIAL"))
+                || !(database ? selection.equals("DATABASE_KOREAN_WINDOW")
+                     : Set.of("RECENT_KOREAN_LIMITED", "PROVIDED_KOREAN_LIMITED").contains(selection))
                 || collected.isBefore(to) || generated.isBefore(collected)) throw new InvalidSnapshot();
         JsonNode model = root.path("model");
-        fields(model, "id", "version", "taxonomyVersion", "labelSchemaSha256", "threshold", "qualityStatus");
+        if (database) fields(model, "id", "version", "taxonomyVersion", "labelSchemaSha256", "threshold", "qualityStatus", "decisionKind");
+        else fields(model, "id", "version", "taxonomyVersion", "labelSchemaSha256", "threshold", "qualityStatus");
         String modelId = text(model, "id", 160), modelVersion = text(model, "version", 64);
-        if (!modelId.matches("[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}") || !hex(modelVersion) || !text(model, "taxonomyVersion", 20).equals("v0.6")
+        String decision = database ? text(model, "decisionKind", 40) : "SIGMOID_MULTILABEL";
+        Double threshold = null;
+        if (decision.equals("SIGMOID_MULTILABEL") && model.path("threshold").isNumber()) {
+            threshold = model.path("threshold").doubleValue();
+            if (!Double.isFinite(threshold) || threshold < 0 || threshold > 1) throw new InvalidSnapshot();
+        } else if (!(database && decision.equals("GENERATION_LABELS") && model.path("threshold").isNull())) {
+            throw new InvalidSnapshot();
+        }
+        if (!modelId.matches(database ? "[A-Za-z0-9][A-Za-z0-9._:/+\\-]{0,159}"
+                : "[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}") || !hex(modelVersion) || !text(model, "taxonomyVersion", 20).equals("v0.6")
                 || !text(model, "labelSchemaSha256", 64).equals(LABEL_SCHEMA_SHA256)
-                || !text(model, "qualityStatus", 30).equals("EXPERIMENTAL")
-                || !model.path("threshold").isNumber() || !Double.isFinite(model.path("threshold").doubleValue())
-                || model.path("threshold").doubleValue() < 0 || model.path("threshold").doubleValue() > 1) throw new InvalidSnapshot();
+                || !text(model, "qualityStatus", 30).equals("EXPERIMENTAL")) throw new InvalidSnapshot();
         JsonNode rawReviews = root.path("reviews");
         if (!rawReviews.isArray() || rawReviews.size() > MAX_REVIEWS) throw new InvalidSnapshot();
         List<Review> reviews = new ArrayList<>(); Set<String> reviewIds = new HashSet<>();
@@ -210,7 +231,7 @@ public class FileReviewSnapshotRepository implements ReviewSnapshotRepository {
         }
         return new Snapshot(expectedId, digest, generated, appId, name, genres, new ReviewInsights.Window(from, to), collected,
             selection, "korean", modelId, modelVersion, "v0.6", LABEL_SCHEMA_SHA256,
-            model.path("threshold").doubleValue(), "EXPERIMENTAL", reviews);
+            threshold, "EXPERIMENTAL", reviews, coverage);
     }
 
     private String directoryState() {

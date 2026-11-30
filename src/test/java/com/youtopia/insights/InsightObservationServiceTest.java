@@ -57,4 +57,28 @@ class InsightObservationServiceTest {
         var result=new InsightObservationService(ccu,videos).facts(view());
         assertThat(result.metrics()).isEmpty();assertThat(result.sources().getLast().state()).isEqualTo("SOURCE_UNAVAILABLE");
     }
+    private ReviewInsights.View publicationView(String coverage,long metricCount){
+        var v=view();return new ReviewInsights.View("NOT_ANALYZED",v.appId(),v.gameName(),v.snapshotId(),v.contextDigest(),v.days(),to.plusSeconds(86400),
+            v.window(),v.genres(),v.language(),v.qualityStatus(),v.modelVersion(),v.taxonomyVersion(),new ReviewInsights.Counts(2,0,0,0,1,1),List.of(),
+            List.of(new ReviewInsights.Metric(InsightObservationService.PUBLICATION_METRIC,"작성일 기준 수집 리뷰",metricCount,"reviews",2)),List.of(),List.of(),v.message(),
+            new ReviewInsights.RecentActivity(coverage,"REVIEW_CREATED_AT","Asia/Seoul",to,v.window(),List.of(),List.of(),List.of()));
+    }
+    @Test void publicationSourceUsesCreatedAtScopeAndIncludesFailedAndAbstainedReviews(){
+        var result=new InsightObservationService((CcuRepository)null,(GameVideoRepository)null).facts(publicationView("PARTIAL",2));
+        var source=result.sources().getFirst();
+        assertThat(source.source()).isEqualTo("STEAM_REVIEW_PUBLICATION");assertThat(source.state()).isEqualTo("PARTIAL");
+        assertThat(source.from()).isEqualTo(from);assertThat(source.to()).isEqualTo(to);assertThat(source.observedAt()).isNull();
+        assertThat(source.metricIds()).containsExactly("reviews.published.currentWindow");
+        assertThat(source.note()).contains("REVIEW_CREATED_AT","Asia/Seoul","일부 수집","실패·보류","과거 리뷰");
+        // No duplicate metric is created: the ReviewInsightService already owns the selected-window count.
+        assertThat(result.metrics()).isEmpty();
+    }
+    @Test void completeQueryRemainsScopedAndMismatchingOrMissingCountCannotAcquirePublicationSource(){
+        var service=new InsightObservationService((CcuRepository)null,(GameVideoRepository)null);
+        var source=service.facts(publicationView("COMPLETE_FOR_QUERY",2)).sources().getFirst();
+        assertThat(source.state()).isEqualTo("COMPLETE_FOR_QUERY");
+        assertThat(source.note()).contains("선택한 게임·언어·작성일 범위","Steam 전체 게임").doesNotContain("일부 수집된");
+        assertThat(service.facts(publicationView("PARTIAL",1)).sources()).noneMatch(s->s.source().equals("STEAM_REVIEW_PUBLICATION"));
+        assertThat(InsightObservationService.supportsPublicationCount(view())).isFalse();
+    }
 }

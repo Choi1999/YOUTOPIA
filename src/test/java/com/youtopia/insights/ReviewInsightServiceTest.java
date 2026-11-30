@@ -67,7 +67,7 @@ class ReviewInsightServiceTest {
         assertThat(view.aspects()).hasSize(73).allSatisfy(aspect -> {
             assertThat(aspect.mixed()).isEqualTo(1); assertThat(aspect.uniqueReviews()).isEqualTo(1);
         });
-        assertThat(view.metrics()).hasSize(300);
+        assertThat(view.metrics()).hasSize(301);
         assertThat(view.evidence().get(0).labels()).hasSize(146);
         assertThat(view.counts().labeled()).isEqualTo(1);
     }
