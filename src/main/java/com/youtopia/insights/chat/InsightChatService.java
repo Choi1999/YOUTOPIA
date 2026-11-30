@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class InsightChatService {
-    private static final String CONTEXT_POLICY="review-insight-question-source-context-v2";
+    private static final String CONTEXT_POLICY="review-insight-grounding-context-v3";
     public record Answer(UUID requestId,InsightQuestion questionId,boolean replayed,String basis,long appId,int days,
         UUID snapshotId,String contextDigest,String answerContextDigest,String retrievalPolicy,String retrievalMode,
         String summary,List<InsightChatProvider.Point> observations,List<InsightChatProvider.Point> interpretations,
@@ -75,6 +75,8 @@ public class InsightChatService {
         var limits=new LinkedHashSet<String>(view.limitations());limits.addAll(retrieved.limitations());
         sources.stream().map(SourceFact::note).filter(Objects::nonNull).filter(s->!s.isBlank()).forEach(limits::add);
         limits.add("분류 모델의 항목별 예측 건수는 실제 의견 분포의 사실 근거로 생성 모델에 전달하지 않습니다.");
+        limits.add("리뷰의 경험·평가는 작성자에게 귀속합니다. 원문에서 확인되지 않는 본인 경험·이용자 숙련도·객관적인 게임 난도를 추정하지 않습니다.");
+        limits.add("CCU 현재값과 기간 최고값만으로 지속적인 상승·하락이나 전주 대비 변화를 판단할 수 없습니다. 태그 시장 분석의 대응 기간 지표와 구분합니다.");
         boolean answerable=retrieved.state().equals("READY")&&!retrieved.evidence().isEmpty();
         var fields=new TreeMap<String,Object>();fields.put("policy",CONTEXT_POLICY);fields.put("appId",appId);fields.put("days",days);
         fields.put("snapshotId",snapshot.toString());fields.put("contextDigest",digest);fields.put("questionId",question.name());

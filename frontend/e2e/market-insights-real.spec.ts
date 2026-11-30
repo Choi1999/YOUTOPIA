@@ -8,7 +8,8 @@ test("shipped market EDA renders decimal and signed facts with its actual eligib
  test.skip(process.env.YOUTOPIA_REAL_E2E!=="true","Requires the isolated packaged-JAR runner");
  let paidRequests=0;page.on("request",request=>{if(new URL(request.url()).pathname==="/api/v1/market-insights/chat/answers")++paidRequests;});
  await page.goto("/market-insights?"+scope);
- await expect(page.getByRole("heading",{name:"합성 시장 태그 · 최근 7일 태그 관측",exact:true})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"합성 시장 태그 · 7일 고정 관측",exact:true})).toBeVisible();
+ await expect(page.getByText(/달력 주간이나 현재 시각 기준의 실시간 값과 구분/)).toBeVisible();
  await expect(page.getByRole("article",{name:"같은 공통 슬롯의 평균 합산 CCU",exact:true}).locator("strong")).toHaveText("40.125 명");
  await expect(page.getByRole("article",{name:"포함 게임 평균 CCU의 중앙값",exact:true}).locator("strong")).toHaveText("20.0625 명");
  await expect(page.getByRole("article",{name:"같은 게임군·대응 슬롯의 CCU 증감",exact:true}).locator("strong")).toHaveText("−9.875 명");

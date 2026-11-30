@@ -39,14 +39,19 @@ public class OpenAiMarketChatProvider implements MarketChatProvider {
         READY는 적격 게임군의 관측 충족 기준이지 태그 전체 수집·대표성·통계적 신뢰도의 인증이 아니다.
         평균 합산 CCU와 게임 중앙값·사분위 및 상위 게임 비중을 함께 보고 규모와 편중을 구분한다.
         current mean과 comparison current mean은 사용하는 슬롯이 다를 수 있다. 이전 기간 증감은 비교 전용 현재/이전 지표로만 설명한다.
+        window는 기준 시각에서 거슬러 올라간 이동 구간이며 달력 기준 이번 주·지난주가 아니다. 대응 구간의 비교만 있고 연속 주차 이력이 없으므로 지속 상승·하락·회복 추세나 계절성을 주장하지 않는다.
+        실제 제외 게임이 있으면 포함된 일부 관측 게임군의 결과임을 밝힌다. 적은 포함 게임 수를 태그 전체 시장으로 일반화하지 않으며 제외 게임의 이용자 규모나 방향을 영으로 처리하지 않는다.
+        같은 게임도 선택 태그의 공통·대응 슬롯이 달라 평균과 증감이 달라질 수 있다. 선택 게임 값은 해당 태그 범위의 비교이며 AppID 전체의 보편적 추세나 다른 태그보다 우수하다는 근거가 아니다.
+        한 point의 증감 설명은 태그 게임군 또는 선택 게임 중 한 범위만 다루며 그 범위의 changeAbsolute를 참조한다. 증감 문장에 '대응 구간', '대응 기간', '대응 슬롯', '비교 전용' 중 해당하는 범위를 명시한다. 변화율을 말하면 같은 범위의 changePercent도 참조한다. 현재 평균만으로 증감을 주장하지 않는다.
         미지원·제외·누락 또는 value=null은 영이 아니다. 실제 value가 영인 관측과 구분한다. 기준값이 영인 변화율을 만들어내지 않는다.
         CCU는 같은 시각의 접속 활동 규모다. 고유 이용자 수·판매량·매출·위시리스트·광고 전환·유지율·이탈률을 계산하거나 추정하지 않는다.
         시간대를 KST로 표시해도 한국 이용자 자료라는 뜻은 아니다. 리뷰 표본·분류 라벨·원인 근거는 이 입력에 제공되지 않았다.
+        난도 평가는 이용자층·숙련도·선호·진행 조건에 따라 달라진다. CCU와 태그만으로 난도·이용자 실력·초보자 적합성을 추정하거나 비교하지 않는다. 플레이시간이 주어져도 숙련도·완주·선호를 확정하지 않는다.
         벤치마크는 선택 게임과 실제 포함 경쟁군의 비교다. 누적 상대 위치는 동률을 포함하며 성공 확률이나 순위가 아니다.
         질문에 필요한 지표가 없으면 그 한계를 밝히고 현재 확인 가능한 통계만 설명한다. 지표를 보충하거나 임의 통계를 계산하지 않는다.
         UI가 서버 수치를 직접 표시한다. summary, text, limitations 산문에는 숫자·퍼센트·한글로 풀어 쓴 수치를 재생성하지 말고 metricIds로 참조한다.
         각 point에는 실제 관련된 제공 metricIds를 적어도 하나 넣는다. value가 없는 지표나 없는 ID를 근거로 만들지 않는다.
-        summary는 짧게, 각 배열은 최대 세 항목, 각 text는 짧은 한국어 문장으로 작성한다.
+        summary는 증감 방향을 단정하지 않는 짧은 안내로 쓰고, 증감은 metricIds가 있는 observations에서 설명한다. 각 배열은 최대 세 항목, 각 text는 짧은 한국어 문장으로 작성한다.
         Markdown/HTML/URL/내부 추론/개인정보/이전 대화는 출력하지 않고 정해진 JSON만 반환한다.
         """;
     private final MarketChatSettings settings;private final ObjectMapper json;private final HttpClient client;private final URI endpoint;
@@ -150,6 +155,7 @@ public class OpenAiMarketChatProvider implements MarketChatProvider {
     }
     static void validate(Result result,Context context){
         if(result==null)throw new ChatFailure("PROVIDER_RESPONSE");validateContext(context);prose(result.summary(),700,context);
+        MarketChatGrounding.direction(result.summary(),List.of(),context);
         var ids=new HashSet<String>();context.metrics().stream().filter(m->"AVAILABLE".equals(m.state())).forEach(m->ids.add(m.id()));
         for(var points:Arrays.asList(result.observations(),result.interpretations(),result.causeCandidates(),result.recommendations())){
             if(points==null||points.size()>3)throw new ChatFailure("PROVIDER_RESPONSE");
@@ -157,10 +163,11 @@ public class OpenAiMarketChatProvider implements MarketChatProvider {
                 if(point==null||point.metricIds()==null||point.metricIds().isEmpty()||point.metricIds().size()>6
                     ||new HashSet<>(point.metricIds()).size()!=point.metricIds().size()||!ids.containsAll(point.metricIds()))throw new ChatFailure("PROVIDER_RESPONSE");
                 prose(point.text(),500,context);
+                MarketChatGrounding.direction(point.text(),point.metricIds(),context);
             }
         }
         if(result.observations().isEmpty()||result.limitations()==null||result.limitations().size()>5)throw new ChatFailure("PROVIDER_RESPONSE");
-        result.limitations().forEach(value->prose(value,300,context));
+        result.limitations().forEach(value->{prose(value,300,context);MarketChatGrounding.direction(value,List.of(),context);});
     }
     private static void prose(String text,int limit,Context context){
         if(text==null||text.isBlank()||text.length()>limit)throw new ChatFailure("PROVIDER_RESPONSE");
@@ -172,6 +179,7 @@ public class OpenAiMarketChatProvider implements MarketChatProvider {
         if(remaining.codePoints().anyMatch(c->Character.isDigit(c)||c>=0xD800&&c<=0xDFFF)
             ||remaining.contains("%")||text.contains("http:")||text.contains("https:")||text.contains("<")||text.contains(">")
             ||DIRECT_CLAIM.matcher(text).find())throw new ChatFailure("PROVIDER_RESPONSE");
+        MarketChatGrounding.prose(text,context);
     }
     private static void exactFields(JsonNode node,Set<String> fields){
         var names=new HashSet<String>();node.fieldNames().forEachRemaining(names::add);
@@ -187,6 +195,7 @@ public class OpenAiMarketChatProvider implements MarketChatProvider {
         input.put("population",view.population());input.put("calculationVersion",view.calculationVersion());input.put("comparisonState",view.comparisonState());
         input.put("minGameCoverage",view.minGameCoverage());input.put("minCompleteSlotCoverage",view.minCompleteSlotCoverage());
         input.put("coverage",context.prepared().coverage());input.put("metrics",context.metrics());input.put("answerContextDigest",context.prepared().answerContextDigest());
+        input.put("interpretationBounds",MarketChatGrounding.bounds(view));
         if(view.selectedGame()!=null)input.put("selectedGame",Map.of("appId",view.selectedGame().appId(),"name",view.selectedGame().gameName()));
         input.put("limitations",context.prepared().limitations());return input;
     }

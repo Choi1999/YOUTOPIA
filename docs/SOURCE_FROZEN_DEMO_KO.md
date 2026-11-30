@@ -1,6 +1,6 @@
 # 제출 소스를 바꾸지 않고 시연 준비하기
 
-이 문서의 범위는 제출 소스와 준비된 JAR·정적 파일을 고정하고, 그 밖의 설정·의존성·자료를 준비하는 절차다. `demo_release.py`는 확인과 명령 계획만 제공한다. 서비스 시작·배포·설치·다운로드·실제 API 호출·호출 예산 초기화는 실행하지 않는다. 현재 운영 적용과 유료 호출은 계속 보류 상태다.
+이 문서의 범위는 제출 소스와 준비된 JAR·정적 파일을 고정하고, 그 밖의 설정·의존성·자료를 준비하는 절차다. `demo_release.py`는 확인과 명령 계획만 제공한다. 서비스 시작·배포·설치·다운로드·실제 API 호출·호출 예산 초기화는 실행하지 않는다. 사용자는 챗봇 수정과 메인 재배포를 요청했다. 실제 적용은 새 전달물 검증 후 사용자 SSH 세션에서 아래 운영 안내에 따라 진행하며, 이 도구는 배포나 유료 호출을 자동 실행하지 않는다.
 
 기존 RAG 챗봇은 게시된 리뷰 원문을 질문에 맞게 어휘 검색하여 실제 관측 자료와 함께 전달한다. 메인 서비스에서 GPU·임베딩·별도 의미 검색 worker·벡터 색인을 설치할 필요는 없다. `current.json`은 기존 리뷰 게시 포인터이며 새로운 검색 엔진의 색인이 아니다. 이 도구는 새로운 모델 ID나 GraphRAG 의존성을 선택하지 않는다.
 
@@ -84,3 +84,26 @@ EDA 관측 사실 화면만 준비한다면 `YOUTOPIA_EDA_ENABLED=true`, `YOUTOP
 - `plan`은 고정 인자 배열로 설정 준비·선택한 hash 고정 의존성의 다운로드/설치·JAR 실행 참조를 출력한다. shell 문자열을 조립하거나 명령을 실행하지 않는다. 출력된 JAR 참조도 배포 승인이나 자동 시작 명령이 아니다.
 
 계획에 표시되는 캐시는 `runtime_root/cache` 아래다. 소스 폴더에서 패키지를 설치하거나 모델·색인·로그를 만들지 않는다. `service_ready_verified`는 항상 `false`다. 파일 준비만으로 실제 DB 권한, Redis 세션, HTTPS, 관리자 로그인, 모델 호환성, 외부 제공자 접근이나 답변 정확도가 확인된 것은 아니다. 운영 재개 시 이 항목들을 별도로 확인해야 한다.
+
+
+## 기존 메인 설정으로 EDA 배포 사본 준비
+
+`prepare-eda-config`는 기존 `/etc/youtopia-app/app.env`를 실행하지 않고 읽어 **새 외부 폴더**에 `app-input.json`과 `app.env`만 만든다. 기존 보호 입력 JSON이 없어도 사용할 수 있다. 전체 파일·키 값을 출력하지 않으며, 소스·현재 env·영수증·Redis·서비스는 수정하지 않는다.
+
+```bash
+python3 -B REVIEWED_SOURCE/tools/demo_release.py prepare-eda-config \
+  --source-root REVIEWED_SOURCE \
+  --release-root STAGED_RELEASE \
+  --manifest-sha256 RELEASE_MANIFEST_SHA256 \
+  --seal SOURCE_SEAL_FILE \
+  --seal-sha256 SOURCE_SEAL_SHA256 \
+  --existing-env /etc/youtopia-app/app.env \
+  --output-directory NEW_PRIVATE_CONFIG_DIRECTORY \
+  --enable-chat
+```
+
+자리표시자는 이번 전달물의 실제 절대 경로·SHA로 대체한다. 이미 있는 출력 폴더는 덮지 않는다. 폴더는 `0700`, 두 파일은 `0600`으로 생성한다. 기존 파일의 모든 변수 값을 보존하되 요청한 `YOUTOPIA_EDA_ENABLED`·`YOUTOPIA_EDA_CHAT_ENABLED`만 바꾼다. 새 버전에서 허용한 선택 필드의 기본값만 보완한다. 중복 변수·모호한 인용·지원하지 않는 문법·알 수 없는 변수·기존 필수 변수 누락은 값 노출 없이 중단하며, 일부 변수를 버리거나 예제 비밀번호를 채우지 않는다. `$`, backtick 등을 shell 명령으로 해석하지 않는다.
+
+시장 모델이 이미 설정돼 있으면 유지하고, 없을 때만 기존 소개 `YOUTOPIA_CHAT_MODEL`을 사용한다. 두 값이 없거나 유효하지 않으면 새 유료 모델을 추측하지 않고 `EXISTING_MODEL_SELECTION_REQUIRED`로 중단한다. `--enable-chat`를 생략하면 사실 조회만 준비한다. 지정해도 기존 서버 키·동일한 epoch/영수증 경로·기존 영수증과 lock 파일의 보호 상태가 준비되지 않으면 EDA 채팅은 꺼진 사본을 만들고 `PREPARED_FACTS_ONLY_CHAT_NOT_READY`와 종료 코드 `2`로 표시한다. Redis fence·잔여 예산·제공자 권한을 확인했다는 뜻은 아니며 새 예산을 만들지 않는다.
+
+사본 생성과 실제 `/etc/youtopia-app/app.env` 교체는 다르다. [시장 EDA 재배포 안내](MARKET_EDA_DEMO_KO.md)의 백업·stage·설정·nginx·활성화·복구 순서를 따른다. 현재 사용자의 재배포 요청을 이미 받은 상태이므로 같은 일반 승인을 다시 묻는 절차를 추가하지 않지만, 기존 활성화 스크립트가 요구하는 `--approved`와 `RELEASE_APPROVED` 운영 기록은 유지한다.

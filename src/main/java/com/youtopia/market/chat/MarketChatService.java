@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class MarketChatService {
-    private static final String POLICY="market-insight-fixed-eda-run-v1";
+    private static final String POLICY="market-insight-fixed-eda-run-v2";
     private record Selection(View view,Prepared prepared) {}
     private final MarketInsightService market;private final ChatBudget budget;private final MarketChatProvider provider;
     private final MarketChatSettings settings;private final ObjectMapper json,canonical;
@@ -61,6 +61,7 @@ public class MarketChatService {
         }
         String reason=reason(view,question,available);boolean answerable=reason.startsWith("READY");
         var limits=new LinkedHashSet<String>(view.limitations());
+        limits.addAll(MarketChatGrounding.limitations(view));
         limits.add("자료는 현재 태그 소속으로 묶은 관측 게임군이며 전체 Steam이나 태그 전체 시장의 대표성을 보장하지 않습니다.");
         limits.add("대상·포함·제외 게임과 공통 관측 슬롯을 함께 해석합니다. 관측 충족률은 통계적 신뢰도가 아닙니다.");
         limits.add("CCU는 동시 접속 관측 규모이며 매출·고유 이용자 수·구매 전환·유지율·이탈률이 아닙니다.");

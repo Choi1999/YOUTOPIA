@@ -127,16 +127,18 @@ function MarketChat({ view }: { view: MarketView }) {
 function MarketDetails({ view }: { view: MarketView }) {
   const session = useSession(), owner = [session.status, session.identity?.id, session.identity?.authVersion, session.identity?.adminGeneration, session.generation].join(":");
   return <>
-    <section className="trend-chart-panel"><h2>{view.tagName} · 최근 {view.windowDays}일 태그 관측</h2>
+    <section className="trend-chart-panel"><h2>{view.tagName} · {view.windowDays}일 고정 관측</h2>
       <p>{time(view.window.from)} ~ {time(view.window.to)} 미만</p><p className="chart-caption">관측 기준 {time(view.asOf)} · 태그 소속 확인 {time(view.membershipCapturedAt)}</p>
+      <p className="chart-caption">표시된 시작·종료 시각 사이의 연속 {view.windowDays}일을 집계한 저장 자료입니다. 달력 주간이나 현재 시각 기준의 실시간 값과 구분합니다.</p>
       <Coverage coverage={view.coverage} />
-      <p className="chart-caption">현재 태그 소속 중 관측 조건을 만족한 게임군입니다. Steam 전체나 이 태그의 모든 게임을 대표하지 않습니다. 개별 게임 관측 기준 {marketRatioPercent(view.minGameCoverage)}, 공통 시각 기준 {marketRatioPercent(view.minCompleteSlotCoverage)}는 수집 충족 조건이며 통계적 신뢰도가 아닙니다.</p>
+      <p className="chart-caption">태그 소속 확인 시점에 속한 게임 중 관측 조건을 만족한 게임군입니다. Steam 전체나 이 태그의 모든 게임을 대표하지 않습니다. 개별 게임 관측 기준 {marketRatioPercent(view.minGameCoverage)}, 공통 시각 기준 {marketRatioPercent(view.minCompleteSlotCoverage)}는 수집 충족 조건이며 통계적 신뢰도가 아닙니다.</p>
       {view.state !== "READY" && <p role="status">{stateNames[view.state]} 부족한 자료를 영으로 표시하지 않습니다.</p>}
       <Metrics metrics={view.metrics.filter(metric => !metric.id.startsWith("comparison."))} label="태그 규모와 분포" />
     </section>
     <section className="trend-chart-panel"><h2>이전 기간과 비교</h2><p>{comparisonNames[view.comparisonState] ?? "비교 상태를 확인해 주세요."}</p>
       {view.window.previousFrom && <p className="chart-caption">이전 범위 {time(view.window.previousFrom)} ~ {time(view.window.from)} 미만</p>}
       <p className="chart-caption">같은 게임군에서 양쪽 기간의 대응 시각이 모두 있는 자료만 비교합니다. 비교 전용 현재 평균은 위 현재 기간 평균과 다를 수 있습니다.</p>
+      <p className="chart-caption">비교는 표시된 두 기간에 한정됩니다. 여러 주에 걸친 상승·하락 추세를 보여주는 시계열은 아닙니다.</p>
       <Metrics metrics={view.metrics.filter(metric => metric.id.startsWith("comparison."))} label="같은 게임군의 기간 비교" />
     </section>
     <section className="trend-chart-panel"><h2>비교 게임군의 관측 위치</h2>
@@ -158,9 +160,11 @@ export function MarketInsightsPage() {
   const [params, setParams] = useSearchParams();
   const catalog = useResource("market-scopes", signal => marketInsightsApi.scopes(signal));
   const scopes = catalog.data?.scopes ?? [], profileParam = params.get("profile"), tagParam = params.get("tagId");
-  const profile = profileParam ?? scopes[0]?.profile ?? "";
+  const preferredScope = scopes.find(scope => scope.state === "READY") ?? scopes[0];
+  const profile = profileParam ?? preferredScope?.profile ?? "";
   const profileScopes = scopes.filter(scope => scope.profile === profile);
-  const tagRaw = tagParam ?? String(profileScopes[0]?.tagId ?? "");
+  const preferredTag = profileScopes.find(scope => scope.state === "READY") ?? profileScopes[0];
+  const tagRaw = tagParam ?? String(preferredTag?.tagId ?? "");
   const tagId = /^[1-9][0-9]{0,9}$/.test(tagRaw) && Number(tagRaw) <= 4294967295 ? Number(tagRaw) : null;
   const currentScope = profileScopes.find(scope => scope.tagId === tagId), requestedRun = params.get("runId") ?? currentScope?.runId;
   const appRaw = params.get("appId"), selectedApp = appRaw !== null && /^[1-9][0-9]{0,9}$/.test(appRaw) && Number(appRaw) <= 4294967295 ? Number(appRaw) : undefined;
@@ -175,11 +179,11 @@ export function MarketInsightsPage() {
   return <Frame title="태그 시장 분석">
     <p>Steam 태그를 기준으로 관측된 게임군의 활동 규모·분포·편중·변화를 비교합니다. 저장된 집계 결과를 읽으며 화면에서 원천 전체 이력을 재계산하지 않습니다.</p>
     <form className="game-filters review-insight-filters" onSubmit={event => event.preventDefault()}>
-      <label>집계 조건<select value={profile} disabled={catalog.loading || !scopes.length} onChange={event => { const target = scopes.find(scope => scope.profile === event.target.value); if (target) changeScope(target.profile, String(target.tagId)); }}>
+      <label>집계 조건<select value={profile} disabled={catalog.loading || !scopes.length} onChange={event => { const options = scopes.filter(scope => scope.profile === event.target.value); const target = options.find(scope => scope.state === "READY") ?? options[0]; if (target) changeScope(target.profile, String(target.tagId)); }}>
         {!profile && <option value="">집계 조건 선택</option>}{profile && !profiles.includes(profile) && <option value={profile}>현재 목록에 없는 조건 · {profile}</option>}{profiles.map(item => <option key={item} value={item}>{scopes.find(scope => scope.profile === item)?.windowDays}일 관측 · {item}</option>)}
       </select></label>
       <label>Steam 태그<select value={tagId ?? ""} disabled={catalog.loading || !profileScopes.length} onChange={event => changeScope(profile, event.target.value)}>
-        {!tagId && <option value="">태그 선택</option>}{tagId && !currentScope && <option value={tagId}>{view.data?.tagName ?? "현재 목록에 없는 태그"}</option>}{profileScopes.map(scope => <option key={scope.tagId} value={scope.tagId}>{scope.tagName} · 최근 {scope.windowDays}일</option>)}
+        {!tagId && <option value="">태그 선택</option>}{tagId && !currentScope && <option value={tagId}>{view.data?.tagName ?? "현재 목록에 없는 태그"}</option>}{profileScopes.map(scope => <option key={scope.tagId} value={scope.tagId}>{scope.tagName} · {scope.windowDays}일 · {scope.state === "READY" ? "분석 가능" : scope.state === "NO_ELIGIBLE_GAMES" ? "관측 포함 게임 없음" : "공통 관측 부족"}</option>)}
       </select></label>
       <label>비교 게임<select value={selectedApp ?? ""} disabled={!view.data?.benchmarks.length} onChange={event => { const next = new URLSearchParams(params); next.set("profile", profile); next.set("tagId", String(tagId)); if (view.data) next.set("runId", view.data.runId); if (event.target.value) next.set("appId", event.target.value); else next.delete("appId"); setParams(next); }}>
         <option value="">이번 포함 게임군 전체 보기</option>{selectedApp && !view.data?.benchmarks.some(game => game.appId === selectedApp) && <option value={selectedApp}>선택한 게임</option>}{view.data?.benchmarks.map(game => <option key={game.appId} value={game.appId}>{game.gameName}</option>)}

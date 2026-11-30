@@ -43,13 +43,57 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 it("shows persisted signed decimals, scope counts and immutable large run IDs without paid calls", async () => {
-  go(); await screen.findByRole("heading", { name: "합성 협동 태그 · 최근 7일 태그 관측" });
+  go(); await screen.findByRole("heading", { name: "합성 협동 태그 · 7일 고정 관측" });
   expect(within(screen.getByRole("article", { name: "공통 시점 평균 합산 CCU" })).getByText("100.125 명")).toBeVisible();
   expect(within(screen.getByRole("article", { name: "대응 시점 절대 증감" })).getByText("−24.875 명")).toBeVisible();
   expect(screen.getByText("제외 게임")).toBeVisible(); expect(screen.getByText(/수집 충족 조건이며 통계적 신뢰도가 아닙니다/)).toBeVisible();
   expect(screen.getByLabelText("고정 실행 ID")).toHaveValue(run);
   expect(marketInsightsApi.context).not.toHaveBeenCalled(); expect(marketInsightsApi.answer).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Youtopia 분석 도우미 열기" })).toBeNull();
+});
+it("describes an archived fixed run as a stored rolling window rather than a live or calendar-week observation", async () => {
+  const archivedRun = "8123456789012345";
+  vi.mocked(marketInsightsApi.view).mockImplementation(async selection => ({ ...view(selection),
+    asOf: "2026-11-16T00:00:00Z", membershipCapturedAt: "2026-11-16T00:01:00Z",
+    window: { from: "2026-11-09T00:00:00Z", to: "2026-11-16T00:00:00Z", previousFrom: "2026-11-02T00:00:00Z" } }));
+  go("/market-insights?profile=recent-7d-v1&tagId=100&runId=" + archivedRun);
+  await screen.findByRole("heading", { name: "합성 협동 태그 · 7일 고정 관측" });
+  expect(screen.getByLabelText("고정 실행 ID")).toHaveValue(archivedRun);
+  expect(vi.mocked(marketInsightsApi.view).mock.calls.at(-1)?.[0]).toMatchObject({ runId: archivedRun });
+  expect(screen.getByText(/달력 주간이나 현재 시각 기준의 실시간 값과 구분/)).toBeVisible();
+  expect(screen.getByText(/태그 소속 확인 시점에 속한 게임 중/)).toBeVisible();
+  expect(screen.getByText(/비교 전용 현재 평균은 위 현재 기간 평균과 다를 수/)).toBeVisible();
+  expect(screen.getByText(/여러 주에 걸친 상승·하락 추세를 보여주는 시계열은 아닙니다/)).toBeVisible();
+  expect(marketInsightsApi.context).not.toHaveBeenCalled(); expect(marketInsightsApi.answer).not.toHaveBeenCalled();
+});
+it("lists an expanded tag catalog with per-tag readiness and defaults to available statistics without hiding other states", async () => {
+  const scopes = [100, 200, 300, 400, 500, 600].map((tagId, index) => ({ profile: "recent-7d-v1", tagId,
+    tagName: "확장 태그 " + tagId, sourceLanguage: "korean", runId: run, windowDays: 7, asOf: stamp,
+    state: index === 0 ? "NO_ELIGIBLE_GAMES" : index === 1 ? "INSUFFICIENT_COMPLETE_SLOTS" : "READY" }));
+  vi.mocked(marketInsightsApi.scopes).mockResolvedValue({ state: "AVAILABLE", scopes, message: "동적으로 게시된 태그" });
+  go("/market-insights"); await screen.findByRole("heading", { name: "합성 생존 태그 · 7일 고정 관측" });
+  const selector = screen.getByLabelText("Steam 태그");
+  expect(selector).toHaveValue("300"); expect(within(selector).getAllByRole("option")).toHaveLength(6);
+  expect(within(selector).getByRole("option", { name: "확장 태그 100 · 7일 · 관측 포함 게임 없음" })).toBeVisible();
+  expect(within(selector).getByRole("option", { name: "확장 태그 200 · 7일 · 공통 관측 부족" })).toBeVisible();
+  expect(within(selector).getByRole("option", { name: "확장 태그 600 · 7일 · 분석 가능" })).toBeVisible();
+  expect(vi.mocked(marketInsightsApi.view).mock.calls.at(-1)?.[0]).toMatchObject({ tagId: 300, runId: run });
+  expect(marketInsightsApi.answer).not.toHaveBeenCalled();
+});
+it("preserves an explicitly selected unavailable tag and displays missing metrics instead of replacing the selection", async () => {
+  vi.mocked(marketInsightsApi.scopes).mockResolvedValue({ state: "AVAILABLE", scopes: [100, 200].map(tagId => ({ profile: "recent-7d-v1", tagId,
+    tagName: tagId === 100 ? "부족한 태그" : "준비된 태그", sourceLanguage: "korean", runId: run, windowDays: 7, asOf: stamp,
+    state: tagId === 100 ? "NO_ELIGIBLE_GAMES" : "READY" })), message: "게시된 두 상태" });
+  vi.mocked(marketInsightsApi.view).mockImplementation(async selection => { const current = view(selection); return { ...current,
+    state: "NO_ELIGIBLE_GAMES", comparisonState: "NO_ELIGIBLE_GAMES",
+    coverage: { ...current.coverage, eligibleGames: 0, excludedGames: 3, completeSlots: 0, completeSlotCoverage: "0", pairedSlots: 0, pairedSlotCoverage: "0" },
+    benchmarks: [], selectedAppId: null, selectedGame: null,
+    metrics: current.metrics.map(m => ({ ...m, value: null, state: "UNAVAILABLE", reason: "NO_ELIGIBLE_GAMES" })) }; });
+  go(); await screen.findByText(/관측 충족 조건을 만족한 게임이 없습니다/);
+  expect(screen.getByLabelText("Steam 태그")).toHaveValue("100");
+  expect(within(screen.getByRole("article", { name: "공통 시점 평균 합산 CCU" })).getByText("미제공")).toBeVisible();
+  expect(vi.mocked(marketInsightsApi.view).mock.calls.at(-1)?.[0]).toMatchObject({ tagId: 100, runId: run });
+  expect(marketInsightsApi.context).not.toHaveBeenCalled(); expect(marketInsightsApi.answer).not.toHaveBeenCalled();
 });
 it("requires a separate explicit paid click after free preparation, without any review quotes", async () => {
   go(); await prepareSummary(); expect(marketInsightsApi.context).toHaveBeenCalledTimes(1); expect(marketInsightsApi.answer).not.toHaveBeenCalled();
@@ -59,6 +103,22 @@ it("requires a separate explicit paid click after free preparation, without any 
   expect(marketInsightsApi.answer).toHaveBeenCalledTimes(1);
   expect(vi.mocked(marketInsightsApi.answer).mock.calls[0][0]).toMatchObject({ runId: run, tagId: 100, profile: "recent-7d-v1", contextDigest: "a".repeat(64), questionId: "SUMMARY" });
   expect(screen.queryByText(/유료 답변은 아직 요청하지 않았습니다/)).toBeNull();
+});
+it("keeps the selected game's exact metrics and fixed scope through free preparation and the explicit paid request", async () => {
+  vi.mocked(marketInsightsApi.answer).mockImplementation(async input => ({ ...answer(input),
+    observations: [{ text: "선택한 작은 게임의 같은 시점 평균을 확인합니다.", metricIds: ["selected.game.mean"] }] }));
+  go("/market-insights?profile=recent-7d-v1&tagId=100&runId=" + run + "&appId=1");
+  await prepareSummary();
+  const preparedRegion = screen.getByRole("region", { name: "질문에 준비된 통계" });
+  expect(within(preparedRegion).getByRole("article", { name: "선택 게임 · game.mean" })).toHaveTextContent("25.125 명");
+  expect(vi.mocked(marketInsightsApi.context).mock.calls[0][0]).toMatchObject({ profile: "recent-7d-v1", tagId: 100, runId: run, appId: 1, contextDigest: "c".repeat(64) });
+  expect(marketInsightsApi.answer).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "준비된 통계로 유료 답변 요청" }));
+  await screen.findByText("선택 게임 · game.mean: 25.125 명");
+  const [request, source] = vi.mocked(marketInsightsApi.answer).mock.calls[0];
+  expect(request).toMatchObject({ profile: "recent-7d-v1", tagId: 100, runId: run, appId: 1, contextDigest: "c".repeat(64), answerContextDigest: source.answerContextDigest });
+  expect(source.metrics.find(m => m.id === "selected.game.mean")).toMatchObject({ value: "25.125", state: "AVAILABLE" });
+  expect(marketInsightsApi.answer).toHaveBeenCalledTimes(1);
 });
 it("allows free context without provider availability and never answers when status merely becomes ready", async () => {
   vi.mocked(marketInsightsApi.status).mockResolvedValue({ available: false, state: "NOT_CONFIGURED", message: "시장 제공자 미설정", questions: [], accessPolicy: "ADMIN_MARKET_INSIGHTS", maxCustomTextLength: 400 });
@@ -76,7 +136,7 @@ it("aborts pending preparation on a tag change and discards the late old context
   vi.mocked(marketInsightsApi.context).mockImplementation(input => { original = input; return new Promise(r => { resolve = r; }); });
   go(); const button = await screen.findByRole("button", { name: "선택한 태그의 관측 규모와 분포를 설명해 주세요." }); await waitFor(() => expect(button).not.toBeDisabled()); fireEvent.click(button);
   await waitFor(() => expect(marketInsightsApi.context).toHaveBeenCalledTimes(1)); const signal = vi.mocked(marketInsightsApi.context).mock.calls[0][3]!;
-  fireEvent.change(screen.getByLabelText("Steam 태그"), { target: { value: "200" } }); await screen.findByRole("heading", { name: "합성 생존 태그 · 최근 7일 태그 관측" });
+  fireEvent.change(screen.getByLabelText("Steam 태그"), { target: { value: "200" } }); await screen.findByRole("heading", { name: "합성 생존 태그 · 7일 고정 관측" });
   expect(signal.aborted).toBe(true); await act(async () => resolve(prepared(original)));
   expect(screen.queryByRole("button", { name: "준비된 통계로 유료 답변 요청" })).toBeNull(); expect(marketInsightsApi.answer).not.toHaveBeenCalled();
 });

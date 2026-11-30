@@ -259,6 +259,108 @@ class FrozenDemoTests(unittest.TestCase):
         self.assertTrue(row['ready']);self.assertFalse(report['service_ready_verified'])
         (directory / (identifier + '.json')).write_text('tampered')
         self.assertFalse(next(c for c in self.check()['checks'] if c['name'] == 'published_snapshots')['ready'])
+    def prepare_update(self, enable_chat=False, output=None, existing=None):
+        return d.prepare_eda_config(self.source, self.release, self.manifest_sha, self.anchor, self.sealed['seal_sha256'],
+                                   existing or self.runtime / 'app.env', output or self.runtime / 'prepared', enable_chat)
+    def test_existing_whole_env_without_input_json_is_preserved_in_new_private_files(self):
+        (self.runtime / 'input.json').unlink();old = (self.runtime / 'app.env').read_bytes()
+        report = self.prepare_update();prepared = json.loads(Path(report['input_file']).read_text())
+        for key, value in self.app.items():
+            if key not in ('YOUTOPIA_EDA_ENABLED', 'YOUTOPIA_EDA_CHAT_ENABLED'):
+                self.assertEqual(prepared[key], value, key)
+        self.assertEqual(prepared['YOUTOPIA_EDA_ENABLED'], 'true');self.assertEqual(prepared['YOUTOPIA_EDA_CHAT_ENABLED'], 'false')
+        self.assertEqual((self.runtime / 'app.env').read_bytes(), old)
+        self.assertEqual((self.runtime / 'prepared').stat().st_mode & 0o777, 0o700)
+        self.assertEqual({p.name for p in (self.runtime / 'prepared').iterdir()}, {'app-input.json', 'app.env'})
+        for file in (self.runtime / 'prepared').iterdir():
+            self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(d.parse_environment(Path(report['environment_file']).read_text()), prepared)
+        self.assertFalse(report['existing_environment_modified']);self.assertFalse(report['configuration_applied'])
+    def test_legacy_unquoted_env_fills_only_optional_defaults_and_reuses_existing_model(self):
+        legacy = dict(self.app)
+        with d.source_module(self.source, 'prepare-runtime-config') as validator:
+            optional = set(validator.OPTIONAL_INSIGHTS_DEFAULTS)
+        for key in optional:
+            legacy.pop(key, None)
+        legacy['YOUTOPIA_CHAT_MODEL'] = 'existing-reviewed-model'
+        env = self.runtime / 'app.env';env.write_text('# Original generated template\n' + ''.join(key + '=' + value + '\n' for key, value in legacy.items()))
+        report = self.prepare_update();prepared = json.loads(Path(report['input_file']).read_text())
+        self.assertEqual(set(prepared) - set(legacy), optional)
+        self.assertEqual(prepared['YOUTOPIA_EDA_CHAT_MODEL'], 'existing-reviewed-model')
+        self.assertEqual(report['model_source'], 'EXISTING_INTRODUCTION_MODEL')
+        for key, value in legacy.items():
+            self.assertEqual(prepared[key], value)
+    def test_quoted_literal_secrets_roundtrip_without_shell_expansion_or_secret_stdout(self):
+        marker = self.runtime / 'must-not-execute'
+        secret = 'literal $(touch ' + str(marker) + ') `touch marker` # 한글 "quote" \\end'
+        self.app['YOUTOPIA_MEMBER_DB_PASSWORD'] = secret;self.write_runtime()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), patch.object(subprocess, 'run', side_effect=AssertionError('No shell execution')):
+            status = d.main(['prepare-eda-config', '--source-root', str(self.source), '--release-root', str(self.release),
+                '--manifest-sha256', self.manifest_sha, '--seal', str(self.anchor), '--seal-sha256', self.sealed['seal_sha256'],
+                '--existing-env', str(self.runtime / 'app.env'), '--output-directory', str(self.runtime / 'prepared')])
+        self.assertEqual(status, 0);self.assertNotIn(secret, output.getvalue());self.assertNotIn(self.app['YOUTOPIA_CHAT_OPENAI_API_KEY'], output.getvalue())
+        self.assertEqual(json.loads((self.runtime / 'prepared/app-input.json').read_text())['YOUTOPIA_MEMBER_DB_PASSWORD'], secret)
+        self.assertFalse(marker.exists())
+    def test_requested_chat_uses_only_existing_key_and_shared_receipt_and_lock(self):
+        epoch = '11111111-1111-4111-8111-111111111111';receipt = Path('/var/lib/youtopia-app-chat') / (epoch + '.json')
+        self.app.update(YOUTOPIA_CHAT_BUDGET_EPOCH=epoch, YOUTOPIA_CHAT_BUDGET_FILE=str(receipt), YOUTOPIA_EDA_CHAT_MODEL='existing-market-model')
+        self.write_runtime();old = dict(self.app)
+        with patch.object(d, 'existing_receipt', return_value=True) as check:
+            report = self.prepare_update(True)
+        self.assertEqual([call.args[0] for call in check.call_args_list], [receipt, Path(str(receipt) + '.lock')])
+        prepared = json.loads(Path(report['input_file']).read_text());self.assertEqual(prepared['YOUTOPIA_EDA_CHAT_ENABLED'], 'true')
+        for key in ('YOUTOPIA_CHAT_OPENAI_API_KEY', 'YOUTOPIA_CHAT_BUDGET_EPOCH', 'YOUTOPIA_CHAT_BUDGET_FILE', 'YOUTOPIA_EDA_CHAT_MODEL', 'YOUTOPIA_CHAT_MODEL'):
+            self.assertEqual(prepared[key], old[key])
+        self.assertEqual(report['model_source'], 'EXISTING_EDA_MODEL');self.assertFalse(report['budget_initialized_or_reset'])
+        self.assertFalse(report['service_started']);self.assertFalse(report['network_access_performed'])
+    def test_missing_key_or_existing_budget_does_not_fake_chat_enabled(self):
+        for key, reason in (('YOUTOPIA_CHAT_OPENAI_API_KEY', 'EXISTING_KEY_MISSING'),
+                            ('YOUTOPIA_CHAT_BUDGET_EPOCH', 'EXISTING_SHARED_BUDGET_NOT_CONFIGURED')):
+            self.app['YOUTOPIA_CHAT_OPENAI_API_KEY'] = '' if key == 'YOUTOPIA_CHAT_OPENAI_API_KEY' else 'synthetic-api-key-never-real'
+            self.write_runtime();output = self.runtime / ('prepared-' + key)
+            with patch.object(d, 'existing_receipt', side_effect=AssertionError('No missing-budget initialization')):
+                report = self.prepare_update(True, output)
+            self.assertEqual(report['status'], 'PREPARED_FACTS_ONLY_CHAT_NOT_READY');self.assertEqual(report['chat_state'], reason)
+            prepared = json.loads(Path(report['input_file']).read_text());self.assertEqual(prepared['YOUTOPIA_EDA_CHAT_ENABLED'], 'false')
+            self.assertEqual(prepared['YOUTOPIA_CHAT_BUDGET_EPOCH'], self.app['YOUTOPIA_CHAT_BUDGET_EPOCH'])
+        epoch = '11111111-1111-4111-8111-111111111111';self.app.update(YOUTOPIA_CHAT_BUDGET_EPOCH=epoch, YOUTOPIA_CHAT_BUDGET_FILE='/var/lib/youtopia-app-chat/' + epoch + '.json');self.write_runtime()
+        with patch.object(d, 'existing_receipt', return_value=False):
+            report = self.prepare_update(True)
+        self.assertEqual(report['chat_state'], 'EXISTING_SHARED_RECEIPT_OR_LOCK_NOT_READY')
+        self.assertEqual(json.loads(Path(report['input_file']).read_text())['YOUTOPIA_EDA_CHAT_ENABLED'], 'false')
+    def test_duplicate_unknown_ambiguous_or_minimal_missing_required_env_is_rejected_before_output(self):
+        env = self.runtime / 'app.env';original = env.read_text()
+        cases = (original + 'YOUTOPIA_DATA_DB_USER=duplicate\n', original + 'UNREVIEWED_SETTING=must-not-drop\n',
+                 original + 'export EXTRA=unsupported\n', 'YOUTOPIA_CHAT_MODEL=existing-model\n')
+        for index, content in enumerate(cases):
+            env.write_text(content);output = self.runtime / ('rejected-' + str(index))
+            with self.assertRaises(d.Invalid):
+                self.prepare_update(output=output)
+            self.assertFalse(output.exists());self.assertEqual(env.read_text(), content)
+        for raw in ('A="bad\\ninterpretation"\n', "A='single quotes'\n", ' A=value\n', 'A=value with spaces\n'):
+            with self.assertRaises(d.Invalid):
+                d.parse_environment(raw)
+    def test_accounts_and_existing_model_selection_are_required_without_silent_enable_or_costly_fallback(self):
+        self.app['YOUTOPIA_ACCOUNTS_ENABLED'] = 'false';self.write_runtime()
+        with self.assertRaisesRegex(d.Invalid, 'RUNTIME_STRUCTURE_INVALID_VALUES_SUPPRESSED'):
+            self.prepare_update()
+        self.assertFalse((self.runtime / 'prepared').exists())
+        self.app['YOUTOPIA_ACCOUNTS_ENABLED'] = 'true';self.app.pop('YOUTOPIA_EDA_CHAT_MODEL');self.app['YOUTOPIA_CHAT_MODEL'] = '';self.write_runtime()
+        with self.assertRaisesRegex(d.Invalid, 'EXISTING_MODEL_SELECTION_REQUIRED'):
+            self.prepare_update()
+        self.assertFalse((self.runtime / 'prepared').exists())
+    def test_prepared_update_does_not_overwrite_or_follow_existing_env_or_output_links(self):
+        report = self.prepare_update();before = Path(report['environment_file']).read_bytes()
+        with self.assertRaisesRegex(d.Invalid, 'NEW_EXTERNAL_CONFIG_DIRECTORY_REQUIRED'):
+            self.prepare_update()
+        self.assertEqual(Path(report['environment_file']).read_bytes(), before)
+        linked = self.runtime / 'linked.env';linked.symlink_to(self.runtime / 'app.env')
+        with self.assertRaisesRegex(d.Invalid, 'SYMLINK_NOT_ALLOWED'):
+            self.prepare_update(existing=linked, output=self.runtime / 'second')
+        linked_out = self.runtime / 'linked-output';linked_out.symlink_to(self.runtime / 'prepared')
+        with self.assertRaisesRegex(d.Invalid, 'SYMLINK_NOT_ALLOWED'):
+            self.prepare_update(output=linked_out)
 
 
 if __name__ == '__main__':

@@ -156,6 +156,8 @@ class OpenAiMarketChatProviderTest {
         var prepared=context(current);var input=json.readTree(OpenAiMarketChatProvider.validateInputBounds(prepared,json));
         assertThat(input.path("window").path("previousFrom").isNull()).isTrue();
         assertThat(input.path("comparisonState").asText()).isEqualTo("NOT_REQUESTED");
+        assertThat(input.path("interpretationBounds").path("comparisonKind").asText()).isEqualTo("NOT_REQUESTED");
+        assertThat(input.path("interpretationBounds").path("availableComparisonWindowCount").asInt()).isZero();
         var answer=new MarketChatProvider.Result("선택한 관측 범위의 집계값을 확인합니다.",
             List.of(new MarketChatProvider.Point("현재 범위의 집계값이 제공됩니다.",List.of("ccu.meanTotal"))),List.of(),List.of(),List.of(),List.of());
         assertThatCode(()->OpenAiMarketChatProvider.validate(answer,prepared)).doesNotThrowAnyException();

@@ -25,7 +25,8 @@ class OpenAiInsightChatProviderTest {
             assertThat(request.at("/text/format/type").asText()).isEqualTo("json_schema");assertThat(request.at("/text/format/strict").asBoolean()).isTrue();assertThat(request.at("/text/format/schema/additionalProperties").asBoolean()).isFalse();
             assertThat(request.has("tools")||request.has("messages")||request.has("previous_response_id")).isFalse();
             var input=json.readTree(request.path("input").asText());assertThat(input.path("snapshotId").asText()).isEqualTo(InsightChatFixtures.SNAPSHOT.toString());assertThat(input.has("aspects")).isFalse();assertThat(input.path("metrics").toString()).doesNotContain("aspect.");assertThat(input.path("sourceReviewExcerpts").toString()).doesNotContain("labels", "SOUND.MUSIC_BGM");assertThat(input.path("sources")).hasSize(2);assertThat(input.path("retrievalMode").asText()).isEqualTo("REPRESENTATIVE_SAMPLE");assertThat(input.path("sourceReviewExcerpts")).hasSize(1);assertThat(input.path("periodBasis").asText()).contains("not necessarily the current date");
-            assertThat(request.path("instructions").asText()).contains("미확정 원인", "숫자", "숙련도", "명령");
+            assertThat(request.path("instructions").asText()).contains("미확정 원인", "숫자", "숙련도", "명령",
+                "해당 작성자가 표현한 의견", "당사자 미상", "태그별 대응 슬롯", "직접 인용하지 않는다");
             byte[] body=response(json.writeValueAsString(InsightChatFixtures.result()));exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);exchange.close();
         }catch(Exception error){throw new RuntimeException(error);}});server.start();
         try{var provider=new OpenAiInsightChatProvider(InsightChatFixtures.settings(),json,HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(),URI.create("http://127.0.0.1:"+server.getAddress().getPort()+"/v1/responses"));
@@ -51,6 +52,52 @@ class OpenAiInsightChatProviderTest {
         var client=mock(HttpClient.class);var provider=new OpenAiInsightChatProvider(InsightChatFixtures.settings(),json,client,URI.create("https://api.openai.com/v1/responses"));
         assertThatThrownBy(()->provider.answer(new InsightChatProvider.Context(InsightQuestion.SUMMARY,InsightQuestion.SUMMARY.text,InsightChatFixtures.view(),bad))).isInstanceOf(ChatFailure.class);
         verifyNoInteractions(client);
+    }
+    private InsightChatProvider.Result observation(String text){
+        var result=InsightChatFixtures.result();
+        return new InsightChatProvider.Result(result.summary(),List.of(new InsightChatProvider.Point(text,List.of("evidence-a"),List.of())),
+            result.interpretations(),result.causeCandidates(),result.recommendations(),result.limitations());
+    }
+    @ParameterizedTest(name="generatedProseCannotReplaceLiteralServerQuotations [{index}]")
+    @ValueSource(strings={"리뷰 작성자는 \"음악이 싫다\"고 적었습니다.","리뷰 작성자는 '음악이 싫다'고 적었습니다.","리뷰 작성자는 ‘음악이 싫다’고 적었습니다.",
+        "리뷰 작성자는 「음악이 싫다」고 적었습니다.","리뷰 작성자는 \"음악이 좋다\"고 적었습니다."})
+    void generatedProseCannotReplaceLiteralServerQuotations(String text){
+        // Even a real evidence ID cannot authenticate generated quotation text.
+        // Direct quotations remain the unchanged server excerpt shown in the UI.
+        assertThatThrownBy(()->OpenAiInsightChatProvider.validate(observation(text),InsightChatFixtures.context()))
+            .isInstanceOf(ChatFailure.class);
+    }
+    @ParameterizedTest(name="directSkillDifficultyAndContinuousCcuClaimsAreRejected [{index}]")
+    @ValueSource(strings={"플레이시간이 길어 숙련도가 높습니다.","플레이타임이 길어 숙련자입니다.",
+        "이 게임의 절대 난이도가 높습니다.","이 게임은 어렵습니다.",
+        "동접자가 계속 감소하고 있습니다.","CCU는 꾸준히 상승하고 있습니다.","음악 평가가 하락의 원인입니다."})
+    void directSkillDifficultyAndContinuousCcuClaimsAreRejected(String text){
+        assertThatThrownBy(()->OpenAiInsightChatProvider.validate(observation(text),InsightChatFixtures.context()))
+            .isInstanceOf(ChatFailure.class);
+    }
+    @ParameterizedTest(name="reportedOrNegatedStatementsRemainAvailable [{index}]")
+    @ValueSource(strings={"이 게임은 어렵다고 느낀 작성자의 의견입니다.",
+        "플레이시간만으로 숙련도가 높다고 단정할 수 없습니다.","CCU가 계속 감소하고 있다고 단정할 수 없습니다."})
+    void reportedOrNegatedStatementsRemainAvailable(String text){
+        assertThatCode(()->OpenAiInsightChatProvider.validate(observation(text),InsightChatFixtures.context())).doesNotThrowAnyException();
+    }
+    @Test void inWordApostrophesRemainAvailableForAProvidedGameName(){
+        var view=InsightChatFixtures.view();String gameName="Baldur's Gate / O’Connor";
+        var namedView=new com.youtopia.insights.ReviewInsights.View(view.state(),view.appId(),gameName,view.snapshotId(),view.contextDigest(),
+            view.days(),view.asOf(),view.window(),view.genres(),view.language(),view.qualityStatus(),view.modelVersion(),view.taxonomyVersion(),
+            view.counts(),view.aspects(),view.metrics(),view.evidence(),view.limitations(),view.message());
+        var context=new InsightChatProvider.Context(InsightQuestion.SUMMARY,InsightQuestion.SUMMARY.text,namedView,InsightChatFixtures.prepared());
+        assertThatCode(()->OpenAiInsightChatProvider.validate(
+            observation("Baldur's Gate / O’Connor의 음악을 좋게 느꼈다는 작성자의 의견입니다."),context)).doesNotThrowAnyException();
+    }
+    @Test void attributedOpinionAndExplicitUncertaintyRemainAvailable(){
+        var result=observation("이 리뷰 작성자는 음악을 좋게 느꼈다는 의견을 남겼습니다.");
+        var cautious=new InsightChatProvider.Result("선택한 리뷰 작성자의 의견을 요약한 자료입니다.",result.observations(),
+            result.interpretations(),result.causeCandidates(),result.recommendations(),List.of(
+                "다른 사람의 발언인지 작성자의 직접 경험인지 명확하지 않으면 경험 당사자를 확정할 수 없습니다.",
+                "난도 평가는 작성자의 체감이며 플레이시간만으로 숙련도를 판단할 수 없습니다.",
+                "마지막 관측과 기간 최고값만으로 CCU의 연속 상승이나 하락 추세를 확인할 수 없습니다."));
+        assertThatCode(()->OpenAiInsightChatProvider.validate(cautious,InsightChatFixtures.context())).doesNotThrowAnyException();
     }
     @Test void oversizedActualHttpBodyIsBoundedAndNeverRetried()throws Exception {
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);var calls=new AtomicInteger();

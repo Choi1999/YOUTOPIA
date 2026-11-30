@@ -98,10 +98,12 @@ async function fixtures(page:Page,options:Options={}){
 test("synthetic market facts preserve decimal, signed values and large run IDs without paid calls",async({page},testInfo)=>{
  const calls=await fixtures(page,{admin:false});await page.goto("/market-insights?profile="+profile+"&tagId=100&runId="+run);
  await expect(page.getByRole("heading",{name:/합성 협동/}).first()).toBeVisible();
+ await expect(page.getByText(/달력 주간이나 현재 시각 기준의 실시간 값과 구분/)).toBeVisible();
+ await expect(page.getByText(/여러 주에 걸친 상승·하락 추세를 보여주는 시계열은 아닙니다/)).toBeVisible();
  await expect(page.getByRole("textbox",{name:"고정 실행 ID",exact:true})).toHaveValue(run);
  await expect(page.getByRole("article",{name:"평균 합산 CCU",exact:true})).toContainText("1,234.125");
  await expect(page.getByRole("article",{name:"비교 구간 증감",exact:true})).toContainText(/[−-]50\.25/);
- await expect(page.getByText(/적격|포함 게임/).first()).toBeVisible();
+ await expect(page.getByRole("region",{name:"집계 범위와 관측 충족률"}).getByText("분석 포함 게임",{exact:true})).toBeVisible();
  expect(calls.requests).toHaveLength(0);expect(calls.contexts).toHaveLength(0);expect(calls.unknown).toEqual([]);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
  await page.screenshot({path:testInfo.outputPath("market-decimal-facts.png"),fullPage:true});

@@ -59,6 +59,7 @@ class MarketChatServiceTest {
     @Test void insufficientCurrentCoverageNeverCreatesPaidExplanation(){
         var v=MarketChatFixtures.view();when(market.view(anyString(),anyLong(),anyString(),isNull())).thenReturn(MarketChatFixtures.change(v,"NO_ELIGIBLE_GAMES","NO_ELIGIBLE_GAMES",v.metrics(),null,null,v.contextDigest()));
         var p=prepare(MarketQuestion.SUMMARY,null,null);assertThat(p.answerable()).isFalse();assertThat(p.reason()).isEqualTo("MARKET_STATISTICS_UNAVAILABLE");
+        assertThat(p.limitations()).anyMatch(x->x.contains("통계 미제공")&&x.contains("영이거나 시장이 없다는 뜻이 아닙니다"));
         assertThatThrownBy(()->answer(p)).isInstanceOf(AccountProblem.class).extracting("code").isEqualTo("MARKET_FACTS_NOT_READY");verifyNoInteractions(budget,provider);
     }
     @Test void selectedGameMetricsAreScopedAndNoSelectionCannotAnswerBenchmark(){
@@ -66,6 +67,22 @@ class MarketChatServiceTest {
         var selected=prepare(MarketQuestion.BENCHMARK,null,570L);assertThat(selected.answerable()).isTrue();
         assertThat(selected.metrics()).anyMatch(m->m.id().equals("selected.game.mean")&&m.label().equals("선택 게임 · 합성 지표")&&m.value().equals("30.09375"));
         assertThat(selected.metrics()).noneMatch(m->m.id().equals("game.mean"));verifyNoInteractions(budget,provider);
+    }
+    @Test void preparationCarriesPartialCohortRollingAndAudienceLimitsWithoutBlockingReadyFacts(){
+        for(int[] counts:List.of(new int[]{22,9},new int[]{30,5},new int[]{30,7})){
+            var v=MarketChatFixtures.view();var old=v.coverage();
+            var partial=new View(v.state(),v.profile(),v.tagId(),v.tagName(),v.runId(),v.windowDays(),v.slotSeconds(),v.window(),v.asOf(),v.membershipCapturedAt(),
+                v.population(),v.calculationVersion(),v.minGameCoverage(),v.minCompleteSlotCoverage(),
+                new Coverage(counts[0],counts[1],counts[0]-counts[1],old.expectedSlots(),old.completeSlots(),old.completeSlotCoverage(),old.pairedSlots(),old.pairedSlotCoverage()),
+                v.comparisonState(),v.metrics(),v.benchmarks(),v.selectedAppId(),v.selectedGame(),v.limitations(),v.contextDigest());
+            when(market.view(anyString(),anyLong(),anyString(),isNull())).thenReturn(partial);
+            var p=prepare(MarketQuestion.SUMMARY,null,null);assertThat(p.answerable()).isTrue();
+            assertThat(p.coverage().targetGames()).isEqualTo(counts[0]);assertThat(p.coverage().eligibleGames()).isEqualTo(counts[1]);
+            assertThat(p.limitations()).anyMatch(x->x.contains("일부 대상 게임")&&x.contains("제외 게임"));
+            assertThat(p.limitations()).anyMatch(x->x.contains("이동 관측 구간")&&x.contains("달력 기준 주간"));
+            assertThat(p.limitations()).anyMatch(x->x.contains("플레이시간으로 숙련도"));
+        }
+        verifyNoInteractions(budget,provider);
     }
     @Test void changedBaseScopeOrPreparedFactsFailBeforeReservation(){
         assertThatThrownBy(()->service.prepare(owner,MarketChatFixtures.PROFILE,19,MarketChatFixtures.RUN,null,"b".repeat(64),MarketQuestion.SUMMARY,null))

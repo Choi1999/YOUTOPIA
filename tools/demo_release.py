@@ -280,6 +280,108 @@ def existing_receipt(path):
     return path.is_file() and stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
+def parse_environment(raw):
+    """Read only the reviewed single-line EnvironmentFile grammar; never shell-expand."""
+    require(isinstance(raw, str), 'ENVIRONMENT_FORMAT_UNSUPPORTED')
+    values = {}
+    for line in raw.splitlines():
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        match = re.fullmatch(r'([A-Z_][A-Z0-9_]*)=(.*)', line)
+        require(match is not None, 'ENVIRONMENT_FORMAT_UNSUPPORTED')
+        name, value = match.groups()
+        require(name not in values, 'DUPLICATE_ENVIRONMENT_ENTRY')
+        require(not any(ord(c) < 32 or ord(c) == 127 for c in value), 'ENVIRONMENT_FORMAT_UNSUPPORTED')
+        if value.startswith('"'):
+            require(len(value) >= 2 and value.endswith('"'), 'ENVIRONMENT_FORMAT_UNSUPPORTED')
+            offset = 1
+            while offset < len(value) - 1:
+                if value[offset] == '\\':
+                    require(offset + 1 < len(value) - 1 and value[offset + 1] in ('\\', '"'), 'ENVIRONMENT_FORMAT_UNSUPPORTED')
+                    offset += 2
+                else:
+                    require(value[offset] != '"', 'ENVIRONMENT_FORMAT_UNSUPPORTED');offset += 1
+            try:
+                value = json.loads(value)
+            except Exception:
+                raise Invalid('ENVIRONMENT_FORMAT_UNSUPPORTED') from None
+        else:
+            require(not any(c.isspace() or c in "\\\"'" for c in value), 'ENVIRONMENT_FORMAT_UNSUPPORTED')
+        require(isinstance(value, str), 'ENVIRONMENT_FORMAT_UNSUPPORTED')
+        values[name] = value
+    require(values, 'EMPTY_ENVIRONMENT_FILE')
+    return values
+
+
+def prepare_eda_config(source_root, release_root, expected, seal_file, seal_sha256,
+                       existing_env, output_directory, enable_chat=False):
+    """Prepare new private files only. Keep the live env, all secrets and budget stores untouched."""
+    frozen = verify(source_root, release_root, expected, seal_file, seal_sha256)
+    source, release, existing, output = map(absolute, (source_root, release_root, existing_env, output_directory))
+    outside(existing, source, release);outside(output, source, release, existing)
+    require(existing.is_file() and private_file(existing), 'PRIVATE_EXISTING_ENVIRONMENT_REQUIRED')
+    require(output.parent.is_dir() and not output.exists(), 'NEW_EXTERNAL_CONFIG_DIRECTORY_REQUIRED')
+    original_raw = read_bytes(existing, 512 * 1024)
+    try:
+        original = parse_environment(original_raw.decode('utf-8'))
+    except UnicodeDecodeError:
+        raise Invalid('ENVIRONMENT_FORMAT_UNSUPPORTED') from None
+    config = dict(original)
+    template = load_json(source / 'deploy/coexist/app-input.example.json')
+    require(set(original) <= set(template), 'EXISTING_ENVIRONMENT_ENTRIES_REQUIRE_REVIEW')
+    model = original.get('YOUTOPIA_EDA_CHAT_MODEL')
+    model_source = 'EXISTING_EDA_MODEL'
+    if model is None:
+        model = original.get('YOUTOPIA_CHAT_MODEL', '')
+        model_source = 'EXISTING_INTRODUCTION_MODEL'
+    require(isinstance(model, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}', model), 'EXISTING_MODEL_SELECTION_REQUIRED')
+    config['YOUTOPIA_EDA_CHAT_MODEL'] = model
+    config['YOUTOPIA_EDA_ENABLED'] = 'true'
+    config['YOUTOPIA_EDA_CHAT_ENABLED'] = 'false'
+    chat_state = 'NOT_REQUESTED'
+    if enable_chat:
+        if not config.get('YOUTOPIA_CHAT_OPENAI_API_KEY'):
+            chat_state = 'EXISTING_KEY_MISSING'
+        elif not config.get('YOUTOPIA_CHAT_BUDGET_EPOCH') or not config.get('YOUTOPIA_CHAT_BUDGET_FILE'):
+            chat_state = 'EXISTING_SHARED_BUDGET_NOT_CONFIGURED'
+        else:
+            receipt = absolute(config['YOUTOPIA_CHAT_BUDGET_FILE']);outside(receipt, source, release)
+            lock = absolute(str(receipt) + '.lock');outside(lock, source, release)
+            if not existing_receipt(receipt) or not existing_receipt(lock):
+                chat_state = 'EXISTING_SHARED_RECEIPT_OR_LOCK_NOT_READY'
+            else:
+                config['YOUTOPIA_EDA_CHAT_ENABLED'] = 'true'
+                chat_state = 'ENABLED_CONFIGURATION_ONLY_PROVIDER_AND_REDIS_NOT_CHECKED'
+    try:
+        with source_module(source, 'prepare-runtime-config') as validator:
+            optional = validator.OPTIONAL_INSIGHTS_DEFAULTS
+            require(set(template) - set(original) <= set(optional), 'REQUIRED_EXISTING_ENVIRONMENT_ENTRY_MISSING')
+            config = validator.validate(config, template)
+            encoded = validator.encode(config)
+    except Invalid:
+        raise
+    except Exception:
+        raise Invalid('RUNTIME_STRUCTURE_INVALID_VALUES_SUPPRESSED') from None
+    require(parse_environment(encoded) == config, 'ENVIRONMENT_ROUNDTRIP_FAILED')
+    allowed_changes = {'YOUTOPIA_EDA_ENABLED', 'YOUTOPIA_EDA_CHAT_ENABLED'}
+    require(all(config[name] == value for name, value in original.items() if name not in allowed_changes), 'EXISTING_VALUE_NOT_PRESERVED')
+    require(file_hash(existing) == digest(original_raw), 'EXISTING_ENVIRONMENT_CHANGED_DURING_PREPARATION')
+    output.mkdir(mode=0o700);output.chmod(0o700)
+    for name, raw in (('app-input.json', canonical(config) + b'\n'), ('app.env', encoded.encode('utf-8'))):
+        fd = os.open(output / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(raw);stream.flush();os.fsync(stream.fileno())
+    incomplete = enable_chat and config['YOUTOPIA_EDA_CHAT_ENABLED'] != 'true'
+    return {'status': 'PREPARED_FACTS_ONLY_CHAT_NOT_READY' if incomplete else 'PREPARED_EXTERNAL_CONFIG',
+            'source': frozen, 'output_directory': str(output), 'input_file': str(output / 'app-input.json'),
+            'environment_file': str(output / 'app.env'), 'chat_state': chat_state, 'model_source': model_source,
+            'changed_existing_keys': sorted(k for k in allowed_changes if k in original and original[k] != config[k]),
+            'added_optional_keys': sorted(set(config) - set(original)), 'existing_entries_preserved_except_requested_flags': True,
+            'existing_environment_modified': False, 'secrets_printed': False, 'budget_initialized_or_reset': False,
+            'service_started': False, 'configuration_applied': False, 'network_access_performed': False}
+
+
 def runtime_state(source, release, config_file):
     path = absolute(config_file);outside(path, source, release)
     require(path.is_file() and private_file(path), 'PRIVATE_RUNTIME_CONFIG_REQUIRED')
@@ -419,21 +521,26 @@ def check(source_root, release_root, expected, seal_file, seal_sha256, runtime_c
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('seal', 'verify', 'check', 'plan'))
+    parser.add_argument('stage', choices=('seal', 'verify', 'check', 'plan', 'prepare-eda-config'))
     parser.add_argument('--source-root', required=True);parser.add_argument('--release-root', required=True)
     parser.add_argument('--manifest-sha256', required=True);parser.add_argument('--seal', required=True)
     parser.add_argument('--seal-sha256');parser.add_argument('--git-reference');parser.add_argument('--runtime-config')
+    parser.add_argument('--existing-env');parser.add_argument('--output-directory');parser.add_argument('--enable-chat', action='store_true')
     args = parser.parse_args(argv)
     try:
         if args.stage == 'seal':
             report = seal(args.source_root, args.release_root, args.manifest_sha256, args.seal, args.git_reference)
         elif args.stage == 'verify':
             report = verify(args.source_root, args.release_root, args.manifest_sha256, args.seal, args.seal_sha256)
+        elif args.stage == 'prepare-eda-config':
+            require(args.existing_env is not None and args.output_directory is not None, 'EXISTING_ENV_AND_NEW_DIRECTORY_REQUIRED')
+            report = prepare_eda_config(args.source_root, args.release_root, args.manifest_sha256, args.seal, args.seal_sha256,
+                                        args.existing_env, args.output_directory, args.enable_chat)
         else:
             require(args.runtime_config is not None, 'RUNTIME_CONFIG_REQUIRED')
             report = check(args.source_root, args.release_root, args.manifest_sha256, args.seal, args.seal_sha256, args.runtime_config, args.stage == 'plan')
         print(json.dumps(report, ensure_ascii=False, sort_keys=True))
-        return 2 if report['status'] == 'NOT_PREPARED' else 0
+        return 2 if report['status'] in ('NOT_PREPARED', 'PREPARED_FACTS_ONLY_CHAT_NOT_READY') else 0
     except Invalid as error:
         print(json.dumps({'status': 'FAILED', 'code': str(error), 'values_suppressed': True}));return 1
     except Exception:
