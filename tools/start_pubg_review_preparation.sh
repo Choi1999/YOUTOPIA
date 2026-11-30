@@ -21,7 +21,7 @@ require_main() {
 }
 
 pipeline() {
-  local launch=$1 resume=$2 collect_rc=0
+  local launch=$1 resume=$2 collect_rc=0 export_rc=0
   pubg_preparation_launch="$launch"
   trap 'rc=$?; printf "%s\n" "$rc" > "$pubg_preparation_launch/exit-code"' EXIT
   exec 9>"$ROOT/preparation.lock"
@@ -36,9 +36,14 @@ pipeline() {
   fi
   if [ "$collect_rc" -ne 0 ] && [ "$collect_rc" -ne 2 ]; then return "$collect_rc"; fi
   "$PYTHON" -B "$TOOLS/collect_steam_review_corpus.py" --stage export \
-    --out "$CORPUS" --export-out "$launch/source-transfer"
+    --out "$CORPUS" --export-out "$launch/source-transfer" || export_rc=$?
+  if [ "$export_rc" -ne 0 ] && [ "$export_rc" -ne 2 ]; then return "$export_rc"; fi
+  # Exit 2 also describes a valid PARTIAL export. The sealed corpus check
+  # below must succeed before any report is generated; a failed export is
+  # never accepted just because its exit code was 2.
   "$PYTHON" -B "$TOOLS/prepare_review_file_job.py" --stage corpus-check \
     --corpus "$launch/source-transfer" > "$launch/corpus-check.json"
+  if [ "$export_rc" -eq 2 ]; then collect_rc=2; fi
   "$PYTHON" -B "$TOOLS/summarize_review_issue_activity.py" \
     --corpus "$launch/source-transfer" --app-id 578080 --from "$SINCE" --to "$BEFORE" \
     --event-at 2026-09-16T15:00:00Z --keyword 베트남 --keyword 방플 \
