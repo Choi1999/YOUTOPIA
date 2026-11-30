@@ -18,6 +18,13 @@ and [source-context v2 contract](docs/insight-source-context-v2-20261130.md).
 No model accuracy improvement, live paid-call success or cost savings is claimed
 by the synthetic implementation tests. Production deployment is currently paused.
 
+Tag market EDA has a separate `/market-insights` page and metric-grounded chat.
+It reads immutable `youtopia_eda` run views, preserving decimal values, coverage,
+comparison periods and cohort boundaries. Market questions do not require review
+excerpts. Installing or refreshing the SQL results remains a separate operation;
+the web application never creates a schema or starts a refresh. See the
+[market context contract](docs/market-insights-v1-20261130.md).
+
 For the code submission and later demonstration, keep the submitted source and
 the verified prebuilt release fixed. Runtime configuration, private review
 snapshots, model weights and logs live outside the source tree. The

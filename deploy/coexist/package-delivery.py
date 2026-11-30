@@ -71,7 +71,7 @@ def main():
     shutil.copyfile(ROOT/'docs/GAME_LIST_FILTERS.md',output/'GAME_LIST_FILTERS.md')
     shutil.copyfile(ROOT/'docs/DEMO_POLISH.md',output/'DEMO_POLISH.md')
     (output/'docs').mkdir()
-    for name in ('REVIEW_INSIGHTS_DELIVERY_KO.md','review-insights-contract-20261130.md','insight-source-context-v2-20261130.md','SOURCE_FROZEN_DEMO_KO.md'):
+    for name in ('REVIEW_INSIGHTS_DELIVERY_KO.md','review-insights-contract-20261130.md','insight-source-context-v2-20261130.md','SOURCE_FROZEN_DEMO_KO.md','market-insights-v1-20261130.md','MARKET_EDA_DEMO_KO.md'):
         shutil.copyfile(ROOT/'docs'/name,output/'docs'/name)
     (output/'tools').mkdir()
     for name in ('export_review_insights.py','publish_review_insights.py','nginx_insight_update.py','demo_release.py','REVIEW_INSIGHTS_TRANSFER_KO.md'):

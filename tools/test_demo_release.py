@@ -194,6 +194,43 @@ class FrozenDemoTests(unittest.TestCase):
         self.assertFalse(report['budget_initialized_or_reset']);self.assertTrue(report['plan_only'])
         self.assertEqual(d.inventory(self.source), before);self.assertEqual((self.runtime / 'app.env').read_bytes(), env_before)
         self.assertFalse((self.runtime / 'new.env').exists());self.assertFalse(list(self.source.rglob('__pycache__')))
+    def test_eda_facts_only_without_review_exports_is_reference_prepared_without_claiming_database_success(self):
+        self.app.update(YOUTOPIA_EDA_ENABLED='true', YOUTOPIA_EDA_CHAT_ENABLED='false',
+                        YOUTOPIA_CHAT_ENABLED='false', YOUTOPIA_INSIGHT_CHAT_ENABLED='false', YOUTOPIA_INSIGHTS_DIRECTORY='')
+        (self.runtime / 'exports').rmdir();self.write_runtime()
+        report = self.check();rows = {row['name']: row for row in report['checks']}
+        self.assertEqual(report['status'], 'INPUT_REFERENCES_PREPARED')
+        self.assertEqual(rows['published_snapshots'], {'name': 'published_snapshots', 'ready': True, 'state': 'NOT_SELECTED'})
+        self.assertEqual(rows['snapshot_directory']['state'], 'NOT_SELECTED')
+        self.assertEqual(rows['paid_chat']['state'], 'NOT_SELECTED')
+        self.assertEqual(rows['eda_facts']['state'], 'CONFIGURED_DB_NOT_CHECKED')
+        self.assertFalse(report['eda_database_verified']);self.assertFalse(report['service_ready_verified'])
+        self.assertFalse(report['network_access_performed']);self.assertFalse(report['budget_initialized_or_reset'])
+    def test_eda_chat_alone_checks_existing_shared_receipt_without_creating_or_resetting_it(self):
+        epoch = '11111111-1111-4111-8111-111111111111';receipt = Path('/var/lib/youtopia-app-chat') / (epoch + '.json')
+        self.app.update(YOUTOPIA_EDA_ENABLED='true', YOUTOPIA_EDA_CHAT_ENABLED='true',
+                        YOUTOPIA_CHAT_ENABLED='false', YOUTOPIA_INSIGHT_CHAT_ENABLED='false', YOUTOPIA_INSIGHTS_DIRECTORY='',
+                        YOUTOPIA_CHAT_BUDGET_EPOCH=epoch, YOUTOPIA_CHAT_BUDGET_FILE=str(receipt))
+        (self.runtime / 'exports').rmdir();self.write_runtime()
+        before_source = d.inventory(self.source);before_env = (self.runtime / 'app.env').read_bytes()
+        with patch.object(d, 'existing_receipt', return_value=False) as existing:
+            missing = self.check();existing.assert_called_once_with(receipt)
+        self.assertEqual(missing['status'], 'NOT_PREPARED')
+        self.assertEqual(next(row for row in missing['checks'] if row['name'] == 'existing_shared_budget')['state'], 'MISSING_OPERATOR_REVIEW_NO_RESET')
+        with patch.object(d, 'existing_receipt', return_value=True) as existing:
+            prepared = self.check();existing.assert_called_once_with(receipt)
+        self.assertEqual(prepared['status'], 'INPUT_REFERENCES_PREPARED')
+        self.assertFalse(prepared['budget_initialized_or_reset']);self.assertFalse(prepared['eda_database_verified'])
+        self.assertEqual(d.inventory(self.source), before_source);self.assertEqual((self.runtime / 'app.env').read_bytes(), before_env)
+        self.assertFalse((self.runtime / 'new.env').exists())
+    def test_eda_does_not_bypass_selected_review_path_matching_or_unused_path_symlink_guards(self):
+        self.app['YOUTOPIA_EDA_ENABLED'] = 'true';self.app['YOUTOPIA_INSIGHTS_DIRECTORY'] = str(self.runtime / 'different-exports');self.write_runtime()
+        with self.assertRaisesRegex(d.Invalid, 'SNAPSHOT_CONFIG_PATH_MISMATCH'):
+            self.check()
+        self.app['YOUTOPIA_INSIGHTS_DIRECTORY'] = '';linked = self.runtime / 'linked-exports';linked.symlink_to(self.runtime / 'exports')
+        self.config['snapshot_directory'] = str(linked);self.write_runtime()
+        with self.assertRaisesRegex(d.Invalid, 'SYMLINK_NOT_ALLOWED'):
+            self.check()
     def test_secret_values_and_malformed_private_json_never_appear_in_cli_reports(self):
         def invoke():
             output = io.StringIO()

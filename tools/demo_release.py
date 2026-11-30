@@ -306,53 +306,63 @@ def runtime_state(source, release, config_file):
     checks = []
     def add(name, ready, status):
         checks.append({'name': name, 'ready': bool(ready), 'state': status})
-    for name in ('runtime_root', 'log_directory', 'snapshot_directory'):
+    for name in ('runtime_root', 'log_directory'):
         add(name, paths[name].is_dir(), 'PRESENT' if paths[name].is_dir() else 'MISSING')
     for name in ('python_executable', 'java_executable'):
         ready = paths[name].is_file() and os.access(paths[name], os.X_OK)
         add(name, ready, 'PRESENT_NOT_EXECUTED' if ready else 'MISSING_OR_NOT_EXECUTABLE')
     app = None
+    review_selected = None
     if paths['app_input_file'].is_file() and private_file(paths['app_input_file']):
         app = load_json(paths['app_input_file'])
         try:
             with source_module(source, 'prepare-runtime-config') as validator:
                 app = validator.validate(app, load_json(source / 'deploy/coexist/app-input.example.json'))
                 encoded = validator.encode(app).encode()
-            require(app['YOUTOPIA_INSIGHTS_DIRECTORY'] == str(paths['snapshot_directory']), 'SNAPSHOT_CONFIG_PATH_MISMATCH')
+            review_selected = bool(app['YOUTOPIA_INSIGHTS_DIRECTORY'])
+            if review_selected:
+                require(app['YOUTOPIA_INSIGHTS_DIRECTORY'] == str(paths['snapshot_directory']), 'SNAPSHOT_CONFIG_PATH_MISMATCH')
             add('app_input', True, 'STRUCTURE_VALIDATED_VALUES_SUPPRESSED')
             env_ready = paths['environment_file'].is_file() and private_file(paths['environment_file'])
             env_ready = env_ready and read_bytes(paths['environment_file'], 512 * 1024) == encoded
             add('environment_file', env_ready, 'MATCHES_VALIDATED_INPUT' if env_ready else 'MISSING_OR_REQUIRES_REVIEW')
-            enabled = app['YOUTOPIA_CHAT_ENABLED'] == 'true' or app['YOUTOPIA_INSIGHT_CHAT_ENABLED'] == 'true'
+            add('eda_facts', True, 'CONFIGURED_DB_NOT_CHECKED' if app.get('YOUTOPIA_EDA_ENABLED', 'false') == 'true' else 'NOT_SELECTED')
+            enabled = any(app.get(name, 'false') == 'true' for name in ('YOUTOPIA_CHAT_ENABLED', 'YOUTOPIA_INSIGHT_CHAT_ENABLED', 'YOUTOPIA_EDA_CHAT_ENABLED'))
             if enabled:
                 receipt = absolute(app['YOUTOPIA_CHAT_BUDGET_FILE']);outside(receipt, source, release)
                 # The root-only configuration and the service-owned receipt intentionally have different owners.
                 exists = existing_receipt(receipt)
                 add('existing_shared_budget', exists, 'PRESENT_OWNERSHIP_REDIS_FENCE_NOT_CHECKED' if exists else 'MISSING_OPERATOR_REVIEW_NO_RESET')
             else:
-                add('paid_chat', False, 'DISABLED_IN_RUNTIME_CONFIG')
+                add('paid_chat', True, 'NOT_SELECTED')
         except Invalid:
             raise
         except Exception:
             add('app_input', False, 'STRUCTURE_INVALID_VALUES_SUPPRESSED')
     else:
         add('app_input', False, 'MISSING_OR_NOT_OWNER_ONLY')
-    pointer = paths['snapshot_directory'] / 'current.json'
-    # This is a preparation/reference check. Java/publisher remains the authoritative snapshot validator.
-    try:
-        index = load_json(pointer)
-        ready = isinstance(index, dict) and index.get('schema') == 'youtopia.review-insights.index.v1' and isinstance(index.get('games'), dict) and bool(index['games'])
-        if ready:
-            import uuid
-            for key, identifier in index['games'].items():
-                require(str(int(key)) == key and int(key) > 0 and str(uuid.UUID(identifier)) == identifier, 'INVALID_PUBLISHED_INDEX')
-                snapshot = paths['snapshot_directory'] / (identifier + '.json')
-                checksum = paths['snapshot_directory'] / (identifier + '.sha256')
-                expected_snapshot = read_bytes(checksum, 256).decode().strip()
-                require(SHA.fullmatch(expected_snapshot) and file_hash(snapshot) == expected_snapshot, 'PUBLISHED_REFERENCE_HASH_MISMATCH')
-        add('published_snapshots', ready, 'REFERENCES_AND_HASHES_CHECKED_NOT_SERVICE_ACCEPTANCE' if ready else 'EMPTY_OR_INVALID_INDEX')
-    except (Invalid, OSError, ValueError, TypeError):
-        add('published_snapshots', False, 'MISSING_OR_INVALID_REFERENCES')
+    if review_selected:
+        add('snapshot_directory', paths['snapshot_directory'].is_dir(), 'PRESENT' if paths['snapshot_directory'].is_dir() else 'MISSING')
+        pointer = paths['snapshot_directory'] / 'current.json'
+        # This is a preparation/reference check. Java/publisher remains the authoritative snapshot validator.
+        try:
+            index = load_json(pointer)
+            ready = isinstance(index, dict) and index.get('schema') == 'youtopia.review-insights.index.v1' and isinstance(index.get('games'), dict) and bool(index['games'])
+            if ready:
+                import uuid
+                for key, identifier in index['games'].items():
+                    require(str(int(key)) == key and int(key) > 0 and str(uuid.UUID(identifier)) == identifier, 'INVALID_PUBLISHED_INDEX')
+                    snapshot = paths['snapshot_directory'] / (identifier + '.json')
+                    checksum = paths['snapshot_directory'] / (identifier + '.sha256')
+                    expected_snapshot = read_bytes(checksum, 256).decode().strip()
+                    require(SHA.fullmatch(expected_snapshot) and file_hash(snapshot) == expected_snapshot, 'PUBLISHED_REFERENCE_HASH_MISMATCH')
+            add('published_snapshots', ready, 'REFERENCES_AND_HASHES_CHECKED_NOT_SERVICE_ACCEPTANCE' if ready else 'EMPTY_OR_INVALID_INDEX')
+        except (Invalid, OSError, ValueError, TypeError):
+            add('published_snapshots', False, 'MISSING_OR_INVALID_REFERENCES')
+    else:
+        state = 'NOT_SELECTED' if review_selected is False else 'SOURCE_SELECTION_UNCONFIRMED'
+        add('snapshot_directory', review_selected is False, state)
+        add('published_snapshots', review_selected is False, state)
     files = config.get('required_files', [])
     require(isinstance(files, list) and len(files) <= 64, 'INVALID_EXTERNAL_FILES')
     for index, member in enumerate(files):
@@ -370,8 +380,10 @@ def runtime_state(source, release, config_file):
     report = {'status': 'INPUT_REFERENCES_PREPARED' if all(c['ready'] for c in checks) else 'NOT_PREPARED',
               'checks': checks, 'paths': {k: str(v) for k, v in sorted(paths.items())},
               'runtime_config_file': str(path), 'service_ready_verified': False, 'network_access_performed': False,
+              'eda_database_verified': False,
               'keys_printed': False, 'budget_initialized_or_reset': False,
               'limits': ['Paths and hashes do not prove DB/Redis/TLS/auth/provider/model compatibility.',
+                         'EDA enable flags are configuration only; no EDA view, query, permission or live source was checked.',
                          'Lexical retrieval uses published snapshots; no new semantic worker or vector index is required here.',
                          'No service start, deployment, provider request, package installation or download was performed.']}
     return report, config, paths

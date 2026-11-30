@@ -32,12 +32,13 @@ public class SecurityConfiguration {
                 // Approved public observations only. Personal/admin routes and unknown writes stay protected.
                 .requestMatchers(HttpMethod.GET, "/api/v1/games", "/api/v1/games/*", "/api/v1/games/*/youtube-publications",
                     "/api/v1/review-insights/games", "/api/v1/review-insights/games/*",
+                    "/api/v1/market-insights", "/api/v1/market-insights/scopes",
                     "/api/v1/charts/steam/ranking-periods", "/api/v1/charts/steam/rankings",
                     "/api/v1/charts/steam/ccu", "/api/v1/charts/steam/app-types",
                     "/api/v1/youtube/videos/*/observations").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/games/search").permitAll()
                  .requestMatchers(HttpMethod.POST,"/api/v1/events","/api/v1/auth/signup","/api/v1/auth/login","/api/v1/admin/auth/login","/api/v1/auth/password-reset","/api/v1/auth/account-recovery").permitAll()
-                .requestMatchers("/api/v1/admin/**", "/api/v1/chat/**", "/api/v1/review-insights/chat/**").hasRole("ADMIN")
+                .requestMatchers("/api/v1/admin/**", "/api/v1/chat/**", "/api/v1/review-insights/chat/**", "/api/v1/market-insights/chat/**").hasRole("ADMIN")
                 .requestMatchers("/api/v1/auth/activity","/api/v1/auth/logout").authenticated()
                 .requestMatchers("/api/v1/games","/api/v1/games/**","/api/v1/charts/**","/api/v1/youtube/**","/api/v1/auth/me","/api/v1/me/**","/api/v1/auth/recovery-codes","/api/v1/auth/password").hasRole("USER")
                 .anyRequest().denyAll())

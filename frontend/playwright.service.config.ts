@@ -27,6 +27,11 @@ export default defineConfig({
   },
   projects: [
     {
+      name: "market-insights-real",
+      testMatch: "market-insights-real.spec.ts",
+      use: { ...devices["Desktop Chrome"], viewport: {width:1280,height:900}, colorScheme:"light" },
+    },
+    {
       name: "review-insights-real",
       testMatch: "review-insights-real.spec.ts",
       use: { ...devices["Desktop Chrome"], viewport: {width:1280,height:900}, colorScheme:"light" },

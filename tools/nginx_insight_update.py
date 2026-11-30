@@ -10,6 +10,8 @@ import re
 import sys
 
 ROUTE='/api/v1/review-insights/chat/answers'
+MARKET_ROUTE='/api/v1/market-insights/chat/answers'
+ROUTES=(ROUTE,MARKET_ROUTE)
 SERVER='211.188.50.108'
 FRONTEND='/opt/youtopia-app/current/frontend'
 
@@ -123,7 +125,7 @@ def api_location(server):
         require(len(parts)>=2 and parts[1] not in ('~','~*'),'REGEX_LOCATIONS_REQUIRE_MANUAL_REVIEW')
         prefix=parts[2] if parts[1]=='^~' and len(parts)==3 else parts[1]
         if parts[1]!='=':
-            require(not (ROUTE.startswith(prefix) and len(prefix)>len('/api/')),'MORE_SPECIFIC_INSIGHT_PREFIX_REQUIRES_MANUAL_REVIEW')
+            require(not any(route.startswith(prefix) and len(prefix)>len('/api/') for route in ROUTES),'MORE_SPECIFIC_INSIGHT_PREFIX_REQUIRES_MANUAL_REVIEW')
     locations=[node for node in server.children if node.children is not None and values(node) in (['location','/api/'],['location','^~','/api/'])]
     require(len(locations)==1,'EXACTLY_ONE_API_PREFIX_REQUIRED');node=locations[0]
     require(all(child.children is None for child in node.children),'NESTED_API_LOGIC_REQUIRES_MANUAL_REVIEW')
@@ -163,8 +165,30 @@ def discover_dump(text,server_name=SERVER):
 
 def proposal_text(text,server_name=SERVER):
     server=target_server(text,server_name);api=api_location(server)
-    require(not any(node.children is not None and values(node)[:2]==['location','='] and values(node)[2:]==[ROUTE]
-                    for node in server.children),'EXACT_INSIGHT_ROUTE_ALREADY_EXISTS_REVIEW_IN_PLACE')
+    added=[];preserved=[];original_exact={}
+    for route in ROUTES:
+        existing=[node for node in server.children if node.children is not None and values(node)==['location','=',route]]
+        require(len(existing)<=1,'DUPLICATE_EXACT_INSIGHT_ROUTE_REQUIRES_MANUAL_REVIEW')
+        if not existing:
+            added.append(route);continue
+        exact=existing[0]
+        require(all(child.children is None for child in exact.children)
+            and not any(values(child)[0] in ('include','rewrite','return','try_files','alias') for child in exact.children),
+            'EXISTING_EXACT_INSIGHT_LOGIC_REQUIRES_MANUAL_REVIEW')
+        require(len(directives(exact,'proxy_pass'))==1
+            and values(directives(exact,'proxy_pass')[0])==['proxy_pass','http://127.0.0.1:8080']
+            and len(directives(exact,'proxy_read_timeout'))==1
+            and values(directives(exact,'proxy_read_timeout')[0]) in (['proxy_read_timeout','40s'],['proxy_read_timeout','40'])
+            and len(directives(exact,'proxy_next_upstream'))==1
+            and values(directives(exact,'proxy_next_upstream')[0])==['proxy_next_upstream','off'],
+            'EXISTING_EXACT_INSIGHT_BOUNDS_REQUIRE_MANUAL_REVIEW')
+        headers={values(item)[1] for item in directives(exact,'proxy_set_header') if len(values(item))>=3}
+        require({'Host','X-Forwarded-Host','X-Forwarded-Proto','X-Forwarded-For'}<=headers
+            and any(values(item)==['proxy_no_cache','1'] for item in directives(exact,'proxy_no_cache'))
+            and any(values(item)[1:]==['Cache-Control','no-store','always'] for item in directives(exact,'add_header')),
+            'EXISTING_EXACT_INSIGHT_FORWARDING_REQUIRES_MANUAL_REVIEW')
+        preserved.append(route);original_exact[route]=text[exact.start:exact.end]
+    require(added,'EXACT_INSIGHT_ROUTE_ALREADY_EXISTS_REVIEW_IN_PLACE')
     line=text.rfind('\n',0,api.start)+1;indent=text[line:api.start];require(not indent.strip(),'API_LOCATION_MUST_BEGIN_ON_OWN_LINE')
     inner=text[api.body_start:api.body_end];changes=[]
     read=directives(api,'proxy_read_timeout')[0];changes.append((read.words[1].start-api.body_start,read.words[-1].end-api.body_start,'40s'))
@@ -176,15 +200,17 @@ def proposal_text(text,server_name=SERVER):
         child=api.children[0];child_indent=text[text.rfind('\n',0,child.start)+1:child.start]
         require(not child_indent.strip() and len(child_indent)>len(indent),'API_DIRECTIVE_INDENTATION_REQUIRED')
         inner=inner.rstrip()+'\n'+child_indent+'proxy_next_upstream off;\n'+indent
-    inserted='\n'+indent+'location = '+ROUTE+' {'+inner+'}'
+    inserted=''.join('\n'+indent+'location = '+route+' {'+inner+'}' for route in added)
     result=text[:api.end]+inserted+text[api.end:]
     # Structural post-check: the old prefix is byte-identical; only the inserted exact route has new bounds.
     updated=target_server(result,server_name);old=api_location(updated)
     require(result[old.start:old.end]==text[api.start:api.end],'COMMON_API_BLOCK_CHANGED')
-    exact=[node for node in updated.children if values(node)==['location','=',ROUTE]]
-    require(len(exact)==1 and values(directives(exact[0],'proxy_read_timeout')[0])==['proxy_read_timeout','40s']
-        and values(directives(exact[0],'proxy_next_upstream')[0])==['proxy_next_upstream','off'],'EXACT_ROUTE_POSTCHECK_FAILED')
-    return result,{'route':ROUTE,'old_api_block_sha256':sha(text[api.start:api.end]),
+    for route in ROUTES:
+        exact=[node for node in updated.children if values(node)==['location','=',route]]
+        require(len(exact)==1 and values(directives(exact[0],'proxy_read_timeout')[0]) in (['proxy_read_timeout','40s'],['proxy_read_timeout','40'])
+            and values(directives(exact[0],'proxy_next_upstream')[0])==['proxy_next_upstream','off'],'EXACT_ROUTE_POSTCHECK_FAILED')
+        if route in original_exact:require(result[exact[0].start:exact[0].end]==original_exact[route],'EXISTING_EXACT_INSIGHT_ROUTE_CHANGED')
+    return result,{'route':added[0],'routes':list(ROUTES),'added_routes':added,'preserved_existing_routes':preserved,'old_api_block_sha256':sha(text[api.start:api.end]),
         'inserted_block_sha256':sha(inserted),'proxy_read_timeout':'40s','proxy_next_upstream':'off',
         'common_api_block_changed':False,'other_original_bytes_changed':False}
 

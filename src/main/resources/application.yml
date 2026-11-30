@@ -52,6 +52,12 @@ server:
         same-site: lax
 
 youtopia:
+  eda:
+    enabled: ${YOUTOPIA_EDA_ENABLED:false}
+    chat:
+      enabled: ${YOUTOPIA_EDA_CHAT_ENABLED:false}
+      api-key: ${YOUTOPIA_CHAT_OPENAI_API_KEY:}
+      model: ${YOUTOPIA_EDA_CHAT_MODEL:gpt-6-luna}
   insights:
     directory: ${YOUTOPIA_INSIGHTS_DIRECTORY:}
     chat:

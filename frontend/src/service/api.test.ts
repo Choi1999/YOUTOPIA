@@ -34,6 +34,72 @@ describe("same-origin session API contract", () => {
     });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+  it("shares concurrent CSRF initialization after login, then refetches for a later write", async () => {
+    let release!: (value: Response) => void;
+    const firstAuthenticatedToken = new Promise<Response>(resolve => { release = resolve; });
+    let csrfReads = 0;
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (path, options) => {
+      if (path === "/api/v1/auth/csrf") {
+        ++csrfReads;
+        if (csrfReads === 2) return firstAuthenticatedToken;
+        return response({ token: csrfReads === 1 ? "before-login" : "later-token", headerName: "X-CSRF-TOKEN" });
+      }
+      if (path === "/api/v1/admin/auth/login") return response({ kind: "ADMIN", id: "synthetic-admin" });
+      const expected = path === "/api/v1/auth/logout" ? "later-token" : "after-login";
+      expect(options?.headers).toMatchObject({ "X-CSRF-TOKEN": expected });
+      return response({ prepared: true });
+    });
+    const api = new ServiceApi(fetcher);
+    await api.login("synthetic-operator", "synthetic test password", true);
+    const activity = api.request("/api/v1/auth/activity", { method: "POST", body: {}, account: "synthetic-admin" });
+    const context = api.request("/api/v1/review-insights/chat/context", { method: "POST", body: { questionId: "SUMMARY" }, account: "synthetic-admin" });
+    expect(csrfReads).toBe(2);
+    expect(fetcher.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(1);
+    release(response({ token: "after-login", headerName: "X-CSRF-TOKEN" }));
+    await Promise.all([activity, context]);
+    await api.logout();
+    expect(csrfReads).toBe(3);
+    for (const path of ["/api/v1/auth/activity", "/api/v1/review-insights/chat/context", "/api/v1/auth/logout"])
+      expect(fetcher.mock.calls.filter(([url]) => url === path)).toHaveLength(1);
+  });
+  it("cancels one waiting mutation without cancelling another consumer's CSRF initialization", async () => {
+    let release!: (value: Response) => void;
+    const token = new Promise<Response>(resolve => { release = resolve; });
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async path =>
+      path === "/api/v1/auth/csrf" ? token : response({ prepared: true }));
+    const api = new ServiceApi(fetcher), cancel = new AbortController();
+    const cancelled = api.request("/api/v1/auth/activity", { method: "POST", signal: cancel.signal });
+    const rejected = expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+    const active = api.request("/api/v1/market-insights/chat/context", { method: "POST", body: {} });
+    cancel.abort();
+    await rejected;
+    expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(false);
+    release(response({ token: "shared-token", headerName: "X-CSRF-TOKEN" }));
+    await active;
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/v1/auth/csrf", "/api/v1/market-insights/chat/context"]);
+    expect(fetcher.mock.calls[1][1]?.headers).toMatchObject({ "X-CSRF-TOKEN": "shared-token" });
+  });
+  it("clears a failed shared CSRF acquisition without sending or retrying mutations", async () => {
+    let release!: (value: Response) => void;
+    const token = new Promise<Response>(resolve => { release = resolve; });
+    const fetcher = vi.fn<typeof fetch>()
+      .mockReturnValueOnce(token)
+      .mockResolvedValueOnce(response({ token: "recovered-token", headerName: "X-CSRF-TOKEN" }))
+      .mockResolvedValueOnce(response({ prepared: true }));
+    const api = new ServiceApi(fetcher);
+    const first = api.request("/api/v1/auth/activity", { method: "POST" });
+    const second = api.request("/api/v1/review-insights/chat/context", { method: "POST" });
+    const failures = Promise.allSettled([first, second]);
+    release(response({ code: "SOURCE_UNAVAILABLE" }, 503));
+    expect(await failures).toEqual([
+      expect.objectContaining({ status: "rejected", reason: expect.objectContaining({ status: 503 }) }),
+      expect.objectContaining({ status: "rejected", reason: expect.objectContaining({ status: 503 }) }),
+    ]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await api.request("/api/v1/market-insights/chat/context", { method: "POST" });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(1);
+  });
   it("keeps 429 and Retry-After without automatically replaying a mutation", async () => {
     const fetcher = vi
       .fn<typeof fetch>()

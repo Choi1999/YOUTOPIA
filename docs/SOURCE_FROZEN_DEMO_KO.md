@@ -4,6 +4,8 @@
 
 기존 RAG 챗봇은 게시된 리뷰 원문을 질문에 맞게 어휘 검색하여 실제 관측 자료와 함께 전달한다. 메인 서비스에서 GPU·임베딩·별도 의미 검색 worker·벡터 색인을 설치할 필요는 없다. `current.json`은 기존 리뷰 게시 포인터이며 새로운 검색 엔진의 색인이 아니다. 이 도구는 새로운 모델 ID나 GraphRAG 의존성을 선택하지 않는다.
 
+시장 EDA는 별도의 저장 통계를 조회하는 `/market-insights` 경로다. EDA 코드가 포함된 새 JAR·프론트와 실제 SQL v2 집계·읽기 권한을 준비한 뒤에는 소스를 수정하지 않고 외부 설정으로 선택한다. 스키마·함수 설치, 실제 집계, 앱 읽기 역할, 새 릴리스 빌드·적용은 서로 다른 단계다. 리뷰 자료가 없어도 EDA 사실 화면과 시장 통계 질문을 준비할 수 있다. 구체적인 상태·설정·시연 순서는 [태그 시장 EDA 시연 준비](MARKET_EDA_DEMO_KO.md)를 따른다. 이 문서 작성 중 운영 배포·집계·유료 호출을 수행한 것은 아니다.
+
 ## 고정하는 자료와 외부에서 준비할 자료
 
 | 고정 대상 | 변경 가능한 외부 준비물 |
@@ -65,6 +67,8 @@ Python 실행에는 `-B`를 사용한다. 도구 자체도 bytecode 생성을 �
 
 기존 운영 게시 폴더를 쓸 때는 `snapshot_directory`와 기존 `YOUTOPIA_INSIGHTS_DIRECTORY`를 동일하게 지정하고, `runtime_root`는 외부 준비물을 포함하는 실제 경로로 정한다. 데이터를 예시 경로로 옮기거나 기존 설정을 덮어쓰지 않는다. `/root`, `/home`, `/run/user` 아래의 서비스용 스냅샷·모델 캐시·로그는 systemd `ProtectHome` 때문에 이 경로로 사용하지 않는다. 설정 파일·일반 자산 symlink는 거부한다. 실행 파일의 최종 symlink는 허용하되 소스 밖 대상인지 확인하며, venv의 `bin/python` 호출 경로를 유지한다.
 
+EDA 관측 사실 화면만 준비한다면 `YOUTOPIA_EDA_ENABLED=true`, `YOUTOPIA_EDA_CHAT_ENABLED=false`로 두고 리뷰 게시 경로를 선택하지 않을 수 있다. `YOUTOPIA_INSIGHTS_DIRECTORY`가 빈 값이면 legacy `snapshot_directory` 설정은 유지하되 폴더 존재·경로 일치·`current.json` 준비를 요구하지 않으며 두 리뷰 검사는 `NOT_SELECTED`로 표시한다. 경로의 소스 외부 배치·symlink 검사는 그대로 적용한다. 리뷰 경로를 선택하면 기존 일치·게시 자료 해시 검사가 다시 필수다. EDA 채팅을 켜면 소개·리뷰 채팅이 꺼져 있어도 기존 공유 키·epoch·예산 파일이 필요하며 같은 영수증 존재 검사를 수행한다.
+
 선택 필드는 외부 `model_cache_directory`, `transfer_directory`, `required_files` 목록(`path`, `sha256`), `requirements_lock`(`path`, `sha256`)과 `wheelhouse_directory`다. 필요한 경우에만 이미 선택·고정한 파일을 적는다. 새 패키지나 모델을 필수로 만들지 않는다. 메인 Java 서비스의 상시 실행에는 Python 가상환경이 필요하지 않으며 Python 경로는 준비 도구의 계획에 사용한다.
 
 ## 준비 상태와 계획 확인
@@ -75,6 +79,7 @@ Python 실행에는 `-B`를 사용한다. 도구 자체도 bytecode 생성을 �
 - 새 설정 출력 계획은 `environment_output_file`의 **새 파일**을 대상으로 한다. 기존 `app.env`를 덮어쓰는 명령을 생성하지 않는다.
 - 기존 공유 예산 파일은 별도 서비스 계정 소유일 수 있다. 기존 `0600` 파일 존재만 확인하며 소유권·Redis fence·잔여 예산의 실제 유효성은 확인하지 않는다. 초기화·삭제·소유권 변경·새 epoch 발급을 제안하거나 실행하지 않는다.
 - 게시 포인터와 참조 JSON의 해시는 확인하되 전체 스냅샷 의미 검증과 실제 서비스 읽기 성공을 대신하지 않는다. 기존 publisher와 서버 API가 최종 자료 계약을 검사한다.
+- 선택하지 않은 리뷰 자료와 유료 채팅은 `NOT_SELECTED`로 구분하며 파일 준비 실패로 세지 않는다. EDA의 `CONFIGURED_DB_NOT_CHECKED`는 설정 선택만 확인했다는 뜻이다. `eda_database_verified=false`를 유지하며 DB 뷰·권한·쿼리 결과·실측 자료 연결을 확인했다고 표시하지 않는다.
 - `NOT_PREPARED`와 개별 `MISSING`/`DISABLED` 상태를 구분해 표시한다. 종료 코드 `2`는 준비 미완료, `1`은 계약·무결성 실패다.
 - `plan`은 고정 인자 배열로 설정 준비·선택한 hash 고정 의존성의 다운로드/설치·JAR 실행 참조를 출력한다. shell 문자열을 조립하거나 명령을 실행하지 않는다. 출력된 JAR 참조도 배포 승인이나 자동 시작 명령이 아니다.
 

@@ -47,6 +47,37 @@ class OperatorBoundaryTests(unittest.TestCase):
         self.assertIn('YOUTOPIA_INSIGHT_CHAT_MODEL="gpt-6-luna"',output)
         self.output.unlink();del self.config['YOUTOPIA_CHAT_ENABLED']
         self.assertNotEqual(self.render().returncode,0)
+    def test_legacy_inputs_default_new_market_features_to_disabled(self):
+        for name in ('YOUTOPIA_EDA_ENABLED','YOUTOPIA_EDA_CHAT_ENABLED','YOUTOPIA_EDA_CHAT_MODEL'):
+            del self.config[name]
+        result=self.render();self.assertEqual(result.returncode,0)
+        output=self.output.read_text()
+        self.assertIn('YOUTOPIA_EDA_ENABLED="false"',output)
+        self.assertIn('YOUTOPIA_EDA_CHAT_ENABLED="false"',output)
+        self.assertIn('YOUTOPIA_EDA_CHAT_MODEL="gpt-6-luna"',output)
+    def test_market_chat_can_use_existing_budget_without_review_snapshots(self):
+        epoch='11111111-1111-4111-8111-111111111111'
+        secret='synthetic-market-key-never-real'
+        self.config.update(YOUTOPIA_EDA_ENABLED='true',YOUTOPIA_EDA_CHAT_ENABLED='true',
+            YOUTOPIA_CHAT_OPENAI_API_KEY=secret,YOUTOPIA_CHAT_BUDGET_EPOCH=epoch,
+            YOUTOPIA_CHAT_BUDGET_FILE='/var/lib/youtopia-app-chat/'+epoch+'.json')
+        self.assertEqual(self.config['YOUTOPIA_INSIGHTS_DIRECTORY'],'')
+        self.assertEqual(self.config['YOUTOPIA_INSIGHT_CHAT_ENABLED'],'false')
+        self.assertEqual(self.config['YOUTOPIA_CHAT_ENABLED'],'false')
+        result=self.render();self.assertEqual(result.returncode,0)
+        self.assertNotIn(secret,result.stdout+result.stderr)
+    def test_enabled_market_chat_requires_facts_key_and_existing_budget(self):
+        epoch='11111111-1111-4111-8111-111111111111'
+        self.config.update(YOUTOPIA_EDA_ENABLED='true',YOUTOPIA_EDA_CHAT_ENABLED='true',
+            YOUTOPIA_CHAT_OPENAI_API_KEY='synthetic-market-key-never-real',YOUTOPIA_CHAT_BUDGET_EPOCH=epoch,
+            YOUTOPIA_CHAT_BUDGET_FILE='/var/lib/youtopia-app-chat/'+epoch+'.json')
+        valid=dict(self.config)
+        for name,value in (('YOUTOPIA_EDA_ENABLED','false'),('YOUTOPIA_CHAT_OPENAI_API_KEY',''),
+                ('YOUTOPIA_CHAT_BUDGET_EPOCH',''),('YOUTOPIA_CHAT_BUDGET_FILE',''),
+                ('YOUTOPIA_EDA_CHAT_MODEL','provider/model'),('YOUTOPIA_EDA_ENABLED','yes')):
+            self.config=dict(valid);self.config[name]=value
+            result=self.render();self.assertNotEqual(result.returncode,0,name)
+            self.assertFalse(self.output.exists());self.assertNotIn('synthetic-market-key-never-real',result.stdout+result.stderr)
     def test_insight_chat_is_independent_of_introduction_and_uses_shared_budget(self):
         epoch='11111111-1111-4111-8111-111111111111'
         self.config.update(YOUTOPIA_INSIGHTS_DIRECTORY='/var/lib/youtopia-review-insights/exports',

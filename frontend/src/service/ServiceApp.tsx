@@ -24,6 +24,7 @@ import { ChatHistoryProvider } from "./ChatHistory";
 import { UserActivity } from "./Activity";
 import { GameAnalysisPage } from "./GameAnalysisPages";
 import { ReviewInsightsPage } from "./ReviewInsightsPage";
+import { MarketInsightsPage } from "./MarketInsightsPage";
 function RouteScrollReset() {
   const { pathname } = useLocation();
   useLayoutEffect(() => {
@@ -39,7 +40,7 @@ function loginDestination(kind: Identity["kind"], from: unknown) {
   catch { return home; }
   // Only registered destinations are eligible. Decode the path before checking
   // so encoded separators/dot segments cannot cross the account-realm boundary.
-  const publicPage = /^\/(?:dashboard|review-insights|games(?:\/steam:[1-9][0-9]{0,9}(?:\/(?:steam|youtube|reactions|keywords|events))?)?|charts\/(?:steam|youtube))\/?$/.test(path);
+  const publicPage = /^\/(?:dashboard|review-insights|market-insights|games(?:\/steam:[1-9][0-9]{0,9}(?:\/(?:steam|youtube|reactions|keywords|events))?)?|charts\/(?:steam|youtube))\/?$/.test(path);
   const memberPage = kind === "USER" && /^\/settings\/?$/.test(path);
   const adminPage = kind === "ADMIN" && /^\/admin(?:\/(?:analytics|(?:users|members)(?:\/[A-Za-z0-9_-]+)?))?\/?$/.test(path);
   return publicPage || memberPage || adminPage ? from : home;
@@ -73,7 +74,7 @@ function Login({
     </>
   );
 }
-function PublicShell(){const location=useLocation();return <><AppShell service/>{!/^\/review-insights\/?$/.test(location.pathname)&&<ChatPreparation/>}</>;}
+function PublicShell(){const location=useLocation();return <><AppShell service/>{!/^\/(?:review-insights|market-insights)\/?$/.test(location.pathname)&&<ChatPreparation/>}</>;}
 function Guard() {
   const session = useSession(),
     location = useLocation();
@@ -144,6 +145,7 @@ export function ServiceApp() {
                 <Route path="/dashboard" element={<GameListPage dashboard />} />
                 <Route path="/games" element={<GameListPage />} />
                 <Route path="/review-insights" element={<ReviewInsightsPage />} />
+                <Route path="/market-insights" element={<MarketInsightsPage />} />
                 <Route path="/games/:gameId" element={<GameDetailPage />} />
                 <Route
                   path="/games/:gameId/steam"

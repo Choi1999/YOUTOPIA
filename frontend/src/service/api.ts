@@ -250,10 +250,33 @@ export function errorText(error: unknown): string {
   );
 }
 export class ServiceApi {
+  private csrfInFlight?: Promise<{ token: string; headerName: string }>;
   constructor(
     private fetcher: typeof fetch = (...args) => fetch(...args),
     private timeoutMs = 10000,
   ) {}
+  private async csrfToken(signal: AbortSignal) {
+    signal.throwIfAborted();
+    // Login rotates the session and clears its CSRF token. The first activity
+    // heartbeat and form submission must not initialize two different tokens.
+    // Share only a pending acquisition, never cache a token across writes.
+    this.csrfInFlight ??= this.request<{ token: string; headerName: string }>(
+      "/api/v1/auth/csrf",
+    ).finally(() => { this.csrfInFlight = undefined; });
+    let abort!: () => void;
+    try {
+      return await Promise.race([
+        this.csrfInFlight,
+        new Promise<never>((_resolve, reject) => {
+          abort = () => reject(new DOMException("Request cancelled", "AbortError"));
+          signal.addEventListener("abort", abort, { once: true });
+          if (signal.aborted) abort();
+        }),
+      ]);
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
+  }
   async request<T>(
     path: string,
     options: {
@@ -280,10 +303,7 @@ export class ServiceApi {
         headers: Record<string, string> = { Accept: "application/json" };
       if (options.account) headers["X-Youtopia-Account"] = options.account;
       if (method !== "GET") {
-        const csrf = await this.request<{ token: string; headerName: string }>(
-          "/api/v1/auth/csrf",
-          { signal: controller.signal },
-        );
+        const csrf = await this.csrfToken(controller.signal);
         if (
           csrf.headerName !== "X-CSRF-TOKEN" ||
           typeof csrf.token !== "string" ||
@@ -293,6 +313,7 @@ export class ServiceApi {
         headers["X-CSRF-TOKEN"] = csrf.token;
         headers["Content-Type"] = "application/json";
       }
+      controller.signal.throwIfAborted();
       const response = await this.fetcher(path, {
         method,
         headers,

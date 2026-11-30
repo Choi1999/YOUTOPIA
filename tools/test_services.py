@@ -23,7 +23,8 @@ IMAGES = {
 }
 FIXTURES = [('postgres', '00-cluster.sql'), ('youtopia_auth_test', '10-accounts.sql'),
     ('youtopia_auth_test', '11-reporting.sql'), ('youtopia_control_test', '20-control.sql'),
-    ('youtopia_test', '30-observations.sql'), ('youtopia_source_test', '40-source-contract.sql')]
+    ('youtopia_test', '30-observations.sql'), ('youtopia_test', '35-market-eda.sql'),
+    ('youtopia_source_test', '40-source-contract.sql')]
 
 def fixture_fingerprint():
     digest = hashlib.sha256()

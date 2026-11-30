@@ -12,7 +12,9 @@ import sys
 from control_contract import validate_connection
 
 OPTIONAL_INSIGHTS_DEFAULTS = {'YOUTOPIA_INSIGHTS_DIRECTORY':'', 'YOUTOPIA_INSIGHT_CHAT_ENABLED':'false',
-                              'YOUTOPIA_INSIGHT_CHAT_MODEL':'gpt-6-luna'}
+                              'YOUTOPIA_INSIGHT_CHAT_MODEL':'gpt-6-luna',
+                              'YOUTOPIA_EDA_ENABLED':'false','YOUTOPIA_EDA_CHAT_ENABLED':'false',
+                              'YOUTOPIA_EDA_CHAT_MODEL':'gpt-6-luna'}
 
 ROLES = {'DATA':'ytp_app_data_ro', 'MEMBER':'ytp_app_member', 'ADMIN':'ytp_app_admin_auth',
          'AUDIT':'ytp_app_audit', 'EVENT':'ytp_app_event', 'DIRECTORY':'ytp_app_directory',
@@ -72,6 +74,12 @@ def validate(config, expected_keys):
     require(config['YOUTOPIA_CHAT_BUDGET_FILE'] == ('/var/lib/youtopia-app-chat/'+epoch+'.json' if epoch else ''), 'Budget receipt must be in the persistent chat state directory')
     require(not config['YOUTOPIA_CHAT_OPENAI_API_KEY'] or all(32<ord(c)<127 for c in config['YOUTOPIA_CHAT_OPENAI_API_KEY']), 'Invalid chat key format')
     require(config['YOUTOPIA_INSIGHT_CHAT_ENABLED'] in ('true','false'), 'Explicit insight chat flag required')
+    require(config['YOUTOPIA_EDA_ENABLED'] in ('true','false') and config['YOUTOPIA_EDA_CHAT_ENABLED'] in ('true','false'), 'Explicit EDA flags required')
+    require(bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}',config['YOUTOPIA_EDA_CHAT_MODEL'])), 'Invalid EDA chat model')
+    if config['YOUTOPIA_EDA_CHAT_ENABLED']=='true':
+        require(config['YOUTOPIA_EDA_ENABLED']=='true' and config['YOUTOPIA_ACCOUNTS_ENABLED']=='true', 'EDA chat requires EDA facts and existing accounts')
+        require(all(config[k] for k in ('YOUTOPIA_CHAT_OPENAI_API_KEY','YOUTOPIA_CHAT_BUDGET_EPOCH','YOUTOPIA_CHAT_BUDGET_FILE')),
+                'Enabled EDA chat requires the existing shared key and budget')
     require(bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}',config['YOUTOPIA_INSIGHT_CHAT_MODEL'])), 'Invalid insight chat model')
     directory=config['YOUTOPIA_INSIGHTS_DIRECTORY']
     if directory:
