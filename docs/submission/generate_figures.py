@@ -98,6 +98,70 @@ def benchmark(output):
     save(fig, output, "validation_parent24_common98")
 
 
+def full_benchmark(output):
+    order = [
+        "steamgauge_original", "steamgauge_frozen_head_human", "qwen3_4b_lora_human",
+        "openai_baseline", "openai_prompt", "gemini_prompt",
+    ]
+    selected = [row for row in rows("benchmark_validation.csv")
+                if row["comparison_group"] == "full_validation_99"
+                and row["split"] == "validation"
+                and row["scope"] == "parent_24"
+                and row["condition"] in order]
+    by_id = {row["condition"]: row for row in selected}
+    if len(selected) != len(order) or set(by_id) != set(order) or any(
+        row["attempted_reviews"] != "99" or row["scored_reviews"] != "99"
+        or float(row["coverage_percent"]) != 100 for row in selected
+    ):
+        raise ValueError("같은 전체 검증 99건과 형식 성공률100%의 여섯 조건만 그려야 합니다.")
+
+    labels = [
+        "SteamGauge · 원본", "SteamGauge · 인간 학습 분류층", "Qwen3-4B · 인간 QLoRA",
+        "OpenAI · 기본", "OpenAI · 프로젝트 지침", "Gemini · 프로젝트 지침",
+    ]
+    measures = [
+        ("precision_percent", "Precision · 정밀도", "#536b83"),
+        ("recall_percent", "Recall · 재현율", "#237d8d"),
+        ("micro_f1_percent", "Micro F1", "#2d5376"),
+    ]
+    values = {key: [float(by_id[condition][key]) for condition in order]
+              for key, _, _ in measures}
+    if any(not 0 <= value <= 100 for measure in values.values() for value in measure):
+        raise ValueError("지표는 유효한 0~100 백분율이어야 합니다.")
+
+    fig, axes = plt.subplots(1, 3, figsize=(13.5, 6.9), sharey=True)
+    for axis, (key, title, color) in zip(axes, measures):
+        bars = axis.barh(range(len(order)), values[key], height=.58, color=color)
+        axis.set_xlim(0, 100)
+        axis.set_xticks([0, 25, 50, 75, 100])
+        axis.set_xlabel("%")
+        axis.set_title(title, loc="left", fontsize=12, fontweight="bold", pad=14)
+        axis.xaxis.grid(True, color="#e7ebf0", zorder=0)
+        axis.set_axisbelow(True)
+        axis.spines[["top", "right", "left"]].set_visible(False)
+        axis.tick_params(axis="y", length=0, pad=10)
+        for bar, value in zip(bars, values[key]):
+            inside = value > 83
+            axis.text(value - 1.8 if inside else value + 1.8,
+                      bar.get_y() + bar.get_height() / 2, f"{value:.2f}%",
+                      va="center", ha="right" if inside else "left", fontsize=10,
+                      color="white" if inside else "#172b40", fontweight="bold")
+    axes[0].set_yticks(range(len(order)), labels)
+    axes[0].invert_yaxis()
+    fig.suptitle("전체 개발 검증 99건: 상위 분야·긍부정 비교", x=.025, ha="left",
+                 fontsize=18, fontweight="bold")
+    fig.text(.025, .895,
+             "12개 상위 분야 × 독립 긍정·부정  |  표시한 여섯 조건 모두 99/99건 성공",
+             fontsize=11)
+    fig.text(.025, .025,
+             "OpenAI: gpt-6-luna  ·  Gemini: gemini-3.5-flash-lite  ·  사용자 제공 서버 로그의 집계값 전사\n"
+             "반복 개발 검증이며 최종 시험 성능이 아닙니다. 공통 성공 98건 그림과 분모를 섞지 않습니다.\n"
+             "Qwen 원본 엄격 출력 계약은 형식 성공 0/99건입니다. 실패를 F1=0으로 치환하지 않고 이 그림에서 제외했습니다.",
+             fontsize=9, color="#536273")
+    fig.subplots_adjust(left=.25, right=.97, top=.79, bottom=.22, wspace=.22)
+    save(fig, output, "validation_parent24_full99")
+
+
 def pubg(output):
     by_window = {row["window"]: row for row in rows("pubg_observations.csv")}
     selected = [by_window[key] for key in ("previous_week", "event_week")]
@@ -159,8 +223,9 @@ def main():
     output = HERE / "figures"
     output.mkdir(exist_ok=True)
     benchmark(output)
+    full_benchmark(output)
     pubg(output)
-    print("집계 CSV로 발표 그림 2종의 SVG·PNG를 생성했습니다.")
+    print("집계 CSV로 발표 그림 3종의 SVG·PNG를 생성했습니다.")
 
 
 if __name__ == "__main__":

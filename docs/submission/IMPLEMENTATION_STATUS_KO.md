@@ -21,10 +21,10 @@
 | 기능 | 소스 근거 | 확인한 실행 상태 | 발표 표현 |
 |---|---|---|---|
 | 게임 탐색·Steam/YouTube 관측 조회 | 기존 웹 UI·조회 API와 [조회 기준](../GAME_LIST_FILTERS.md) | 메인 서버의 기존 버전 접근 가능을 사용자 확인 | ‘기존 관측 조회 서비스 운영, 신규 변경은 별도 제출 소스’ |
-| 태그 CCU EDA 읽기 | [`market`](../../src/main/java/com/youtopia/market/), [EDA 계약](../market-insights-v1-20261130.md) | 메인 DB에 4태그·21개 적격 게임 벤치마크 결과와 읽기 권한 확인; 새 UI 운영 반영 미확인 | ‘집계 결과를 읽는 API/UI 구현; 전체 태그 결과 완료 아님’ |
+| 태그 CCU EDA 읽기 | [`market`](../../src/main/java/com/youtopia/market/), [EDA 계약](../market-insights-v1-20261130.md), [보고된 4태그 요약](tag_eda_reported.csv) | 사용자 SQL 로그에서 run 3의 태그 요약 4행·벤치마크 21행(태그 간 게임 중복 가능)과 읽기 권한 확인; 원본 내보내기·새 UI 운영 반영 미확인 | ‘집계 결과를 읽는 API/UI 구현; 전체 태그 결과 완료 아님’ |
 | 한국어 Steam 리뷰 수집 | [`collect_steam_review_corpus.py`](../../tools/collect_steam_review_corpus.py) | PUBG 3,649건·격리 14행, 부분 수집 전달물 확인 | ‘공개 API 수집과 재개·정제·전달물 검사 실행’ |
 | 날짜별 리뷰량·비추천·문자열 관측 | [`summarize_review_issue_activity.py`](../../tools/summarize_review_issue_activity.py) | 실제 PUBG 관측 통계 생성 로그 확인 | ‘모델을 쓰지 않은 관측 통계’ |
-| 세부 항목 분류·모델 비교 | [보존 GPU 소스](../../gpu-source/), [평가표](benchmark_validation.csv) | V1/V2/cap5/API/공개 모델 검증 로그; Qwen 추가 학습 완료 미확인 | ‘개발 검증 비교 수행, 최종 모델 선정 중’ |
+| 세부 항목 분류·모델 비교 | [보존 GPU 소스](../../gpu-source/), [평가표](benchmark_validation.csv), [Qwen 학습 결과](QWEN_QLORA_RESULT_KO.md) | V1/V2/cap5/API/공개 모델 검증 로그; Qwen 인간 794건 QLoRA 1 epoch와 검증 99/99 완료, 상위 Micro F1 63.24% 보고 | ‘개발 검증 비교와 QLoRA 실행 완료, 최종 모델 선택·운영 게시 별도’ |
 | 메인→GPU 파일 전달·검사 | [`prepare_review_file_job.py`](../../tools/prepare_review_file_job.py) | 같은 PUBG 전달물의 GPU 검사 통과 로그 | ‘원문·수정본·기간·해시를 보존한 전달 검사 실행’ |
 | 선택 로컬 모델 일괄 판독 worker | [`run_review_analysis_job.py`](../../tools/run_review_analysis_job.py) | 소스·합성 회귀 검사; PUBG 3,649건 실제 모델 실행 완료 미확인 | ‘완료 모델 프로필을 받아 판독하는 worker 구현’ |
 | 메인 DB 원문·작업·결과 게시 | [`review_db_pipeline.py`](../../tools/review_db_pipeline.py), [DB 계약](../review-db-pipeline-v1-20261201.md) | 소스·로컬 검증; 새 `youtopia_review`의 운영 설치·반입 미확인 | ‘별도 스키마와 작업/결과 반입 경로 구현, 운영 적용 전’ |

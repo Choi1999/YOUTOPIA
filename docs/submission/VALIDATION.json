@@ -125,7 +125,7 @@
     }
   ],
   "not_established": [
-    "Current GPU QLoRA completion, quality or model selection",
+    "Independent original QLoRA report/weight verification, final model selection or production use",
     "Independent blind gold or final-test99 performance",
     "Updated production deployment, authenticated live chatbot acceptance or DB installation",
     "Deployable binary provenance and current packaged browser gate",
@@ -138,7 +138,7 @@
   "ml_snapshot_validation": "gpu-source/VALIDATION_CURRENT.json",
   "archive_verification": "Final clean-commit source files and SHA256 live in the external source-manifest.json; no self-referential hash is embedded here.",
   "previous_verification_at": "2026-12-01T08:07:12.210162+09:00",
-  "latest_change_scope": "Readability and concise internal naming in two review/market frontend pages and three Java chat service/controller files; repository-local skill, editor conventions and documentation. Model/frozen GPU sources, public contracts, test cases and dependencies unchanged.",
+  "latest_change_scope": "Readability and concise internal naming in two review/market frontend pages and three Java chat service/controller files; repository-local skill, editor conventions and documentation. Model/frozen GPU sources, public contracts, test cases and dependencies unchanged. Result documentation additionally transcribes the reported four-tag EDA run and completed Qwen human-only QLoRA validation; no training/inference/production/API work executed for this follow-up.",
   "clean_code_review": {
     "skill": ".agents/skills/clean-code/SKILL.md",
     "upstream_commit": "9dc56ec0f7bfa736d80e78f53e0d31d7692c2808",
@@ -147,5 +147,38 @@
     "naming_policy": "Concise role-based names; no mandatory word/length limit, no blanket camelCase for Python or external fields.",
     "formatter_or_linter_dependencies_added": false,
     "frozen_training_source_changed": false
+  },
+  "result_documentation_followup": {
+    "evidence_origin": "USER_SUPPLIED_SERVER_LOGS_NOT_INDEPENDENT_ORIGINAL_FILE_VERIFICATION",
+    "qwen_launch_exit_code_reported": 0,
+    "qwen_validation_successes_reported": 99,
+    "qwen_validation_planned": 99,
+    "qwen_parent_tp_fp_fn": [
+      43,
+      17,
+      33
+    ],
+    "qwen_leaf_tp_fp_fn": [
+      33,
+      32,
+      52
+    ],
+    "eda_tag_rows_reported": 4,
+    "eda_benchmark_rows_reported": 21,
+    "extra_gpu_training_or_inference_calls": 0,
+    "extra_paid_api_calls": 0,
+    "production_changes": false,
+    "local_checks": {
+      "qwen_tp_fp_fn_and_precision_recall_f1_exact_match": "PASS",
+      "qwen_csv_json_metric_consistency": "PASS",
+      "benchmark_rows": 32,
+      "eda_reported_tag_rows": 4,
+      "csv_json_and_figure_source_syntax": "PASS",
+      "new_99_review_figure": "Rendered and visually inspected; six complete 99/99 conditions only; existing four figure files unchanged",
+      "independent_document_and_metric_review": "PASS",
+      "relative_document_links_checked": 81,
+      "runtime_application_source_changed": false,
+      "frozen_gpu_source_changed": false
+    }
   }
 }

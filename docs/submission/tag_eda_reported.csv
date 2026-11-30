@@ -1,0 +1,5 @@
+﻿profile,run_id,tag_id,tag_name,state,eligible_games,paired_slots,change_percent,reported_slot_seconds,as_of,current_from,current_to,previous_from,source_coverage,mean_total_ccu,evidence_id
+recent-core-tags-7d-compare-v1,3,701,스포츠,READY,9,145,1.94,3600,,,,,,,eda-main-sql-log
+recent-core-tags-7d-compare-v1,3,4434,JRPG,NO_ELIGIBLE_GAMES,0,0,,3600,,,,,,,eda-main-sql-log
+recent-core-tags-7d-compare-v1,3,6730,PvE,READY,5,167,2.75,3600,,,,,,,eda-main-sql-log
+recent-core-tags-7d-compare-v1,3,12472,경영,READY,7,167,-11.16,3600,,,,,,,eda-main-sql-log

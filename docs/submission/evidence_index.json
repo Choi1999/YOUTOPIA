@@ -67,18 +67,96 @@
       ]
     },
     {
-      "id": "qwen-training-last-log",
+      "id": "qwen-training-completed-log",
       "origin": "user_supplied_chat_transcript",
-      "state": "COMPLETION_UNVERIFIED",
+      "state": "TRAINING_EVALUATION_AND_COMPARISON_COMPLETE_REPORTED",
       "run_location": "/data/youtopia-private/run-qwen3-4b-lora-human-20261201",
       "launch_log_location": "/data/youtopia-private/qwen-lora-human-launch-20261201/output.log",
-      "last_reported_reviews_completed": 664,
+      "last_reported_reviews_completed": 794,
       "reviews_total": 794,
       "epochs": 1,
-      "validation_result_available_here": false,
+      "validation_result_available_here": true,
       "notes": [
-        "후속 완료 결과를 받기 전에는 최종 모델로 선정하지 않는다.",
-        "학습 손실을 정확도나F1로 쓰지 않는다."
+        "후속 사용자 GPU 출력의 종료 코드0·검증99/99·완료 비교표를 전사했다.",
+        "서버 도구가 READY/report 해시 검사를 통과했다고 보고했으나 이 환경에서 원본 파일을 가져와 독립 재검증한 결과는 아니다.",
+        "세부146 Micro F1 44.00%와 상위24 63.24%를 구분한다.",
+        "원본 Qwen 엄격 형식 실패를 F1 0으로 채워 학습 향상폭을 만들지 않는다.",
+        "최종 모델 선택·운영 게시·비용 절감은 별도 확인한다."
+      ],
+      "previous_state": "COMPLETION_UNVERIFIED_AT_664_OF_794",
+      "copied_files": [
+        "benchmark_validation.csv",
+        "qwen_qlora_reported.json",
+        "QWEN_QLORA_RESULT_KO.md"
+      ],
+      "validation_reviews": 99,
+      "successful_validation_reviews": 99,
+      "launch_exit_code": 0,
+      "comparison_state": "COMPLETE",
+      "comparison_location": "/data/youtopia-private/qwen-analysis-finish-20261201/comparison",
+      "evaluation_ready_sha256_reported": "bd085942914ed6868d6475ce56eb2fb735cc745b9e188283706b6e2c57237669",
+      "evaluation_report_sha256_reported": "cf6211a252945c5fb0a5e0b048504a6b906458b206f90c1bcae4fb13fe4e88be",
+      "training_ready_sha256_reported": "f58f0cc03bed840b85f48a63e26cc326aa1b77f3beb9ed6f17ca1c0da7006d5d",
+      "independent_original_report_verification_here": false,
+      "final_test_opened_claimed": false,
+      "new_api_calls_for_evidence_collection": 0
+    },
+    {
+      "id": "eda-main-sql-log",
+      "origin": "user_supplied_sql_output_in_chat",
+      "machine_role": "MAIN",
+      "copied_files": [
+        "tag_eda_reported.csv"
+      ],
+      "database": "youtopia",
+      "schema": "youtopia_eda",
+      "profile": "recent-core-tags-7d-compare-v1",
+      "run_id": 3,
+      "source_views": [
+        "youtopia_eda.v_current_tag_summary",
+        "youtopia_eda.v_tag_run_summary",
+        "youtopia_eda.v_tag_run_benchmarks"
+      ],
+      "reported_fields": [
+        "tag_id",
+        "tag_name",
+        "run_id",
+        "state",
+        "eligible_games",
+        "paired_slots",
+        "change_percent"
+      ],
+      "tag_rows_reported": 4,
+      "benchmark_rows_reported": 21,
+      "distinct_games_reported": null,
+      "reported_slot_seconds": 3600,
+      "slot_seconds_origin": "user_statement_hourly_collection_not_reverified_from_saved_run",
+      "change_percent_definition": "100 * (paired_current_mean - paired_previous_mean) / paired_previous_mean",
+      "paired_slots_definition": "matching_relative_time_slots_available_in_both_periods",
+      "as_of": null,
+      "current_from": null,
+      "current_to": null,
+      "previous_from": null,
+      "source_coverage": null,
+      "mean_total_ccu": null,
+      "checks_performed_here": [
+        "transcribed_four_reported_tag_rows",
+        "CSV_and_JSON_syntax",
+        "local_document_links"
+      ],
+      "checks_not_performed_here": [
+        "fetch_database_export",
+        "verify_exact_window_and_as_of",
+        "verify_coverage_and_thresholds",
+        "inspect_21_benchmark_rows",
+        "recompute_change_percent_from_original_means",
+        "verify_saved_run_slot_seconds"
+      ],
+      "notes": [
+        "JRPG의 변화율은 미제공이며0%가 아니다.",
+        "벤치마크21행을 고유 게임21개로 바꾸지 않는다.",
+        "보고된 변화율은 현재 기간 전체 mean_total_ccu와 다른 대응 기간 평균 비교다.",
+        "정확한 기간·기준시각·coverage·원본 평균·게임별21행·계산 원본은 아직 확보하지 않았다."
       ]
     }
   ],

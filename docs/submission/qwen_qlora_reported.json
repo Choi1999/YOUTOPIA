@@ -1,0 +1,182 @@
+{
+  "schema": "youtopia.qwen-qlora.user-reported-result.v1",
+  "document_date_kst": "2026-12-01",
+  "evidence": {
+    "kind": "USER_PROVIDED_GPU_LOG_TRANSCRIPTION",
+    "description": "이 채팅에 제공된 GPU 실행 로그의 수치를 전사했다. 원본 READY/report/adapter 파일을 이 작업공간에서 독립적으로 읽고 검증한 결과가 아니다.",
+    "independent_artifact_verification": false,
+    "arithmetic_checks_performed": true,
+    "raw_reviews_or_gold_rows_included": false
+  },
+  "model": {
+    "id": "Qwen/Qwen3-4B-Instruct-2507",
+    "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+    "source_url": "https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507/tree/cdbee75f17c01a7cc42f958dc650907174af0554",
+    "condition": "qwen3_4b_lora_human",
+    "run_directory": "/data/youtopia-private/run-qwen3-4b-lora-human-20261201"
+  },
+  "reported_execution": {
+    "training_complete": true,
+    "validation_complete": true,
+    "finish_status": "COMPLETE",
+    "launch_exit_code": 0,
+    "mocked": false,
+    "synthetic": false,
+    "api_requests": 0,
+    "final_test_opened": false
+  },
+  "training": {
+    "method": "QLoRA",
+    "source": "HUMAN_REVIEWED_R3_TRAIN_ONLY",
+    "train_reviews": 794,
+    "epochs": 1,
+    "selected_epoch": 1,
+    "optimizer_steps": 100,
+    "trainable_parameters": 5898240,
+    "ai_silver_used": false,
+    "final_training_loss": null,
+    "training_duration_seconds": null,
+    "missing_fields_note": "최종 학습 손실과 소요 시간은 이번 제공 로그에 없어 채우지 않았다."
+  },
+  "evaluation": {
+    "split": "validation",
+    "reviews": 99,
+    "final_test_reviews_evaluated": 0,
+    "selection_scope": "반복 사용된 개발 검증 자료이며 독립 최종 시험 수치가 아니다.",
+    "decoding": "greedy",
+    "inference_dtype": "bfloat16 base + adapter",
+    "successful_reviews": 99,
+    "coverage": 1.0,
+    "leaf_146": {
+      "label_count": 146,
+      "reviews": 99,
+      "tp": 33,
+      "fp": 32,
+      "fn": 52,
+      "precision": 0.5076923076923077,
+      "recall": 0.38823529411764707,
+      "micro_f1": 0.44,
+      "macro_f1_all_labels_zero_division_0": 0.12393455098934551,
+      "macro_f1_supported": 0.3692743764172336,
+      "exact_match_reviews": 57,
+      "exact_match": 0.5757575757575758
+    },
+    "parent_24": {
+      "label_count": 24,
+      "reviews": 99,
+      "tp": 43,
+      "fp": 17,
+      "fn": 33,
+      "precision": 0.7166666666666667,
+      "recall": 0.5657894736842105,
+      "micro_f1": 0.6323529411764706,
+      "macro_f1_all_labels_zero_division_0": 0.506129926718162,
+      "macro_f1_supported": 0.6393220126966257,
+      "exact_match_reviews": 63,
+      "exact_match": 0.6363636363636364,
+      "predicted_labels": 60,
+      "predicted_labels_per_review": 0.6060606060606061
+    },
+    "macro_note": "전체 macro는 해당 출력 전체를 포함하고, supported macro는 검증 정답 지지도가 0인 라벨을 제외한다."
+  },
+  "no_aspect_diagnostics": {
+    "gold_no_aspect_reviews": 44,
+    "predicted_empty_reviews": 52,
+    "correct_empty_reviews": 41,
+    "gold_no_aspect_reviews_with_false_positive": 3,
+    "false_positive_labels_on_gold_no_aspect_reviews": 3,
+    "nonempty_gold_reviews_with_all_labels_missed": 11,
+    "terminology": "positive targets는 정답 라벨이 하나 이상 존재한다는 뜻이다. 긍정 감성 라벨만 뜻하지 않는다."
+  },
+  "reported_parent_diagnostics": [
+    {
+      "label": "CONTENT::부정",
+      "tp": 2,
+      "fp": 5,
+      "fn": 1,
+      "support": 3
+    },
+    {
+      "label": "GRAPHICS::부정",
+      "tp": 0,
+      "fp": 2,
+      "fn": 2,
+      "support": 2
+    },
+    {
+      "label": "STORY::부정",
+      "tp": 5,
+      "fp": 2,
+      "fn": 6,
+      "support": 11
+    },
+    {
+      "label": "USABILITY::부정",
+      "tp": 7,
+      "fp": 2,
+      "fn": 1,
+      "support": 8
+    },
+    {
+      "label": "GAMEPLAY::긍정",
+      "tp": 2,
+      "fp": 1,
+      "fn": 6,
+      "support": 8
+    },
+    {
+      "label": "GAMEPLAY::부정",
+      "tp": 5,
+      "fp": 1,
+      "fn": 6,
+      "support": 11
+    }
+  ],
+  "reference_comparisons": {
+    "scope": "PARENT_24",
+    "reviews_per_condition": 99,
+    "steamgauge_original": {
+      "tp": 43,
+      "fp": 28,
+      "fn": 33,
+      "precision": 0.6056338028169014,
+      "recall": 0.5657894736842105,
+      "micro_f1": 0.5850340136054422
+    },
+    "qwen_minus_steamgauge_micro_f1_percentage_points": 4.73189275710284,
+    "qwen_false_positives_fewer_than_steamgauge": 11,
+    "openai_baseline": {
+      "parent_micro_f1_reported_percent": 66.36,
+      "rounding": "reported to two decimal places",
+      "precision_reported_percent": 51.45,
+      "recall_reported_percent": 93.42
+    },
+    "gemini_prompt": {
+      "parent_micro_f1_reported_percent": 72.43,
+      "rounding": "reported to two decimal places",
+      "precision_reported_percent": 61.47,
+      "recall_reported_percent": 88.16
+    },
+    "cohort_note": "각99건 수치만 기록했다. 공통 성공98건 또는 형식 어댑터76건 결과를 이 표에 섞지 않는다."
+  },
+  "format_comparison": {
+    "public_qwen_strict_successes": 0,
+    "human_qlora_strict_successes": 99,
+    "reviews": 99,
+    "conclusion": "엄격 출력 계약 성공 범위의 개선은 확인됐다. 원본 엄격 결과에 유효한 F1이 없으므로 학습으로 F1이 63.24퍼센트포인트 개선됐다고 계산하지 않는다."
+  },
+  "artifact_hashes_reported": {
+    "evaluation_ready_sha256": "bd085942914ed6868d6475ce56eb2fb735cc745b9e188283706b6e2c57237669",
+    "evaluation_report_sha256": "cf6211a252945c5fb0a5e0b048504a6b906458b206f90c1bcae4fb13fe4e88be",
+    "adapter_sha256": "3f608474248df0e203bd1ede7d90efa61ab9bf8a25a58ebb4b60bc7a98de7632",
+    "training_ready_sha256": "f58f0cc03bed840b85f48a63e26cc326aa1b77f3beb9ed6f17ca1c0da7006d5d",
+    "run_sha256": "ae18c054e425bbb638d82b5e5de5e5b607dbc0436e9f0e6da1e2d27e42599b0f",
+    "dataset_sha256": "9e5e095d138dd63f9c1efbe8b6a9b6b6bcfe3c382cdf730b8612f2d5a0d4a52c"
+  },
+  "operational_status": {
+    "new_service_deployed": "NOT_CONFIRMED_BY_THIS_REPORT",
+    "production_review_snapshot_published": "NOT_CONFIRMED_BY_THIS_REPORT",
+    "completed_weight_files_independently_verified": false,
+    "model_selection": "NOT_DECIDED_BY_THIS_REPORT"
+  }
+}
