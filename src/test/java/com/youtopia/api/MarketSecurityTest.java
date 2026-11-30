@@ -75,7 +75,8 @@ class MarketSecurityTest {
         verify(access).require(any());verify(chat).readiness(OWNER);verifyNoInteractions(market);
     }
 
-    @ParameterizedTest @ValueSource(strings={"context","answers"})
+    @ParameterizedTest(name="anonymousAndMemberCannotPrepareOrGenerateEvenWithCsrf [{index}] route={0}")
+    @ValueSource(strings={"context","answers"})
     void anonymousAndMemberCannotPrepareOrGenerateEvenWithCsrf(String route)throws Exception {
         String body=route.equals("context")?CONTEXT:ANSWER;
         mvc.perform(post("/api/v1/market-insights/chat/"+route).with(csrf().asHeader())
@@ -85,7 +86,8 @@ class MarketSecurityTest {
         verifyNoInteractions(market,chat,access);
     }
 
-    @ParameterizedTest @ValueSource(strings={"context","answers"})
+    @ParameterizedTest(name="administratorPostStillRequiresCsrf [{index}] route={0}")
+    @ValueSource(strings={"context","answers"})
     void administratorPostStillRequiresCsrf(String route)throws Exception {
         mvc.perform(post("/api/v1/market-insights/chat/"+route).with(user("operator").roles("ADMIN"))
             .contentType("application/json").content(route.equals("context")?CONTEXT:ANSWER))
@@ -113,7 +115,8 @@ class MarketSecurityTest {
         verifyNoInteractions(market);verifyNoMoreInteractions(chat);
     }
 
-    @ParameterizedTest @ValueSource(strings={"/api/v1/market-insights/refresh","/api/v1/market-insights/runs"})
+    @ParameterizedTest(name="unknownRoutesAndWritesDoNotBecomePublicWithTheNewFeature [{index}] path={0}")
+    @ValueSource(strings={"/api/v1/market-insights/refresh","/api/v1/market-insights/runs"})
     void unknownRoutesAndWritesDoNotBecomePublicWithTheNewFeature(String path)throws Exception {
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
         mvc.perform(get(path).with(user("operator").roles("ADMIN"))).andExpect(status().isForbidden());
