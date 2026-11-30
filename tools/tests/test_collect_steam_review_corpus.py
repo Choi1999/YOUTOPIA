@@ -158,6 +158,27 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(result['apps'][0]['state'], 'PAGE_LIMIT')
         self.assertFalse(result['apps'][0]['createdOrderVerified'])
 
+    def test_historical_window_traverses_newer_pages_before_accepting_source(self):
+        other = self.root / 'historical'
+        c.prepare(other, [570], publication_since=c.instant(self.now - timedelta(days=100)),
+                  as_of=c.instant(self.now - timedelta(days=60)), utc_clock=lambda: self.now)
+        pages = {(570, '*'): self.page([self.item('1', days=1)], 'b'),
+                 (570, 'b'): self.page([self.item('2', days=2)], 'c'),
+                 (570, 'c'): self.page([self.item('3', days=3)], 'd'),
+                 (570, 'd'): self.page([self.item('4', days=4)], 'e'),
+                 (570, 'e'): self.page([self.item('5', days=70)], 'f'),
+                 (570, 'f'): self.page([self.item('6', days=110)], 'g')}
+        client = FakeClient(pages, lambda: self.now)
+        result = c.collect(other, client, utc_clock=lambda: self.now)
+        app = result['apps'][0]
+        self.assertEqual(len(client.calls), 6)
+        self.assertEqual(app['state'], 'WINDOW_BOUND_REACHED')
+        self.assertEqual(app['uniqueReviews'], 1)
+        self.assertEqual(app['coverage'], 'COMPLETE_FOR_QUERY')
+        out = self.root / 'historical-export'; c.export(other, out)
+        rows = [json.loads(line) for line in (out / 'reviews.jsonl').read_text().splitlines()]
+        self.assertEqual([row['reviewId'] for row in rows], ['5'])
+
     def test_cursor_cycles_are_partial_not_exhausted_or_infinite(self):
         result, client = self.collect({(570, '*'): self.page([self.item()], '*')})
         self.assertEqual(len(client.calls), 1)

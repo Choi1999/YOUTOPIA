@@ -344,7 +344,10 @@ def commit_page(db, config, app, payload, fetched_at, response_hash, collected_a
                     (appid, row['reviewId'], row['revisionSha256'], row['updatedAt'], row['collectedAt'], encoded))
         db.executemany('INSERT INTO quarantine VALUES (?,?,?,?,?)',
                        [(page_id, index, appid, reason, checksum) for index, reason, checksum in bad])
-        no_progress = app['no_progress'] + 1 if records and not new_revisions else 0
+        # A historical request must traverse newer pages before reaching its
+        # publication window. Those intentionally excluded rows are progress,
+        # not repeated in-window revisions. Cursor/page budgets still bound it.
+        no_progress = app['no_progress'] + 1 if records and not new_revisions and not outside else 0
         if state == 'RUNNING' and no_progress >= 3: state = 'NO_NEW_REVISION_PROGRESS'
         db.execute('''UPDATE app SET cursor=?,state=?,pages=pages+1,ordering_verified=?,last_created=?,
  no_progress=?,cursor_exhausted=?,error_code=NULL WHERE app_id=?''',
