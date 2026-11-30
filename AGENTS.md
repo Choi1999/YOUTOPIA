@@ -65,3 +65,14 @@ main server, changing live database objects, or interrupting ongoing GPU trainin
   claiming a deployable binary.
 - Use Korean user-facing documentation and updates. Explain implementation,
   execution status and limitations plainly, without exaggerated marketing claims.
+
+## Clean code and names
+
+Read `.agents/skills/clean-code/SKILL.md` for source cleanup and naming work.
+It adapts the pinned public reference to this repository. Prefer concise names
+that reveal their role; do not expand every variable into a long phrase or add
+redundant subsystem prefixes. Java/TypeScript use camelCase for locals/functions,
+PascalCase for types/components, and UPPER_SNAKE_CASE for constants. Python retains
+snake_case. Public JSON/DB/config fields and frozen runtime sources keep their
+existing identities. `.editorconfig` records whitespace conventions only; it is
+not a naming linter. Follow `docs/CLEAN_CODE_KO.md` for scope and verification.

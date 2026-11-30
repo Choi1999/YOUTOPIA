@@ -3,3 +3,5 @@ gradlew.bat text eol=crlf
 gradle/wrapper/gradle-wrapper.jar binary
 # Preserve the exact historical source bytes, including its original whitespace.
 gpu-source/** -text -whitespace
+.agents/skills/clean-code/UPSTREAM_SKILL.md -text -whitespace
+.agents/skills/clean-code/LICENSE -text -whitespace
