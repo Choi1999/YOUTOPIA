@@ -1,5 +1,9 @@
 # 한국어 리뷰의 작성일·수정일을 보존하는 커서 수집
 
+2026-12-01 v2: 폐기된 Store `/appreviews` 대신 공식 `IUserReviewsService/GetAppReviews/v1/`을 사용한다. 키 없는 HTTPS 요청의 `input_json`에 Recent=1, review_type All=0, purchase_type All=1, languages=[koreana]를 전달한다. 서버 날짜 필터의 끝은 포함 방식이므로 원천의 배타적 끝보다 1초 전으로 변환한다. 응답에는 `success`가 없으며 HTTP 성공과 페이지 계약을 검증한 뒤 내부 페이지 형식으로 변환한다. 원문·작성일·감성 등 리뷰 필드는 그대로 보존한다. 논리적 requestPolicy와 전달 스키마는 유지하고 collectorVersion·코드 SHA로 전송 구현을 구분한다. [공식 이전 안내](https://partner.steamgames.com/doc/webapi/IUserReviewsService#migrating).
+
+v1 작업은 코드 지문이 다르므로 덮어쓰거나 강제 재개하지 않는다. 이번 v1 실패는 0페이지였으며 별도 v2 폴더에서 새 수집을 시작한다. 기존 실패 기록과 GPU 학습·비교 대기는 유지한다.
+
 `collect_steam_review_corpus.py`는 기존200건 제한 수집기와 별도인 공개 Steam 리뷰 수집기다. 메인 서버에서 선정한 appId를 받아 페이지 커서를 이어가며, 원문·수정본·실제 수집 시각을 private SQLite 작업 일지에 저장한다. GPU·OpenAI·Gemini·Steam API 키를 사용하지 않는다. 공개 Steam 요청은 `collect` 명령을 명시적으로 실행할 때만 발생한다.
 
 최근 리뷰 수의 기준은 **작성일 `createdAt`**이다. 오래된 리뷰를 오늘 수집하거나 다시 분석해도 최근 작성 리뷰로 바꾸지 않는다. `updatedAt`은 원문 수정 시각, `fetchedAt`은 실제 응답을 받은 시각, `collectedAt`은 정제 관측을 저장하는 시각이다. UNIX seconds 정수만 원천 날짜로 받으며 잘못된 날짜·미래 날짜·수정일 역전은 격리한다. 현재 시각으로 보충하지 않는다.

@@ -215,16 +215,47 @@ class CorpusTests(unittest.TestCase):
 
     def test_source_request_encodes_cursor_and_explicit_complete_query_parameters(self):
         seen = []; tick = [0.]; sleeps = []
-        def transport(url, timeout): seen.append(url); return self.page([])
+        def transport(url, timeout):
+            seen.append(url)
+            return {'response': {'query_summary': {}, 'reviews': [], 'cursor': 'next'}}
         def sleep(value): sleeps.append(value); tick[0] += value
         client = c.SteamClient(transport=transport, clock=lambda: tick[0], sleeper=sleep, utc_clock=lambda: self.now)
         cursor = 'strange+/= cursor&한글'
         client.page(570, cursor); client.page(570, cursor)
-        params = parse_qs(urlparse(seen[0]).query)
-        self.assertEqual(params['cursor'], [cursor]); self.assertEqual(params['language'], ['koreana'])
-        self.assertEqual(params['review_type'], ['all']); self.assertEqual(params['purchase_type'], ['all'])
-        self.assertEqual(params['num_per_page'], ['100']); self.assertEqual(params['filter'], ['recent'])
-        self.assertEqual(params['filter_offtopic_activity'], ['0']); self.assertGreaterEqual(sum(sleeps), 1)
+        self.assertEqual(urlparse(seen[0]).netloc, 'api.steampowered.com')
+        self.assertEqual(urlparse(seen[0]).path, '/IUserReviewsService/GetAppReviews/v1/')
+        query = parse_qs(urlparse(seen[0]).query)
+        self.assertEqual(set(query), {'input_json'})
+        params = json.loads(query['input_json'][0])
+        self.assertEqual(params['cursor'], cursor); self.assertEqual(params['languages'], ['koreana'])
+        self.assertEqual(params['appid'], 570)
+        self.assertEqual(params['review_type'], 0); self.assertEqual(params['purchase_type'], 1)
+        self.assertEqual(params['num_per_page'], 100); self.assertEqual(params['filter'], 1)
+        self.assertIs(params['filter_offtopic_activity'], False); self.assertGreaterEqual(sum(sleeps), 1)
+
+    def test_service_date_filter_preserves_half_open_source_window(self):
+        seen=[]
+        def transport(url, timeout):
+            seen.append(url)
+            return {'response': {'query_summary': {}, 'reviews': [self.item()], 'cursor': 'next'}}
+        lower='2026-08-31T15:00:00Z'; upper='2026-10-07T15:00:00Z'
+        client=c.SteamClient(transport=transport,publication_since=lower,as_of=upper)
+        page, _, _=client.page(578080,'*')
+        params=json.loads(parse_qs(urlparse(seen[0]).query)['input_json'][0])
+        self.assertEqual(params['date_range_start'],int(c.utc(lower).timestamp()))
+        self.assertEqual(params['date_range_end'],int(c.utc(upper).timestamp())-1)
+        self.assertEqual(page['success'],1)
+        self.assertEqual(page['reviews'][0]['review'],self.item()['review'])
+
+    def test_empty_service_envelope_or_legacy_success_cannot_certify_zero(self):
+        for data in ({}, {'response': {}}, {'response': {'success':1,'query_summary':{},'cursor':'n','reviews':[]}}):
+            with self.subTest(data=data), self.assertRaisesRegex(ValueError,'PAGE_CONTRACT'):
+                c.SteamClient(transport=lambda *_:data).page(578080,'*')
+
+    def test_service_default_empty_review_array_needs_valid_page_metadata(self):
+        data={'response':{'query_summary':{},'cursor':'n','total_matching':0}}
+        page,_,_=c.SteamClient(transport=lambda *_:data).page(578080,'*')
+        self.assertEqual(page['reviews'],[])
 
     def test_transient_retry_is_bounded_and_contract_errors_are_not_retried(self):
         calls=[];tick=[0.]

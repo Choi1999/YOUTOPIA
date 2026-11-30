@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 TOOLS=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-ROOT=/srv/youtopia-data/pubg-review-issue-20261201
+ROOT=/srv/youtopia-data/pubg-review-issue-v2-20261201
 CORPUS="$ROOT/corpus"
 SINCE=2026-08-31T15:00:00Z
 BEFORE=2026-10-07T15:00:00Z

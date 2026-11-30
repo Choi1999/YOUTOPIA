@@ -129,7 +129,7 @@ def check_corpus(folder):
             or ready!={'schema':CORPUS_SCHEMA,'manifestSha256':file_hash(folder/'manifest.json')}
             or manifest.get('requestPolicy')!=collector.REQUEST_POLICY
             or manifest.get('revisionHashFields')!=list(collector.REVISION_FIELDS)
-            or manifest.get('collectorVersion')!='steam-korean-cursor-v1'
+            or manifest.get('collectorVersion')!='steam-korean-service-v2'
             or manifest.get('collectorCodeSha256')!=digest(Path(collector.__file__).read_bytes())
             or manifest.get('atomicSourceSnapshot') is not False or manifest.get('apiKeyUsed') is not False
             or manifest.get('gpuUsed') is not False): raise ValueError('SEALED_COMPATIBLE_COLLECTOR_EXPORT_REQUIRED')

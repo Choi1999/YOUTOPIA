@@ -140,7 +140,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def public_http(url, timeout):
-    if not re.fullmatch(r'https://store\.steampowered\.com/appreviews/[0-9]+\?.+', url):
+    if not re.fullmatch(r'https://api\.steampowered\.com/IUserReviewsService/GetAppReviews/v1/\?input_json=.+', url):
         raise ValueError('PUBLIC_STEAM_ENDPOINT_REQUIRED')
     opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
     request = Request(url, headers={'User-Agent': 'YOUTOPIA-Review-Corpus/1.0', 'Accept': 'application/json'})
@@ -153,28 +153,39 @@ def public_http(url, timeout):
 
 class SteamClient:
     def __init__(self, transport=public_http, clock=time.monotonic, sleeper=time.sleep, utc_clock=now,
-                 timeout=10, interval=1., attempts=3):
+                 timeout=10, interval=1., attempts=3, publication_since=None, as_of=None):
         if (type(timeout) is not int or not 1 <= timeout <= 30 or type(attempts) is not int
                 or not 1 <= attempts <= 3 or not math.isfinite(interval) or interval < 1):
             raise ValueError('BOUNDED_PUBLIC_REQUEST_SETTINGS_REQUIRED')
         self.transport, self.clock, self.sleep, self.utc_clock = transport, clock, sleeper, utc_clock
         self.timeout, self.interval, self.attempts, self.last = timeout, interval, attempts, None
+        self.publication_since, self.as_of = publication_since, as_of
 
     def page(self, appid, cursor):
         app_id(appid)
         if not isinstance(cursor, str) or not cursor or len(cursor) > 8192:
             raise ValueError('BOUNDED_STEAM_CURSOR_REQUIRED')
-        params = {'json': 1, **REQUEST_POLICY, 'cursor': cursor}
-        url = 'https://store.steampowered.com/appreviews/%d?%s' % (appid, urlencode(params))
+        params = {'appid': appid, 'filter': 1, 'languages': ['koreana'], 'num_per_page': 100,
+                  'review_type': 0, 'purchase_type': 1, 'filter_offtopic_activity': False, 'cursor': cursor}
+        if self.as_of is not None:
+            params['date_range_start'] = math.ceil(utc(self.publication_since).timestamp()) if self.publication_since else 0
+            params['date_range_end'] = math.ceil(utc(self.as_of).timestamp()) - 1
+        url = 'https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?' + urlencode({'input_json': canonical(params)})
         for attempt in range(self.attempts):
             if self.last is not None:
                 self.sleep(max(0, self.interval - (self.clock() - self.last)))
             self.last = self.clock()
             try:
-                result = self.transport(url, self.timeout)
-                if (not isinstance(result, dict) or type(result.get('success')) is not int or result['success'] != 1
-                        or not isinstance(result.get('reviews'), list) or len(result['reviews']) > 100):
+                payload = self.transport(url, self.timeout)
+                result = payload.get('response', payload) if isinstance(payload, dict) else None
+                if (not isinstance(result, dict) or 'success' in result
+                        or not isinstance(result.get('query_summary'), dict)
+                        or not isinstance(result.get('cursor'), str)
+                        or not isinstance(result.get('reviews', []), list) or len(result.get('reviews', [])) > 100):
                     raise ValueError('INVALID_STEAM_PAGE_CONTRACT')
+                # The service API has no success field. An HTTP-successful,
+                # validated service page is adapted to the internal page shape.
+                result = {**result, 'reviews': result.get('reviews', []), 'success': 1}
                 fetched = instant(self.utc_clock())
                 return result, fetched, source_digest(result)
             except HTTPError as exc:
@@ -226,7 +237,7 @@ def prepare(root, app_ids, publication_since=None, as_of=None, utc_clock=now):
               'publicationSince': instant(lower) if lower else None, 'publicationBefore': instant(upper),
               'requestPolicy': REQUEST_POLICY, 'atomicSourceSnapshot': False,
               'revisionHashFields': list(REVISION_FIELDS), 'timestampUnit': 'unix_seconds',
-              'collectorVersion': 'steam-korean-cursor-v1',
+              'collectorVersion': 'steam-korean-service-v2',
               'collectorCodeSha256': digest(Path(__file__).read_bytes())}
     root.mkdir(parents=True, mode=0o700)
     write_new(root / 'collection.json', config)
@@ -363,7 +374,7 @@ def collect(root, client=None, max_pages_per_app=1000, review_budget_per_app=100
     if (type(max_pages_per_app) is not int or not 1 <= max_pages_per_app <= 10000
             or type(review_budget_per_app) is not int or not 1 <= review_budget_per_app <= 1000000):
         raise ValueError('BOUNDED_COLLECTION_BUDGET_REQUIRED')
-    config = configuration(root); client = client or SteamClient()
+    config = configuration(root); client = client or SteamClient(publication_since=config['publicationSince'], as_of=config['publicationBefore'])
     with collection_lock(root), database(root) as db:
         for appid in config['appIds']:
             initial = db.execute('SELECT * FROM app WHERE app_id=?', (appid,)).fetchone()
