@@ -1,0 +1,14 @@
+{
+  "quality_floor": null,
+  "monthly_review_counts": [1000, 10000, 100000, 1000000],
+  "local_models": {
+    "pair_v2": {
+      "monthly_incremental_fixed_usd": null,
+      "monthly_amortized_training_labeling_update_usd": null,
+      "variable_usd_per_review": null,
+      "variable_cost_measured": false,
+      "fallback_rate": null,
+      "fallback_rate_measured": false
+    }
+  }
+}

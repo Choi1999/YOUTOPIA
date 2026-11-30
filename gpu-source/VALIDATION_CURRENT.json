@@ -1,0 +1,51 @@
+{
+  "schema": "youtopia.public-ml-submission-validation.v1",
+  "date_kst": "2026-12-01",
+  "status": "PASS",
+  "test_working_directory": "gpu-source/YOUTOPIA_Review_Experiments_20261201",
+  "tests": [
+    {
+      "suite": "ml/reviews/tests",
+      "count": 176,
+      "seconds": 38.821,
+      "status": "PASS",
+      "command": "python -B -m unittest discover -s ml/reviews/tests -v",
+      "log_sha256": "5a6e30da36130ad072e5963e8040d2c7c82c993faac4de415bd059ee003f534f"
+    },
+    {
+      "suite": "tools/tests",
+      "count": 268,
+      "seconds": 83.683,
+      "status": "PASS",
+      "command": "python -B -m unittest discover -s tools/tests -v",
+      "log_sha256": "38ce6f21af6e3d8ffca53c1471acfd5098778c265afcbf39e484568d8c973cc5"
+    }
+  ],
+  "total_tests": 444,
+  "environment": {
+    "python": "3.12.14",
+    "packages": {
+      "torch": "2.15.0+cpu",
+      "transformers": "4.57.6",
+      "numpy": "2.3.5",
+      "scikit-learn": "1.8.0"
+    }
+  },
+  "syntax": {
+    "python_ast_files": 143,
+    "bash_syntax_files": 14,
+    "status": "PASS"
+  },
+  "new_gpu_training": false,
+  "public_models_loaded": false,
+  "paid_api_calls": 0,
+  "production_changes": false,
+  "user_gold_evaluated": false,
+  "final_test_opened": false,
+  "resolved_packaging_gap": "API comparison test depended on a public synthetic diagnostic fixture test omitted from historical ZIPs; copied unchanged, then reran complete tools suite",
+  "limitations": [
+    "합성 CPU 검사이며 실제 GPU 학습·실제 검증 데이터 성능을 대체하지 않는다.",
+    "별도 모델·검수 데이터·비공개 입력은 소스 밖에 보관한다.",
+    "원격 Qwen LoRA 완료와 최종 선택 모델은 이 코드 검사로 확정하지 않는다."
+  ]
+}

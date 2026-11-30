@@ -1,3 +1,5 @@
+> 과거 pair 직접 수집·파일 게시 경로의 기록이다. 2026-12-01 신규 수집에는 [현재 수집기](REVIEW_CORPUS_COLLECTION_KO.md)와 [파일 분석 작업](REVIEW_FILE_ANALYZER_KO.md)을 우선한다. 기존 Steam store appreviews 경로는 변경되었으며 이 문서의 과거 직접 수집 예시를 현재 동작 검증으로 해석하지 않는다.
+
 # GPU 리뷰 추론 결과를 서비스 서버로 전달하기
 
 이 도구는 기존에 저장한 모델로 새 Steam 리뷰를 **추론**하고, 파일 저장소를 통해 Spring 서비스에 전달한다. 기존 수집 DB·학습 데이터·분할·모델 가중치를 바꾸지 않는다. 제출용 첫 연결은 PostgreSQL 결과 저장이 아니라 private immutable JSON snapshot 저장소다. 해시 검증은 전달 중 파일 변경을 검사하며, 예측의 정확성이나 원문의 대표성을 보증하지 않는다.

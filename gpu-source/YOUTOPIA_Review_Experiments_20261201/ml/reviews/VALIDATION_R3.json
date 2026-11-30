@@ -1,0 +1,142 @@
+{
+  "date_kst": "2026-11-29",
+  "base_commit": "49652cee779ef0338965c3495eb0fd78eb244072",
+  "local_branch": "codex/review-training-r3-20261128",
+  "taxonomy_version": "v0.6",
+  "guideline_version": "v1.3.2",
+  "tests": {
+    "passed": 156,
+    "failed": 0,
+    "scope": "Offline synthetic regression: 148 existing checks plus 8 sparse-training checks; staged baseline/full, train-only weights, expanded thresholds, checkpoint selection, old-profile rejection, save/reload and mocked providers",
+    "additional_focused_r3_tests_passed": 19
+  },
+  "actual_r3_import": {
+    "api_requests": 0,
+    "excluded": 8,
+    "exported": 992,
+    "game_counts": {
+      "test": 17,
+      "train": 140,
+      "validation": 17
+    },
+    "inventory": 1000,
+    "max_review_tokens": 862,
+    "new_human_approvals": 0,
+    "reviews_requiring_windows": 1,
+    "source_splits_preserved": true,
+    "split_counts": {
+      "test": 99,
+      "train": 794,
+      "validation": 99
+    },
+    "status": "PASS",
+    "training_executed": false,
+    "window_policy": {
+      "loss_unit": "complete_review",
+      "max_tokens": 512,
+      "overlap_tokens": 64,
+      "pooling": "elementwise_max_logits",
+      "truncate": false,
+      "version": "review-token-windows-v1"
+    }
+  },
+  "pinned_encoder_window_forward": {
+    "accuracy_evaluated": false,
+    "classifier_head_trained": false,
+    "device": "cpu",
+    "final_test_used": false,
+    "finite_outputs": true,
+    "gpu_execution": false,
+    "output_shape": [
+      1,
+      146
+    ],
+    "parameters_updated": false,
+    "purpose": "PINNED_ENCODER_WINDOW_FORWARD_ONLY",
+    "source_review_tokens": 862,
+    "status": "PASS",
+    "window_limit": 512
+  },
+  "gpu_training_executed": true,
+  "real_model_accuracy_evaluated": true,
+  "paid_api_requests": 0,
+  "production_changes": false,
+  "raw_reviews_in_code_archive": false,
+  "model_weights_in_code_archive": false,
+  "remote_git_push_performed": false,
+  "gpu_stage_status": "ORIGINAL_GPU_BASELINE_COMPLETE_ALL_EMPTY_SPARSE_FIX_GPU_NOT_RUN",
+  "gpu_host_evidence": {
+    "source": "user pasted GPU-host logs; not an execution in this workspace",
+    "gpu": "NVIDIA L4",
+    "torch": "2.15.0+cu132",
+    "torch_cuda_runtime": "13.2",
+    "cuda_available": true,
+    "finite_cuda_matrix_multiplication": true,
+    "pip_check": "No broken requirements found.",
+    "nlp_training_executed": true,
+    "validation_scope": "Original unweighted baseline only; three validation Macro-F1 values were zero"
+  },
+  "plan_audit": {
+    "prior_delivered_code_sha256": "36ea5778f93cc23e7676c706fb0f3fd51702d26177611445bb4535391dc555e6",
+    "baseline_condition_previously_implemented": true,
+    "baseline_stage_previously_separate": false,
+    "stage_sequence": [
+      "prepare",
+      "check",
+      "baseline",
+      "train",
+      "evaluate",
+      "compare"
+    ],
+    "baseline_checkpoint_reuse_tested": true,
+    "full_independent_base_initialization_tested": true,
+    "validation_errors_saved_and_reload_checked": true,
+    "actual_r3_prepare_rechecked": "PASS",
+    "actual_r3_offline_readiness": "READY_OFFLINE_INPUTS",
+    "actual_r3_skipped_baseline_blocked": true,
+    "actual_r3_training_executed": false,
+    "gpu_code_automatically_updated": false
+  },
+  "real_final_test_evaluated": false,
+  "sparse_fix": {
+    "profile": "review-sparse-training-v1",
+    "run_schema": "review-r3-local-run-v3",
+    "gold_splits_labels_changed": false,
+    "previous_gpu_baseline": {
+      "three_conditions_complete": true,
+      "all_validation_predictions_empty_at_selected_threshold": true,
+      "micro_f1": 0.0,
+      "full_finetuning_started": false,
+      "final_test_opened": false
+    },
+    "training_positive_labels": 1005,
+    "validation_positive_labels": 85,
+    "unknown_train_labels": 0,
+    "actual_cpu_tfidf_validation": {
+      "diagnostics": {
+        "all_empty_with_positive_gold": false,
+        "false_positive_labels": 85,
+        "maximum_score": 0.6315424529316859,
+        "no_true_positives_with_positive_gold": false,
+        "positive_gold_labels": 85,
+        "predicted_labels": 107,
+        "true_positive_labels": 22
+      },
+      "macro_all": 0.061296128536782984,
+      "macro_supported": 0.18263744421163908,
+      "micro": 0.22916666666666666,
+      "profile": "review-sparse-training-v1",
+      "purpose": "Actual train794/validation99 CPU TF-IDF verification; no final test",
+      "test_used": false,
+      "threshold": 0.3,
+      "training_positive_targets": 1005
+    },
+    "actual_cpu_tfidf_reload": "PASS; metrics identical on 99 validation rows",
+    "new_neural_gpu_training_executed": false,
+    "new_full_finetuning_executed": false,
+    "final_test_evaluated": false,
+    "old_artifacts_overwritten": false,
+    "gpu_code_automatically_updated": false,
+    "limitations": "Sparse-label correction is an experimental configuration, not a guaranteed accuracy improvement. Validation F1 is not final-test performance."
+  }
+}

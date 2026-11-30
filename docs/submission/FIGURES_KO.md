@@ -1,0 +1,16 @@
+# 발표용 집계 그림
+
+[generate_figures.py](generate_figures.py)는 이 폴더의 공개 집계 CSV만 읽는다. 서버·DB·외부 API·학습 정답·원문에 접근하지 않는다. Python에 Matplotlib과 한국어 글꼴이 있는 환경에서 다음 명령으로 SVG·PNG를 다시 만든다.
+
+```bash
+python3 docs/submission/generate_figures.py
+```
+
+자동으로 글꼴을 찾지 못하면 `--font /실제/한국어글꼴파일`을 지정한다. 설치된 글꼴과 Matplotlib 버전에 따라 렌더링 바이트는 달라질 수 있다. 수치 출처는 CSV와 [증거 목록](evidence_index.json)을 기준으로 확인한다.
+
+| 그림 | PNG | SVG | 발표 캡션 |
+|---|---|---|---|
+| 동일 검증 표본 모델 비교 | [PNG](figures/validation_parent24_common98.png) | [SVG](figures/validation_parent24_common98.svg) | 개발 검증 공통 성공 98건의 상위 분야·긍부정 Micro F1. 최종 시험 성능이 아님. |
+| PUBG 주간 관측값 | [PNG](figures/pubg_observed_weeks.png) | [SVG](figures/pubg_observed_weeks.svg) | 부분 수집된 한국어 리뷰의 최초 작성일별 건수와 현재 수집본의 Steam 비추천 비율. 사건 인과·전체 변화율·모델 성능이 아님. |
+
+슬라이드에 그림을 넣을 때 제목·분모·부분 수집 문구를 함께 보존한다. 98건 그림에 99건 SteamGauge 수치나 76건 Qwen 어댑터 수치를 추가하여 같은 표본 비교로 만들지 않는다. PUBG 비추천 상태를 모델이 판독한 부정 감성으로 바꾸어 설명하지 않는다.

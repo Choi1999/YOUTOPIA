@@ -1,0 +1,135 @@
+{
+  "schema": "youtopia.submission-evidence-index.v1",
+  "as_of_kst_date": "2026-12-01",
+  "default_result_status": "USER_SUPPLIED_SERVER_LOG_TRANSCRIPTION_NOT_INDEPENDENT_REPORT_VERIFICATION",
+  "raw_reviews_included": false,
+  "review_ids_included": false,
+  "gold_rows_included": false,
+  "credentials_included": false,
+  "result_artifacts": [
+    {
+      "id": "gpu-server-logs",
+      "origin": "user_supplied_chat_transcript",
+      "machine_role": "GPU",
+      "copied_files": [
+        "benchmark_validation.csv"
+      ],
+      "server_report_locations": [
+        "/data/youtopia-private/parent-score-20261130-175532-215187KST",
+        "/data/youtopia-private/parent-api-comparison-20261201-000810-536898KST",
+        "/data/youtopia-private/qwen-format-adapter-20261201-021826-289468KST"
+      ],
+      "checks_performed_here": [
+        "transcribed_rounded_aggregate_counts_and_rates",
+        "CSV_cohort_and_metric_consistency"
+      ],
+      "checks_not_performed_here": [
+        "fetch_original_server_reports",
+        "independent_hash_verification_of_original_reports",
+        "repeat_GPU_inference",
+        "new_paid_API_calls",
+        "final_test_evaluation"
+      ],
+      "scope": "development_validation_only",
+      "final_test_opened_claimed": false,
+      "notes": [
+        "99/98/76개 표본의 분모와 형식 성공률을 구분한다.",
+        "빈 성능 셀은0점이나0비용이 아니다."
+      ]
+    },
+    {
+      "id": "pubg-main-server-logs",
+      "origin": "user_supplied_chat_transcript",
+      "machine_role": "MAIN_PLUS_GPU_CORPUS_CHECK",
+      "copied_files": [
+        "pubg_observations.csv"
+      ],
+      "server_statistics_location": "/srv/youtopia-data/pubg-review-issue-v2-20261201/prepare-20261130T192839Z-1753179/statistics-20261130T200045579496Z",
+      "server_source_manifest_sha256": "90d2067ebb75c3f7d6aaef0da46386e40d05b5bf9ed7eb8ff46577ee08a6d6d4",
+      "server_source_rows_reported": 3649,
+      "server_quarantine_rows_reported": 14,
+      "source_coverage": "PARTIAL",
+      "comparison_state": "PARTIAL_SOURCE",
+      "checks_performed_here": [
+        "transcribed_aggregate_counts_and_rates",
+        "CSV_rate_consistency"
+      ],
+      "checks_not_performed_here": [
+        "fetch_original_corpus",
+        "inspect_raw_reviews",
+        "independent_hash_verification_of_original_reports",
+        "verify_keyword_set_from_original_report",
+        "selected_model_inference_on_corpus"
+      ],
+      "notes": [
+        "현재 수집한 추천값을 최초 작성일별로 묶었다.",
+        "문자열 언급은 의미적 관련성이나 사건 인과를 확정하지 않는다."
+      ]
+    },
+    {
+      "id": "qwen-training-last-log",
+      "origin": "user_supplied_chat_transcript",
+      "state": "COMPLETION_UNVERIFIED",
+      "run_location": "/data/youtopia-private/run-qwen3-4b-lora-human-20261201",
+      "launch_log_location": "/data/youtopia-private/qwen-lora-human-launch-20261201/output.log",
+      "last_reported_reviews_completed": 664,
+      "reviews_total": 794,
+      "epochs": 1,
+      "validation_result_available_here": false,
+      "notes": [
+        "후속 완료 결과를 받기 전에는 최종 모델로 선정하지 않는다.",
+        "학습 손실을 정확도나F1로 쓰지 않는다."
+      ]
+    }
+  ],
+  "source_references": [
+    {
+      "id": "canonical-rules",
+      "path": "../../gpu-source/canonical-reference-v1.3.2/SOURCE.json",
+      "upstream_commit": "25ececc36b926e7d37d06ca89c0cc66cbeca7849",
+      "taxonomy_version": "v0.6",
+      "guideline_version": "v1.3.2"
+    },
+    {
+      "id": "source-context-contract",
+      "path": "../insight-source-context-v2-20261130.md"
+    },
+    {
+      "id": "publication-dates-and-db",
+      "path": "../REVIEW_DATE_PIPELINE_KO.md"
+    },
+    {
+      "id": "issue-statistics-code",
+      "path": "../../tools/summarize_review_issue_activity.py"
+    },
+    {
+      "id": "file-corpus-validation-code",
+      "path": "../../tools/prepare_review_file_job.py"
+    },
+    {
+      "id": "model-worker-code",
+      "path": "../../tools/run_review_analysis_job.py"
+    }
+  ],
+  "external_context_references": [
+    {
+      "url": "https://partner.steamgames.com/doc/webapi/IUserReviewsService#migrating",
+      "purpose": "Steam 리뷰 API 이관 문서; 구현의 endpoint변경 근거"
+    },
+    {
+      "url": "https://www.yna.co.kr/view/AKR20260920046351017",
+      "purpose": "사건 시점 확인용 외부 보도; 리뷰 변화의 인과 증명 아님"
+    },
+    {
+      "url": "https://www.hankyung.com/article/202609229775i",
+      "purpose": "관련 시점 확인용 외부 보도; 팀해체/철수 인과의 자체 검증 근거 아님"
+    }
+  ],
+  "release_status": {
+    "local_submission_source_is_production_deployment": false,
+    "production_release_last_reported": "01503885e24d3320f131ea17250748677e904a30",
+    "review_db_production_installation_verified_here": false,
+    "new_chat_production_provider_answer_verified_here": false,
+    "local_API_cost_savings_proven": false
+  }
+}

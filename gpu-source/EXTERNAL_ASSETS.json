@@ -1,0 +1,63 @@
+{
+  "schema": "youtopia.external-ml-assets.v1",
+  "date_kst": "2026-12-01",
+  "weights_included": false,
+  "training_data_included": false,
+  "assets": [
+    {
+      "id": "Qwen/Qwen3-4B-Instruct-2507",
+      "kind": "model",
+      "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+      "url": "https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507",
+      "license": "Apache-2.0",
+      "license_evidence_status": "LOCAL_MODEL_METADATA",
+      "local_evidence_sha256": "ed630b7188276e35550bedea1acc42efe4b1401c9d02fc66042c4fc578efb956",
+      "license_url": "https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507/blob/main/LICENSE"
+    },
+    {
+      "id": "Aureliolo/game-review-reader",
+      "kind": "model",
+      "revision": "c50298ecb7bc5dd5be74fe5af9f0a5a7daf9c696",
+      "url": "https://huggingface.co/Aureliolo/game-review-reader",
+      "license": "Apache-2.0",
+      "license_evidence_status": "LOCAL_MODEL_CARD_AND_README",
+      "local_evidence_sha256": "e90311781e006e8c501cfb1cdff63d69a18e13f4775c7e2848781c32bd1fe86e",
+      "upstream_code_url": "https://github.com/Aureliolo/steamgauge",
+      "base_model": "intfloat/multilingual-e5-large-instruct",
+      "base_model_license_as_documented": "MIT"
+    },
+    {
+      "id": "beomi/KcELECTRA-base",
+      "kind": "model",
+      "revision": "4cf9eb1dfeec0a672afe73059882fc998a299ceb",
+      "url": "https://huggingface.co/beomi/KcELECTRA-base",
+      "license": null,
+      "license_evidence_status": "UNKNOWN_NOT_BUNDLED",
+      "note": "고정 출처와 파일 해시는 확인했지만 저장된 라이선스 원문 근거가 없다. 이 제출본은 가중치를 배포하지 않는다."
+    },
+    {
+      "id": "KLUE-benchmark/KLUE:klue-nli",
+      "kind": "auxiliary_dataset",
+      "revision": "3efd98708a40ff49251fddde35453f8fbb11f536",
+      "url": "https://github.com/KLUE-benchmark/KLUE",
+      "license": "CC-BY-SA-4.0",
+      "license_evidence_status": "LOCAL_UPSTREAM_README_AND_PINNED_SOURCE_REGISTRY"
+    },
+    {
+      "id": "bab2min/corpus:sentiment/steam",
+      "kind": "auxiliary_dataset",
+      "revision": "62f3097b6c6974cecda5571f2cd2b64aa3b7f01e",
+      "url": "https://github.com/bab2min/corpus/tree/master/sentiment",
+      "license": "Public Domain",
+      "license_evidence_status": "LOCAL_UPSTREAM_README_AND_PINNED_SOURCE_REGISTRY"
+    }
+  ],
+  "runtime_inputs_not_bundled": [
+    "R3 승인·출처가 보존된 train794/validation99/test99 원본 묶음",
+    "검수되지 않은 AI 라벨 자료와 비공개 제외 정책·오류 키 영수증",
+    "모델 가중치·완료 실행 run.json/READY.json·추론 결과",
+    "API 키·DB 인증 정보·운영 환경 파일"
+  ],
+  "pinned_model_file_manifest": "YOUTOPIA_Review_Experiments_20261201/tools/review_open_models_manifest.json",
+  "pinned_auxiliary_source_registry": "YOUTOPIA_Review_Experiments_20261201/ml/reviews/auxiliary_data.py"
+}

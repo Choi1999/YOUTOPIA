@@ -1,0 +1,24 @@
+{
+  "schema": "qwen-public-tokenizer-length-probe-v1",
+  "model_weights_downloaded": false,
+  "model_inference_executed": false,
+  "final_test_opened": false,
+  "source": "existing local human train/validation bodies; reconstructed same guided definition view, remote frozen plan not available here",
+  "instructions_sha256": "58526247b0c74aaea1bea3bf47b2e98e86b49746ecac26f9ee38a65af3762f66",
+  "splits": {
+    "train": {
+      "reviews": 794,
+      "minimum_tokens": 12917,
+      "maximum_tokens": 14380,
+      "sum_tokens": 10300637,
+      "target_tokens_max": 68
+    },
+    "validation": {
+      "reviews": 99,
+      "minimum_tokens": 12914,
+      "maximum_tokens": 13518,
+      "sum_tokens": 1282713,
+      "target_tokens_max": null
+    }
+  }
+}

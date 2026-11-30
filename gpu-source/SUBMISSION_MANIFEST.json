@@ -1,0 +1,1134 @@
+{
+  "schema": "youtopia.public-gpu-source-manifest.v1",
+  "date_kst": "2026-12-01",
+  "files": {
+    "EXTERNAL_ASSETS.json": {
+      "sha256": "b724223fc08ef63748845433e9590bdc408877cbf5211085f5eedd964598febe",
+      "bytes": 2903
+    },
+    "README_KO.md": {
+      "sha256": "991612763850856103c7c07bc9f5c46d5bb70f9f0685e68586344fd5e7b3c7aa",
+      "bytes": 3965
+    },
+    "THIRD_PARTY_ASSETS_KO.md": {
+      "sha256": "89fda4391da3bd99ccf22bda03842020e21e49fd8925d2388ed46a3cab0349d1",
+      "bytes": 2178
+    },
+    "VALIDATION_CURRENT.json": {
+      "sha256": "1e0d498eeb5a537e271e18106cf6f74cf53ef6af4a5a08d69f8c974562a83015",
+      "bytes": 1746
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/AGENTS.md": {
+      "sha256": "54e763e5365f567a8ad7549844443ae4cd223f2f5fe33d23b8d097c1db2fccde",
+      "bytes": 4664
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/SHA256SUMS": {
+      "sha256": "d9bb66b1e940a806788a2084898d88d66c9fd6e2e1c9e1925fd4712bf1495bad",
+      "bytes": 7319
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/SNAPSHOT.json": {
+      "sha256": "c41d05d477cd9d359e3af7e5f67bf2ecde05d6d8fbed6ea6a60d2fedbdf70dc8",
+      "bytes": 8636
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/VALIDATION_SUMMARY.json": {
+      "sha256": "12f6a075a150a625de9dcc08d2c9d8f997bd24848b5fe8f2a1da22e391604409",
+      "bytes": 522
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/API_BENCHMARK_KO.md": {
+      "sha256": "beb8b6b4e8569b254708f9650c598386de1fa8337dff90eb8eec0ef460e027f7",
+      "bytes": 7781
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/AUXILIARY_DATA_KO.md": {
+      "sha256": "7e75d244fd0974f00b474c939995cef3d8a0c2141efd955c939ce0a9bea9bcee",
+      "bytes": 7317
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/AUXILIARY_RUN_KO.md": {
+      "sha256": "f0e83a3140e3464b3547effb0335373ded21ba1d00708cf893a56cceb83e20bb",
+      "bytes": 9017
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/AUXILIARY_VALIDATION.json": {
+      "sha256": "98a447de632295bc27e0a6cd5d341f9d59414f0ee8e1295c1e67c7e31442722b",
+      "bytes": 6392
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/BACKUP_KO.md": {
+      "sha256": "9d1a447d9b9c60a8b4c540b20a993059a344e5daa481315abede301497745874",
+      "bytes": 2981
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/PLAN_AUDIT_20261129_KO.md": {
+      "sha256": "915cff9c33e7e2b26f152cf813c48f60eac0b74f770c53329f7d74906fe6cbee",
+      "bytes": 6314
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/PREPARATION_KO.md": {
+      "sha256": "970a9327032fab21b5bc74d3885121824248f2aaa6d6768be7f9963d85a20cb8",
+      "bytes": 9004
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/R3_RUN_KO.md": {
+      "sha256": "07d6771ff7a3fa9021221fbde8b1090856b7f0b32db0e4b99612581d5b344dfd",
+      "bytes": 11966
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/README_KO.md": {
+      "sha256": "071cea454cc8b1ce2d9997047b249afc260f23daa037188887543f74ec3b3142",
+      "bytes": 3353
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/README_v1.3.0_KO.md": {
+      "sha256": "1d0c966f1033e01773ceb4279ebb81fcd8cd8dca42f22882d387095477142feb",
+      "bytes": 14122
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/SPARSE_TRAINING_FIX_KO.md": {
+      "sha256": "86124f63edd404239dda8a4afccfa0866265e4cd73f4aabf3da37dc297aff801",
+      "bytes": 4734
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/TARGET_MIGRATION_KO.md": {
+      "sha256": "b83ac3065c3f44dd1985712d4dff7a693b1cdda40e310d2fc50b3ca0acc3e480",
+      "bytes": 4797
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/VALIDATION.json": {
+      "sha256": "e88bddac10817f09e9c201cb6a9fa5f3e8d2b4656c50cc6e7ce245b29053c12c",
+      "bytes": 6180
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/VALIDATION_R3.json": {
+      "sha256": "6156d7185871c604bae80fe3a021309988937f47538cf33191434a031eae53fa",
+      "bytes": 4953
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/__init__.py": {
+      "sha256": "cae3de007c22df6280bf14145ae58528d5710bce6ebede35d89512800d8b98aa",
+      "bytes": 87
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/__main__.py": {
+      "sha256": "f02bdd141bed04efd55b8d93ab7de42ebff5939ba365bb89c872abcab4e05b70",
+      "bytes": 7906
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/assets.py": {
+      "sha256": "c4a6eeaf1c54bf5a0ef663ebd3ca58e3b18d02808d5ec476fa4f657c48f3f747",
+      "bytes": 2826
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/auxiliary_data.py": {
+      "sha256": "2613d9ae569c4c706cb48037d4de6fbe59c590cedee8451f609e9e0849204b92",
+      "bytes": 17376
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/auxiliary_training.py": {
+      "sha256": "caf41d25a59e946ac4706a13cd7d146b77734f8fa92957c9cc3f544ae3dee4eb",
+      "bytes": 12811
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/benchmark.py": {
+      "sha256": "a9dced8145034220093f38490af775390a2cfeb12eb2ae9c4ab48b8e8a451526",
+      "bytes": 21668
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/benchmark_config.example.json": {
+      "sha256": "3357b30b04c2965c558082b41faf905b63d564071e0336514142a1f618be57e4",
+      "bytes": 235
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/common.py": {
+      "sha256": "5adb71e4f34a57e45718f23725fa8672f0a214135d0c680f3726938a84851ff2",
+      "bytes": 2784
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/comparison.py": {
+      "sha256": "5acba05d7aac170b40c0aaa3f7cb74e7862380a77d2884649520e35c475fa947",
+      "bytes": 22747
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/contract.py": {
+      "sha256": "acc5dffa6a5cf1b223679c7ae24cf23655c7979fcec388580e083f87413f0870",
+      "bytes": 14235
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/dataset.py": {
+      "sha256": "4d2f52236833f68f120fcb98081ad62c8a54c782c4caa29b0941a4495910faab",
+      "bytes": 14097
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/experiment.py": {
+      "sha256": "e559a0b4f85540f140ff47483e4c4eb66b38b6e3b6ed1583088bb5c66d693ffb",
+      "bytes": 15478
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/import_labels.py": {
+      "sha256": "f089ce067d15a1f400bc3563a6f747d07f0d5e6f6e4297462d9781bfe4099c3d",
+      "bytes": 2665
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/labeling/GUIDELINES_v1.2.0_KO.md": {
+      "sha256": "a4d2d8cb80ad6e3968db0b289a89d911d5ce81520e782f5eae54c7508167d1ee",
+      "bytes": 6415
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/labeling/GUIDELINES_v1.3.0_KO.md": {
+      "sha256": "a5b564036cd4f81fcbf30ce367789484a08671cf941813f35862484d572a3c9d",
+      "bytes": 14344
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/labeling/GUIDELINES_v1.3.2_KO.md": {
+      "sha256": "7f8aa4215439e44e6c522fc506d1a2e63391d9b0d5b02403487fb186f892d83d",
+      "bytes": 18231
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/labeling/SOURCE.json": {
+      "sha256": "4b2c5570490245c0e015c47394561cd79b4346be5ef6f32c2d1a7a812ced2350",
+      "bytes": 952
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/labeling/SOURCE_v0.5.json": {
+      "sha256": "b3aa7e21fb24bfeca7f43177d0be85eaa80eed9e55db37d381edf237d6ee18d7",
+      "bytes": 915
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/labeling/SOURCE_v1.3.0.json": {
+      "sha256": "4dc97e3ffd35f2f4360d62b6755b7ba9fe8d99c5f6c0b651329424f56988c411",
+      "bytes": 2009
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/labeling/education_effect_exclusion_v1.json": {
+      "sha256": "8019a031728090f4ababdb57fc491fcc4ce16df52faf8d6fd4a6f048239b169e",
+      "bytes": 1602
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/labeling/training_role_policy_v1.json": {
+      "sha256": "4407e22dc1730a6d30b01926445f130480d0666650207f34f3b72f9b03ec1d13",
+      "bytes": 5247
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/legacy/taxonomy-v0.3.json": {
+      "sha256": "3b5159f40defa97f7aea667e5d734d08100edeb41b5b133c3741e88fd3ccb452",
+      "bytes": 4811
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/legacy/taxonomy-v0.5.json": {
+      "sha256": "d475313a17c63136c694dae57c46d2eee6c48c7b6e34af4f73c93eabc5712363",
+      "bytes": 25394
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/legacy/taxonomy-v0.6-guideline-v1.3.0.json": {
+      "sha256": "0212a8b1ec6f403119521b79a321ec8335718c8c2417e734e820276c9c30ea93",
+      "bytes": 26962
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/migrate.py": {
+      "sha256": "ae60087e24f70197816c676551665460678d4dc7a0151daa50888059612104b6",
+      "bytes": 2764
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/models.py": {
+      "sha256": "cbe7acc23bd29d258ed75af2c5a542356c3d9c2309fbb9a3e5acf89255ac1011",
+      "bytes": 24635
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/optimization.py": {
+      "sha256": "59d00bdf2ee93a258c7dbc25b05223c221a948f53e799720950accc8ff8e4eb3",
+      "bytes": 2078
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/pilot_v05.py": {
+      "sha256": "3c739a73765313f2e4df75eb2240128128a0db15fb015cabac8619f04e4c9fcf",
+      "bytes": 4364
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/pilot_v06.py": {
+      "sha256": "d22672d0de38afb57e344a5300d06e58228c1521a5877a68711623f491231d9b",
+      "bytes": 3325
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/providers.py": {
+      "sha256": "4f0a96624306f94c342b640aa7ef06b8c4c4e4c08f7d5a18f5d7ebbbd58948e5",
+      "bytes": 9849
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/r3.py": {
+      "sha256": "4f52ba6140b25acec0872f3c56dd9097269b99d7973711149070aa425ce841fb",
+      "bytes": 16218
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/readiness.py": {
+      "sha256": "68599b79f6adfa548829269638588b4ac20f1a48d018f2c3c237c85f264e5a70",
+      "bytes": 9813
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/requirements.txt": {
+      "sha256": "0e9c8a81e8e5bfd463db7860d3d2b60ffec34f554aed3bc29fd5c0c3d45c8bb2",
+      "bytes": 335
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/scope.py": {
+      "sha256": "56971a75bbb680c9199065a99da7e3c84125a02bc4b96eb16e6d67fb778ff840",
+      "bytes": 10707
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/summarize.py": {
+      "sha256": "df2de95c58b09208e9ea7587c1e0bd466c9b758d576d5b7e404a4e10251e9373",
+      "bytes": 9839
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/taxonomy.json": {
+      "sha256": "7ee7c580bdec9e851deebcc42399f2c1e56b9967c7bf3b6d9b8bcfd613abea2e",
+      "bytes": 27487
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/taxonomy.py": {
+      "sha256": "2e6b179a92bc8b912a5cc1facb78219e6b89542bbc4364aff9848fbcc76e9722",
+      "bytes": 2371
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/__init__.py": {
+      "sha256": "83fe3185b23525ec873902abc11a99fcef63f05511172f76c8ce00414ab79402",
+      "bytes": 75
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/fixtures.py": {
+      "sha256": "367e6f9e5ccb12676c4daec55443ca8be881d8bcfc1a69c1946830d55b6d3903",
+      "bytes": 3685
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_auxiliary_data.py": {
+      "sha256": "98febf9416245779671dbe748bb7388c1b3c30031ceb220655b916068b1297f6",
+      "bytes": 10219
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_auxiliary_runner.py": {
+      "sha256": "074412ae1b1e55729610c35cf030b58e34eb5d8eed142fa32422a4f91d785eb5",
+      "bytes": 7479
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_auxiliary_training.py": {
+      "sha256": "7e5fae541b2357a1a6e7a232d529279028935ae625a574ea004418367bb9407b",
+      "bytes": 9167
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_benchmark.py": {
+      "sha256": "eaa44fb878bd1fee70f7a300a8403b0e75663f4bf5ccc622bf6ecc2517f715fd",
+      "bytes": 20541
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_comparison.py": {
+      "sha256": "662be5cfab813b79763c54a86d94db006e8644dd3aa5aae11bb4221bfec1fe07",
+      "bytes": 13772
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_contract.py": {
+      "sha256": "8746987e0c0964fee3feefd41607fe7d7d65a4cf255f52fb91c62b0470827a9b",
+      "bytes": 13408
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_learning.py": {
+      "sha256": "4f54af6ac50dcfbf37e9076c0f6a1075a0cd07d2849298bfcdffc4de0d34df54",
+      "bytes": 16725
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_optimization.py": {
+      "sha256": "96f713636bde9267d0b07a634ec2a08ab403b7b10d4c93b6daa930509068c481",
+      "bytes": 5832
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_pilot_v05.py": {
+      "sha256": "d52d4e425638ee3410065c45bc4f735bd4c0168d8705202d60c58fab66102898",
+      "bytes": 6159
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_r3.py": {
+      "sha256": "33b3135c5319729d210bce28c5da3df81fe1e7f75e606fe24a612648bd5d96aa",
+      "bytes": 17646
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_readiness.py": {
+      "sha256": "834e0689d8812ba01174d2b92903c7f506f96783b04786839404405781d81bb9",
+      "bytes": 4296
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_scope.py": {
+      "sha256": "2b2cfaf0a5eefe6c66217cecf322fd7ef578bc71ff5a6146150e612d5fda23e3",
+      "bytes": 14929
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_target_migration.py": {
+      "sha256": "c3f3092186436c27f9dc484a8ee530b67714ac6a76a1f4a899e01d2c552a64ed",
+      "bytes": 11381
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/ml/reviews/tests/test_v06.py": {
+      "sha256": "0efca6890d166153838bd5271d4d0f417ed667ce0ee98a99169efd8f2255c1b5",
+      "bytes": 13568
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/tools/backup_review_run.sh": {
+      "sha256": "c3681d79a2736c08f71ce598d2d818f7b86d71fc4ec623073f1a5163bc608fbf",
+      "bytes": 4095
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/tools/review_gpu_probe.py": {
+      "sha256": "2f50695beaef4ccf68046dcc68120adce3ebce6860fb75313b802424d11505ac",
+      "bytes": 1769
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/tools/run_review_auxiliary.py": {
+      "sha256": "2e2a63aa7a47155f1f8f4802d34fbf57782614a24a098820aabd1d1e9ca9e309",
+      "bytes": 16754
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/tools/run_review_r3.py": {
+      "sha256": "ba28e9fcd59014b361b9b6caf07feb4e9e4445f7b6fc87dbda0efe036b843284",
+      "bytes": 7176
+    },
+    "YOUTOPIA_Review_Auxiliary_20261129/tools/start_review_auxiliary.sh": {
+      "sha256": "eead05e05754feb8d85a824e82c6aacceba4d697cf607b67a371775eac2d055f",
+      "bytes": 2992
+    },
+    "YOUTOPIA_Review_Experiments_20261201/README_KO.md": {
+      "sha256": "d560411709aa752444b85087ac79ce4d96cf8d63d3ab7b041fc9c93a52c951ea",
+      "bytes": 5751
+    },
+    "YOUTOPIA_Review_Experiments_20261201/SOURCE_INVENTORY.json": {
+      "sha256": "081f7f3cf051d42677c8786fd1f2d51dcb32aed7da97a0025a641499e0223ea2",
+      "bytes": 140850
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Open_Models_Recovery_20261201/DELIVERY.json": {
+      "sha256": "55b01f5b9524df92d4644bde768d71b05b72855b44a792d97636ee6d0fc2f1b1",
+      "bytes": 551
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Open_Models_Recovery_20261201/PRESERVED_BASELINE_FILES.json": {
+      "sha256": "c48423d953e859e95c33e5b812ec1ebc9f12cdaac286d73797920787e2494fe8",
+      "bytes": 4039
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Open_Models_Recovery_20261201/README_KO.md": {
+      "sha256": "b6aae52204010090a881afb82128c4f4a114c6cf3977966cee26366554865de9",
+      "bytes": 5573
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Open_Models_Recovery_20261201/SHA256SUMS": {
+      "sha256": "d0dae4f20b1a5f81a7154333c138be75aabd587ff95c0ad74cfe8681cd48c2ea",
+      "bytes": 6189
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Open_Models_Recovery_20261201/TOKEN_LENGTH_PROBE.json": {
+      "sha256": "41cae2793281bc210b4780c76be19965bd9806ac64b1e279db8378abf3c28aa1",
+      "bytes": 750
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Open_Models_TrainCompare_20261201/DELIVERY.json": {
+      "sha256": "348b0af76deca127f4e41b3e32ed18ae90a2dfa05935ded6002c8484b830dcb0",
+      "bytes": 1078
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Open_Models_TrainCompare_20261201/PRESERVED_BASELINE_FILES.json": {
+      "sha256": "c48423d953e859e95c33e5b812ec1ebc9f12cdaac286d73797920787e2494fe8",
+      "bytes": 4039
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Open_Models_TrainCompare_20261201/README_KO.md": {
+      "sha256": "89967d07140dff2f2af5a8c00637ccfa814c981b6ed936d660857a0249d79423",
+      "bytes": 7761
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Open_Models_TrainCompare_20261201/SHA256SUMS": {
+      "sha256": "6355605698ed2b827983af9df4713f5eb9b44357be3d242cc6ca310b52799772",
+      "bytes": 5550
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Open_Models_TrainCompare_20261201/TOKEN_LENGTH_PROBE.json": {
+      "sha256": "41cae2793281bc210b4780c76be19965bd9806ac64b1e279db8378abf3c28aa1",
+      "bytes": 750
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Parent_API_Comparison_20261130/README_KO.md": {
+      "sha256": "2a01523df9a0db1f34fa01f215850fd4c26c0daf2e0abbca864d2b1cf2fc3823",
+      "bytes": 7014
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Parent_API_Comparison_20261130/SHA256SUMS": {
+      "sha256": "c97c349e94e8322c3cac48641df92f854bdb9f912834c99a288333f87eef341e",
+      "bytes": 918
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Parent_API_Comparison_20261130/VALIDATION.json": {
+      "sha256": "202c759b97d09d5d2c923478560f1ebe9629b4d04f2987a574b3176a5f2c4b0c",
+      "bytes": 1102
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Parent_Scoring_20261130/README_KO.md": {
+      "sha256": "0c0823f83d1aa67bc0d0fa5a33e7c8772dc2a50d7687ee2159b2559f9e3fd720",
+      "bytes": 4271
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Parent_Scoring_20261130/SHA256SUMS": {
+      "sha256": "159a0f51044f6f26ce1cdd3582483f11ff6fc51442684427c561ff33d73a9f79",
+      "bytes": 339
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Parent_Scoring_20261130/VALIDATION.json": {
+      "sha256": "085d66ff0f05b55c3e426107d8da2ab90a2ce063abf071bd8b7061423472530e",
+      "bytes": 806
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Qwen_Format_Adapter_20261201/DELIVERY.json": {
+      "sha256": "7e4388a66c2b4db359508bcfc29ad6317f0d2b5dce915bf00b8a9216ee4f78fc",
+      "bytes": 708
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Qwen_Format_Adapter_20261201/PRESERVED_BASELINE_FILES.json": {
+      "sha256": "c48423d953e859e95c33e5b812ec1ebc9f12cdaac286d73797920787e2494fe8",
+      "bytes": 4039
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Qwen_Format_Adapter_20261201/README_KO.md": {
+      "sha256": "7e554d526303b8cfd633224ad962663958db9a114942cd5ec81dc36ba6179b95",
+      "bytes": 3674
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Qwen_Format_Adapter_20261201/SHA256SUMS": {
+      "sha256": "c4c37c93b19aff1f6e46aa47cb784601bbf41637c3453f9cd6fe73064485b127",
+      "bytes": 6628
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Qwen_Format_Adapter_20261201/TOKEN_LENGTH_PROBE.json": {
+      "sha256": "41cae2793281bc210b4780c76be19965bd9806ac64b1e279db8378abf3c28aa1",
+      "bytes": 750
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Review_API_Validation_20261129/README_KO.md": {
+      "sha256": "9a007b19a629d9f09c390b837da8e3e62ae6a44912ef7687dbb8332acf338c13",
+      "bytes": 9497
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Review_API_Validation_20261129/RUN_COMMANDS_KO.txt": {
+      "sha256": "86db91f07f553697c6484a1145c6366c2c08557730186c36e176759b8ec75acb",
+      "bytes": 5744
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Review_API_Validation_20261129/SHA256SUMS": {
+      "sha256": "a795db2b88524d321e649262b11ada6dbe0bf8cc92b2c9894e1d637eaa7ecf48",
+      "bytes": 1420
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Review_API_Validation_20261129/VALIDATION.json": {
+      "sha256": "4c9b4332f0827b870dae8a8a0b508db78184cc52321de5b810bf16a1992d1c6c",
+      "bytes": 4142
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Review_PrecisionFix_20261130/README_KO.md": {
+      "sha256": "48a50379cb2a593e4ad4cd2c82af7d1fcd384f6045f99c1a55db7602059daa74",
+      "bytes": 5407
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Review_PrecisionFix_20261130/RUN_COMMANDS_KO.txt": {
+      "sha256": "5a7b8b5fb2fa84c587c0d6b74fcd4442cdb023fc8c6521f2f86e5e23ebae3a7c",
+      "bytes": 3116
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Review_PrecisionFix_20261130/SHA256SUMS": {
+      "sha256": "a5932df005de37298f420238deecb2c12dede2d16ab8e8c733712578c3a8dad0",
+      "bytes": 906
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Review_PrecisionFix_20261130/VALIDATION.json": {
+      "sha256": "2eb5afcae42bb35a60b2247a9293b9a83be26957ecdb7e2dd94f66c5eb9052df",
+      "bytes": 1294
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Review_SilverPair_V2_20261129/README_KO.md": {
+      "sha256": "a1eda8a3698e1083e9d66eda6ba1629f6f089daa9eb3725878ec56e521765e94",
+      "bytes": 7525
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Review_SilverPair_V2_20261129/RUN_COMMANDS_KO.txt": {
+      "sha256": "b5891fd31e56f1af6759ca73f501822199402be0adbb09973c3bddcdb79b1cdc",
+      "bytes": 4333
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Review_SilverPair_V2_20261129/SHA256SUMS": {
+      "sha256": "ea3efc2063c1db58ecfed0b889cc89575a03ebc90f9a422acb2d5e6745024966",
+      "bytes": 1230
+    },
+    "YOUTOPIA_Review_Experiments_20261201/historical-delivery/YOUTOPIA_Review_SilverPair_V2_20261129/VALIDATION.json": {
+      "sha256": "364afef9c8441eb3f4959f3e1ff135f67ac6b0d0970a20ae6f69d38d2516a209",
+      "bytes": 3507
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/API_BENCHMARK_KO.md": {
+      "sha256": "0c2f2487a5af41c616119c8046ed3f282bbede5f09e123fe4d294d45f810f1bf",
+      "bytes": 8225
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/AUXILIARY_DATA_KO.md": {
+      "sha256": "7e75d244fd0974f00b474c939995cef3d8a0c2141efd955c939ce0a9bea9bcee",
+      "bytes": 7317
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/AUXILIARY_RUN_KO.md": {
+      "sha256": "f0e83a3140e3464b3547effb0335373ded21ba1d00708cf893a56cceb83e20bb",
+      "bytes": 9017
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/AUXILIARY_VALIDATION.json": {
+      "sha256": "98a447de632295bc27e0a6cd5d341f9d59414f0ee8e1295c1e67c7e31442722b",
+      "bytes": 6392
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/BACKUP_KO.md": {
+      "sha256": "9d1a447d9b9c60a8b4c540b20a993059a344e5daa481315abede301497745874",
+      "bytes": 2981
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/PLAN_AUDIT_20261129_KO.md": {
+      "sha256": "915cff9c33e7e2b26f152cf813c48f60eac0b74f770c53329f7d74906fe6cbee",
+      "bytes": 6314
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/PREPARATION_KO.md": {
+      "sha256": "970a9327032fab21b5bc74d3885121824248f2aaa6d6768be7f9963d85a20cb8",
+      "bytes": 9004
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/R3_RUN_KO.md": {
+      "sha256": "85df69ef7e5ec365d4e1fe29d7114b348dcdb0b31d329ee52c6dc3def4614a20",
+      "bytes": 12492
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/README_KO.md": {
+      "sha256": "071cea454cc8b1ce2d9997047b249afc260f23daa037188887543f74ec3b3142",
+      "bytes": 3353
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/README_v1.3.0_KO.md": {
+      "sha256": "1d0c966f1033e01773ceb4279ebb81fcd8cd8dca42f22882d387095477142feb",
+      "bytes": 14122
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/SPARSE_TRAINING_FIX_KO.md": {
+      "sha256": "86124f63edd404239dda8a4afccfa0866265e4cd73f4aabf3da37dc297aff801",
+      "bytes": 4734
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/TARGET_MIGRATION_KO.md": {
+      "sha256": "b83ac3065c3f44dd1985712d4dff7a693b1cdda40e310d2fc50b3ca0acc3e480",
+      "bytes": 4797
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/VALIDATION.json": {
+      "sha256": "e88bddac10817f09e9c201cb6a9fa5f3e8d2b4656c50cc6e7ce245b29053c12c",
+      "bytes": 6180
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/VALIDATION_R3.json": {
+      "sha256": "6156d7185871c604bae80fe3a021309988937f47538cf33191434a031eae53fa",
+      "bytes": 4953
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/__init__.py": {
+      "sha256": "cae3de007c22df6280bf14145ae58528d5710bce6ebede35d89512800d8b98aa",
+      "bytes": 87
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/__main__.py": {
+      "sha256": "f02bdd141bed04efd55b8d93ab7de42ebff5939ba365bb89c872abcab4e05b70",
+      "bytes": 7906
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/assets.py": {
+      "sha256": "c4a6eeaf1c54bf5a0ef663ebd3ca58e3b18d02808d5ec476fa4f657c48f3f747",
+      "bytes": 2826
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/auxiliary_data.py": {
+      "sha256": "2613d9ae569c4c706cb48037d4de6fbe59c590cedee8451f609e9e0849204b92",
+      "bytes": 17376
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/auxiliary_training.py": {
+      "sha256": "caf41d25a59e946ac4706a13cd7d146b77734f8fa92957c9cc3f544ae3dee4eb",
+      "bytes": 12811
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/benchmark.py": {
+      "sha256": "a9dced8145034220093f38490af775390a2cfeb12eb2ae9c4ab48b8e8a451526",
+      "bytes": 21668
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/benchmark_config.example.json": {
+      "sha256": "3357b30b04c2965c558082b41faf905b63d564071e0336514142a1f618be57e4",
+      "bytes": 235
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/common.py": {
+      "sha256": "5adb71e4f34a57e45718f23725fa8672f0a214135d0c680f3726938a84851ff2",
+      "bytes": 2784
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/comparison.py": {
+      "sha256": "5acba05d7aac170b40c0aaa3f7cb74e7862380a77d2884649520e35c475fa947",
+      "bytes": 22747
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/contract.py": {
+      "sha256": "acc5dffa6a5cf1b223679c7ae24cf23655c7979fcec388580e083f87413f0870",
+      "bytes": 14235
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/dataset.py": {
+      "sha256": "4d2f52236833f68f120fcb98081ad62c8a54c782c4caa29b0941a4495910faab",
+      "bytes": 14097
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/experiment.py": {
+      "sha256": "e559a0b4f85540f140ff47483e4c4eb66b38b6e3b6ed1583088bb5c66d693ffb",
+      "bytes": 15478
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/import_labels.py": {
+      "sha256": "f089ce067d15a1f400bc3563a6f747d07f0d5e6f6e4297462d9781bfe4099c3d",
+      "bytes": 2665
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/labeling/GUIDELINES_v1.2.0_KO.md": {
+      "sha256": "a4d2d8cb80ad6e3968db0b289a89d911d5ce81520e782f5eae54c7508167d1ee",
+      "bytes": 6415
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/labeling/GUIDELINES_v1.3.0_KO.md": {
+      "sha256": "a5b564036cd4f81fcbf30ce367789484a08671cf941813f35862484d572a3c9d",
+      "bytes": 14344
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/labeling/GUIDELINES_v1.3.2_KO.md": {
+      "sha256": "7f8aa4215439e44e6c522fc506d1a2e63391d9b0d5b02403487fb186f892d83d",
+      "bytes": 18231
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/labeling/SOURCE.json": {
+      "sha256": "4b2c5570490245c0e015c47394561cd79b4346be5ef6f32c2d1a7a812ced2350",
+      "bytes": 952
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/labeling/SOURCE_v0.5.json": {
+      "sha256": "b3aa7e21fb24bfeca7f43177d0be85eaa80eed9e55db37d381edf237d6ee18d7",
+      "bytes": 915
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/labeling/SOURCE_v1.3.0.json": {
+      "sha256": "4dc97e3ffd35f2f4360d62b6755b7ba9fe8d99c5f6c0b651329424f56988c411",
+      "bytes": 2009
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/labeling/education_effect_exclusion_v1.json": {
+      "sha256": "8019a031728090f4ababdb57fc491fcc4ce16df52faf8d6fd4a6f048239b169e",
+      "bytes": 1602
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/labeling/training_role_policy_v1.json": {
+      "sha256": "4407e22dc1730a6d30b01926445f130480d0666650207f34f3b72f9b03ec1d13",
+      "bytes": 5247
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/legacy/taxonomy-v0.3.json": {
+      "sha256": "3b5159f40defa97f7aea667e5d734d08100edeb41b5b133c3741e88fd3ccb452",
+      "bytes": 4811
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/legacy/taxonomy-v0.5.json": {
+      "sha256": "d475313a17c63136c694dae57c46d2eee6c48c7b6e34af4f73c93eabc5712363",
+      "bytes": 25394
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/legacy/taxonomy-v0.6-guideline-v1.3.0.json": {
+      "sha256": "0212a8b1ec6f403119521b79a321ec8335718c8c2417e734e820276c9c30ea93",
+      "bytes": 26962
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/migrate.py": {
+      "sha256": "ae60087e24f70197816c676551665460678d4dc7a0151daa50888059612104b6",
+      "bytes": 2764
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/models.py": {
+      "sha256": "cbe7acc23bd29d258ed75af2c5a542356c3d9c2309fbb9a3e5acf89255ac1011",
+      "bytes": 24635
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/optimization.py": {
+      "sha256": "59d00bdf2ee93a258c7dbc25b05223c221a948f53e799720950accc8ff8e4eb3",
+      "bytes": 2078
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/pilot_v05.py": {
+      "sha256": "3c739a73765313f2e4df75eb2240128128a0db15fb015cabac8619f04e4c9fcf",
+      "bytes": 4364
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/pilot_v06.py": {
+      "sha256": "d22672d0de38afb57e344a5300d06e58228c1521a5877a68711623f491231d9b",
+      "bytes": 3325
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/providers.py": {
+      "sha256": "4f0a96624306f94c342b640aa7ef06b8c4c4e4c08f7d5a18f5d7ebbbd58948e5",
+      "bytes": 9849
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/r3.py": {
+      "sha256": "4f52ba6140b25acec0872f3c56dd9097269b99d7973711149070aa425ce841fb",
+      "bytes": 16218
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/readiness.py": {
+      "sha256": "68599b79f6adfa548829269638588b4ac20f1a48d018f2c3c237c85f264e5a70",
+      "bytes": 9813
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/requirements.txt": {
+      "sha256": "0e9c8a81e8e5bfd463db7860d3d2b60ffec34f554aed3bc29fd5c0c3d45c8bb2",
+      "bytes": 335
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/scope.py": {
+      "sha256": "56971a75bbb680c9199065a99da7e3c84125a02bc4b96eb16e6d67fb778ff840",
+      "bytes": 10707
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/summarize.py": {
+      "sha256": "df2de95c58b09208e9ea7587c1e0bd466c9b758d576d5b7e404a4e10251e9373",
+      "bytes": 9839
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/taxonomy.json": {
+      "sha256": "7ee7c580bdec9e851deebcc42399f2c1e56b9967c7bf3b6d9b8bcfd613abea2e",
+      "bytes": 27487
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/taxonomy.py": {
+      "sha256": "2e6b179a92bc8b912a5cc1facb78219e6b89542bbc4364aff9848fbcc76e9722",
+      "bytes": 2371
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/__init__.py": {
+      "sha256": "83fe3185b23525ec873902abc11a99fcef63f05511172f76c8ce00414ab79402",
+      "bytes": 75
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/fixtures.py": {
+      "sha256": "367e6f9e5ccb12676c4daec55443ca8be881d8bcfc1a69c1946830d55b6d3903",
+      "bytes": 3685
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_auxiliary_data.py": {
+      "sha256": "98febf9416245779671dbe748bb7388c1b3c30031ceb220655b916068b1297f6",
+      "bytes": 10219
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_auxiliary_runner.py": {
+      "sha256": "074412ae1b1e55729610c35cf030b58e34eb5d8eed142fa32422a4f91d785eb5",
+      "bytes": 7479
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_auxiliary_training.py": {
+      "sha256": "7e5fae541b2357a1a6e7a232d529279028935ae625a574ea004418367bb9407b",
+      "bytes": 9167
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_benchmark.py": {
+      "sha256": "eaa44fb878bd1fee70f7a300a8403b0e75663f4bf5ccc622bf6ecc2517f715fd",
+      "bytes": 20541
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_comparison.py": {
+      "sha256": "662be5cfab813b79763c54a86d94db006e8644dd3aa5aae11bb4221bfec1fe07",
+      "bytes": 13772
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_contract.py": {
+      "sha256": "8746987e0c0964fee3feefd41607fe7d7d65a4cf255f52fb91c62b0470827a9b",
+      "bytes": 13408
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_learning.py": {
+      "sha256": "4f54af6ac50dcfbf37e9076c0f6a1075a0cd07d2849298bfcdffc4de0d34df54",
+      "bytes": 16725
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_optimization.py": {
+      "sha256": "96f713636bde9267d0b07a634ec2a08ab403b7b10d4c93b6daa930509068c481",
+      "bytes": 5832
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_pilot_v05.py": {
+      "sha256": "d52d4e425638ee3410065c45bc4f735bd4c0168d8705202d60c58fab66102898",
+      "bytes": 6159
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_r3.py": {
+      "sha256": "33b3135c5319729d210bce28c5da3df81fe1e7f75e606fe24a612648bd5d96aa",
+      "bytes": 17646
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_readiness.py": {
+      "sha256": "834e0689d8812ba01174d2b92903c7f506f96783b04786839404405781d81bb9",
+      "bytes": 4296
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_scope.py": {
+      "sha256": "2b2cfaf0a5eefe6c66217cecf322fd7ef578bc71ff5a6146150e612d5fda23e3",
+      "bytes": 14929
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_target_migration.py": {
+      "sha256": "c3f3092186436c27f9dc484a8ee530b67714ac6a76a1f4a899e01d2c552a64ed",
+      "bytes": 11381
+    },
+    "YOUTOPIA_Review_Experiments_20261201/ml/reviews/tests/test_v06.py": {
+      "sha256": "0efca6890d166153838bd5271d4d0f417ed667ce0ee98a99169efd8f2255c1b5",
+      "bytes": 13568
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_API_VALIDATION_KO.md": {
+      "sha256": "9a007b19a629d9f09c390b837da8e3e62ae6a44912ef7687dbb8332acf338c13",
+      "bytes": 9497
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_OPEN_MODELS_KO.md": {
+      "sha256": "460fa25018e747d9eea9ccd2331a88cf6bb156b804d2aee8bcf48f364a5d5e7c",
+      "bytes": 4910
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_OPEN_RECOVERY_KO.md": {
+      "sha256": "b6aae52204010090a881afb82128c4f4a114c6cf3977966cee26366554865de9",
+      "bytes": 5573
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_OPEN_TRAIN_COMPARE_KO.md": {
+      "sha256": "89967d07140dff2f2af5a8c00637ccfa814c981b6ed936d660857a0249d79423",
+      "bytes": 7761
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_PARENT_API_COMPARISON_KO.md": {
+      "sha256": "2a01523df9a0db1f34fa01f215850fd4c26c0daf2e0abbca864d2b1cf2fc3823",
+      "bytes": 7014
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_PARENT_SCORING_KO.md": {
+      "sha256": "0c0823f83d1aa67bc0d0fa5a33e7c8772dc2a50d7687ee2159b2559f9e3fd720",
+      "bytes": 4271
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_PRECISION_PAIR_KO.md": {
+      "sha256": "48a50379cb2a593e4ad4cd2c82af7d1fcd384f6045f99c1a55db7602059daa74",
+      "bytes": 5407
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_QWEN_FORMAT_ADAPTER_KO.md": {
+      "sha256": "7e554d526303b8cfd633224ad962663958db9a114942cd5ec81dc36ba6179b95",
+      "bytes": 3674
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_QWEN_LORA_KO.md": {
+      "sha256": "2f83cde8e5e2353a143b0d0af6ac7e48bcd1aedcc8cf059299d502db4542ff46",
+      "bytes": 4275
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_QWEN_VALIDATION_KO.md": {
+      "sha256": "391f6205bdb9616265f1577a5d64c496f21a48951c0a00dd87a4c9780e144d26",
+      "bytes": 5895
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_SILVER_PAIR_KO.md": {
+      "sha256": "a1eda8a3698e1083e9d66eda6ba1629f6f089daa9eb3725878ec56e521765e94",
+      "bytes": 7525
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_STEAMGAUGE_HEAD_KO.md": {
+      "sha256": "a2969f8e68acf1a830dc0c5a640071bfc948b2bda490c9fc36bffb7fbeb8fa5f",
+      "bytes": 5213
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/REVIEW_STEAMGAUGE_VALIDATION_KO.md": {
+      "sha256": "c758c2643aa6d919aad7e4c28fa5ce65ae012d2724f958c9dd3df2b51741a95d",
+      "bytes": 8800
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/backup_review_run.sh": {
+      "sha256": "c3681d79a2736c08f71ce598d2d818f7b86d71fc4ec623073f1a5163bc608fbf",
+      "bytes": 4095
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/benchmark_review_pair_inference.py": {
+      "sha256": "428f581381358a901e70baaf09c754305cfb4f0af40f724d2953a804e13601a4",
+      "bytes": 14587
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/compare_review_api_validation.py": {
+      "sha256": "55c5c9fb10da5c800235db45c0400016bb54a81617f6dbd79ae0340d75776d6d",
+      "bytes": 23806
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/compare_review_open_models.py": {
+      "sha256": "df63a8f537f6c737817f710020acbcaeced6d7705d40addd3a9c7788b4fc4dbc",
+      "bytes": 22555
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/compare_review_parent_api_validation.py": {
+      "sha256": "07b4f68c1d23e2d448b1eb44e0bb5720667f91f849e2cca19c17c035102d8291",
+      "bytes": 24909
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/compare_review_trained_open_models.py": {
+      "sha256": "1d022dee56d4235b4b9803c9c744470bb438308c08de5b7326ba0bc5f20cc3ba",
+      "bytes": 24336
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/diagnose_review_precision.py": {
+      "sha256": "91fa8c8ba713f320fb4673ca30291281f408ac38f7d8e5d0cf1c4b9b920c66f4",
+      "bytes": 30161
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/diagnose_review_validation.py": {
+      "sha256": "32350880431ec4e35c18559f5851019c6e8c53578df265994387f0d6e040ead2",
+      "bytes": 32841
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/launch_review_api_secure.py": {
+      "sha256": "6de31dde8812120bfbf319f6a7e9dbc6571e488d707b190e50f56bcec1202c11",
+      "bytes": 2072
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/prepare_review_open_models.py": {
+      "sha256": "57f96680edef13e3f9fac00dadd7c6ffa9b19a917caac26bc49d11b7717255fb",
+      "bytes": 8361
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/recover_review_qwen_baseline.py": {
+      "sha256": "094ab99a0a04b1d1843cfb74ed93a61a6ed49aa7f74b9f5fcaa92dd2e14486d2",
+      "bytes": 14387
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/release_review_silver.py": {
+      "sha256": "a1533540da95fee70d3401112c1377e9bfed80172eb1bae869ab6c94bf3d2c59",
+      "bytes": 31341
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/review_api_cost_scenario.example.json": {
+      "sha256": "949df7b63669f98a990243989efeb60487b6deea99417452b324a45bf4cc4f18",
+      "bytes": 387
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/review_api_validation_config.example.json": {
+      "sha256": "fd7cd46778452a0fca302be3d7a479bea3d8f5b58424e4880a413e17997b9bca",
+      "bytes": 1077
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/review_gpu_probe.py": {
+      "sha256": "2f50695beaef4ccf68046dcc68120adce3ebce6860fb75313b802424d11505ac",
+      "bytes": 1769
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/review_label_pair_model.py": {
+      "sha256": "a369da63a2fc5d4c74708b51fbdecc9a1d44fe09de7015bf57cd40679c4a0856",
+      "bytes": 15141
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/review_open_models_manifest.json": {
+      "sha256": "6d68785c2bc547a1e5e4ec21da30b556c7e4525326a8804567979c9b4d994b34",
+      "bytes": 3023
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/review_open_recovery_sources.json": {
+      "sha256": "cb02ac209bc3290a5325ad01996c06c9b5be65a432ea41e1d5aeb17192e76a3c",
+      "bytes": 1249
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/review_open_training_data.py": {
+      "sha256": "18b85f5287c973a7f3c5adeb9bae5c384a619372e8ecdd168ed7576f44da0f7e",
+      "bytes": 5770
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/run_review_api_validation.py": {
+      "sha256": "500104297fd43fac9054d34f8f8faa3cf8bc92dd126ac90ee436867e7af66750",
+      "bytes": 32740
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/run_review_auxiliary.py": {
+      "sha256": "2e2a63aa7a47155f1f8f4802d34fbf57782614a24a098820aabd1d1e9ca9e309",
+      "bytes": 16754
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/run_review_label_pair.py": {
+      "sha256": "c3c9e9256107264d122978d4d4405511747f71e55fbfca124d062308151a7c71",
+      "bytes": 35539
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/run_review_precision_pair.py": {
+      "sha256": "abe7bbf8907414ca737b253cc3e0f6629cbfecd13d4f545d70e563847ad9e505",
+      "bytes": 31376
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/run_review_qwen_lora.py": {
+      "sha256": "e604f9dab19d6731ff88f2962b0de6b48e4ebc75a5fd89eff1c6596c9b54dec6",
+      "bytes": 32807
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/run_review_qwen_validation.py": {
+      "sha256": "2735763404006b8554e95a2c8ba860812f7c3fc7260f4c52f22c01bc98a7862b",
+      "bytes": 26019
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/run_review_r3.py": {
+      "sha256": "ba28e9fcd59014b361b9b6caf07feb4e9e4445f7b6fc87dbda0efe036b843284",
+      "bytes": 7176
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/run_review_silver_pair.py": {
+      "sha256": "74f995b5f7267a22be8d1b3c5da2cb0656321d162e487577a0e027be4b3de241",
+      "bytes": 50594
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/run_review_steamgauge_head.py": {
+      "sha256": "f36acf0ce71a941e107c7c13c7143aabb0c9f3bc6321636af4678d31191e5cba",
+      "bytes": 27611
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/run_review_steamgauge_validation.py": {
+      "sha256": "6651514ab713e159116c1c1be3768c7d4a4ab91d29bd092b9a1f2c8122b2c406",
+      "bytes": 36897
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/score_review_parent_polarity.py": {
+      "sha256": "4b4d0519d25b71947c70d79c3d95775d676b89d173a4fd1c26e8bf96c8e577b3",
+      "bytes": 20075
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/score_review_qwen_format_adapter.py": {
+      "sha256": "f06f6a5b39fff9740cb8e1042219894967e88d740e63db735fa2263bf6083dd1",
+      "bytes": 19771
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/setup_review_open_models.sh": {
+      "sha256": "3dd01cbe0b4ea0db1de5dcc9831a8607c3e9ce4b504523d20634baab33cc3c43",
+      "bytes": 6511
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/setup_review_open_training.sh": {
+      "sha256": "01c76a1150750063036232fee5cf67f1f149d332f04d940eccace97507dbeae8",
+      "bytes": 6733
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/start_review_api_validation.sh": {
+      "sha256": "ba09f3b465f20feed0a817e7b7c23606ca0c6b2a9ba6b4d33b209fe748a16b91",
+      "bytes": 6084
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/start_review_auxiliary.sh": {
+      "sha256": "eead05e05754feb8d85a824e82c6aacceba4d697cf607b67a371775eac2d055f",
+      "bytes": 2992
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/start_review_open_models.sh": {
+      "sha256": "759ad49825723584881aa9ccda992405eb1b50455ec6920124024d0aa5a2c31e",
+      "bytes": 4685
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/start_review_open_recovery.sh": {
+      "sha256": "2b1d595624b65585cea287f1fc6a168cca5f1fd5dd9ce0021391618cf544c8e2",
+      "bytes": 5248
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/start_review_open_training.sh": {
+      "sha256": "93c1949474ba6e8597b1c5ea38955c9d894b929f343591ccefa509c0029fae6f",
+      "bytes": 5906
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/start_review_precision_pair.sh": {
+      "sha256": "43c8d2a311717a265f447e2619bb09738ad9529cd92933221a9408068cab3c9a",
+      "bytes": 5258
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/start_review_silver_pair.sh": {
+      "sha256": "7b39721f410ea7e2f7bdf103b0bb30678ea4593267445295817d02d52367905f",
+      "bytes": 6481
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_benchmark_review_pair_inference.py": {
+      "sha256": "e65167b4cb292626c86387c72e070a0c9009e3c88a16707b30bfcf32373d0121",
+      "bytes": 5392
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_compare_review_api_validation.py": {
+      "sha256": "f636b3db6c551c478070439ae223ada3175e13f3b098166bd004e7999f22be93",
+      "bytes": 10761
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_compare_review_open_models.py": {
+      "sha256": "413486f9392242c75c8c891a355f7a16f2a4aa3c6ebd9640de1b34aae89419c6",
+      "bytes": 15661
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_compare_review_parent_api_validation.py": {
+      "sha256": "e153e16316dbb4529d7cbdc5a27847c718a2bbc050e492854ea0cf237de8998e",
+      "bytes": 20224
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_compare_review_trained_open_models.py": {
+      "sha256": "491a403cf3c181beb59f44ecfae6bbfa3438e641d99f9a35916c951b05122d70",
+      "bytes": 16635
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_diagnose_review_precision.py": {
+      "sha256": "97f7e58a837bdfa15232d52d7cbc52ab62ae1a6cdd9f5cd2509cbf7522974dc5",
+      "bytes": 15910
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_diagnose_review_validation.py": {
+      "sha256": "108657ce0513db7972043aedf2524af915921a064939edd5f7afaa5063a29b28",
+      "bytes": 12968
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_launch_review_api_secure.py": {
+      "sha256": "49df63304bf3f68796395631e71cfe448c45202f0fef30fddd5f77363d440217",
+      "bytes": 2939
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_parent_scoring_artifacts.py": {
+      "sha256": "7aad126200556bdd04610dbbec8d3d78a5f7cd9457859d689ce81134c45d453e",
+      "bytes": 12578
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_prepare_review_open_models.py": {
+      "sha256": "0a67919fc3c1e82022ace835bb5527273e28efd616b595319f20b3c0f700f9e9",
+      "bytes": 4555
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_recover_review_qwen_baseline.py": {
+      "sha256": "21b7c0303b97c65464f69d177fcae0ac691459ea92dd366530fd1f924e63dd6e",
+      "bytes": 10229
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_release_review_silver.py": {
+      "sha256": "060a4e51a1386c877c94f5a8a8ebd7ea56f464ebae397b69c264052818775711",
+      "bytes": 18228
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_review_open_training_data.py": {
+      "sha256": "a69af4ddcdf0a7a78881d4fb2747106c00a23ff60103328ad2b1a8a5ca410a04",
+      "bytes": 5929
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_run_review_api_validation.py": {
+      "sha256": "8582c217fef2c27bec76929971933b1678f1d2a42dc6b6345db0847a157f5649",
+      "bytes": 16080
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_run_review_precision_pair.py": {
+      "sha256": "abde928a6660f65f1670a2a577571082fd39dd698c398bfee6a7693af2b0290d",
+      "bytes": 11914
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_run_review_qwen_lora.py": {
+      "sha256": "b169ba5c3bdf76519b14d0400208eefb6e88df0157f8f14c70ca06439ff1387b",
+      "bytes": 13901
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_run_review_qwen_validation.py": {
+      "sha256": "b05093e19afd99b0b050c2b3e60efe5ad7ede070cc8daf5005d273e1b1b10d1c",
+      "bytes": 12726
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_run_review_silver_pair.py": {
+      "sha256": "1c6b566c0b266f748b1e640a5531e40b2f8c19b7ae960246e72395d85dd35a52",
+      "bytes": 14268
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_run_review_steamgauge_head.py": {
+      "sha256": "e5ef1cb8622bd2449b8e575a84cba23731d125258d0f7738190a96c34a8fb891",
+      "bytes": 9616
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_run_review_steamgauge_validation.py": {
+      "sha256": "af3d65eba95d62762d40b0efe12d188324bf9d0d9bbd6ee0443b4a0098ba992d",
+      "bytes": 16833
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_score_review_parent_polarity.py": {
+      "sha256": "d7bcf5e7eb8b37a5905e784754cd74f4580bdff127d2a882016ca76c57acb6ae",
+      "bytes": 7825
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_score_review_qwen_format_adapter.py": {
+      "sha256": "cb4aec3cdb6b83904cdc6f5dfa2d793957a8b138e6d592eea99555e3cbe232ab",
+      "bytes": 11704
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_setup_review_open_models.py": {
+      "sha256": "12c32e44ca12f7fd05b838752d7916729e1f72f25ab36514ee4493b6c7d01736",
+      "bytes": 7193
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_setup_review_open_training.py": {
+      "sha256": "e2e073f2ce50776f8e84db9a28edf10e23a301bbb2faf35a459363ed6dca4645",
+      "bytes": 7320
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_start_review_api_validation.py": {
+      "sha256": "209247f34c189107debc202afdda1cf185bb4c2d11bff08d6f1e6857695dc57f",
+      "bytes": 9630
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_start_review_open_models.py": {
+      "sha256": "3abc951e8d30d67fada4ed45648aa59233a23e94acf7250c865eb3d3cae45bb0",
+      "bytes": 4255
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_start_review_open_recovery.py": {
+      "sha256": "9f5368b52e2ed384d46e158f537498663c97c0a77ac3c8f7b4f61452ec1e8178",
+      "bytes": 3812
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_start_review_open_training.py": {
+      "sha256": "04973cf746cc03ea37af3fb81fb9fe3b960bf28bb40c30c4c48d20e5e2783977",
+      "bytes": 5489
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_start_review_precision_pair.py": {
+      "sha256": "c428e671e52f68483809d3183109ba1148d8240867bb37996bbe7b2ee7108e9f",
+      "bytes": 6906
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/tests/test_start_review_silver_pair.py": {
+      "sha256": "2edfefa1fe378c3093f4043ca950231537b57c0571588c10fc2eb956e78f4c42",
+      "bytes": 8565
+    },
+    "YOUTOPIA_Review_Experiments_20261201/tools/wait_review_qwen_format_adapter.sh": {
+      "sha256": "536f79ef12c3a0d89e15f18cde0bb189b8bf8ab1ec016c698ac710db5830ee7b",
+      "bytes": 2092
+    },
+    "YOUTOPIA_Review_LabelPair_20261129/README_KO.md": {
+      "sha256": "dca5207e3dcef0e18960ca0370e96de72410ac3b7eefe95badfea54f0c98071b",
+      "bytes": 8082
+    },
+    "YOUTOPIA_Review_LabelPair_20261129/SHA256SUMS": {
+      "sha256": "462864454031d5dd634b6e2d121492005550dadd68dd66053015829822a20b1b",
+      "bytes": 534
+    },
+    "YOUTOPIA_Review_LabelPair_20261129/VALIDATION.json": {
+      "sha256": "a6351980985d4e6acec36745fe7067e7a9e395e69a4788dc6addd698ed97ea90",
+      "bytes": 2765
+    },
+    "YOUTOPIA_Review_LabelPair_20261129/diagnose_review_validation.py": {
+      "sha256": "32350880431ec4e35c18559f5851019c6e8c53578df265994387f0d6e040ead2",
+      "bytes": 32841
+    },
+    "YOUTOPIA_Review_LabelPair_20261129/review_label_pair_model.py": {
+      "sha256": "a369da63a2fc5d4c74708b51fbdecc9a1d44fe09de7015bf57cd40679c4a0856",
+      "bytes": 15141
+    },
+    "YOUTOPIA_Review_LabelPair_20261129/run_review_label_pair.py": {
+      "sha256": "c3c9e9256107264d122978d4d4405511747f71e55fbfca124d062308151a7c71",
+      "bytes": 35539
+    },
+    "YOUTOPIA_Review_LabelPair_20261129/start_review_label_pair.sh": {
+      "sha256": "2fb965badfc32aa28e4575bc2193f7dc18d025a401839f6e6c161ec35750966f",
+      "bytes": 3965
+    },
+    "canonical-reference-v1.3.2/GUIDELINES_v1.3.2_KO.md": {
+      "sha256": "7f8aa4215439e44e6c522fc506d1a2e63391d9b0d5b02403487fb186f892d83d",
+      "bytes": 18231
+    },
+    "canonical-reference-v1.3.2/README_KO.md": {
+      "sha256": "01016364140cc09eee3a745cc0b2d797627b20c689ad8593f24d4b064281116c",
+      "bytes": 1653
+    },
+    "canonical-reference-v1.3.2/SOURCE.json": {
+      "sha256": "4b2c5570490245c0e015c47394561cd79b4346be5ef6f32c2d1a7a812ced2350",
+      "bytes": 952
+    },
+    "canonical-reference-v1.3.2/education_effect_exclusion_v1.json": {
+      "sha256": "8019a031728090f4ababdb57fc491fcc4ce16df52faf8d6fd4a6f048239b169e",
+      "bytes": 1602
+    },
+    "canonical-reference-v1.3.2/taxonomy.json": {
+      "sha256": "7ee7c580bdec9e851deebcc42399f2c1e56b9967c7bf3b6d9b8bcfd613abea2e",
+      "bytes": 27487
+    },
+    "canonical-reference-v1.3.2/training_role_policy_v1.json": {
+      "sha256": "4407e22dc1730a6d30b01926445f130480d0666650207f34f3b72f9b03ec1d13",
+      "bytes": 5247
+    },
+    "verify_source_inventory.py": {
+      "sha256": "7af87765bd89f672dea4ba63f8b52c2903dfa4249a34f17255e3ba5c6ade6755",
+      "bytes": 3820
+    }
+  }
+}

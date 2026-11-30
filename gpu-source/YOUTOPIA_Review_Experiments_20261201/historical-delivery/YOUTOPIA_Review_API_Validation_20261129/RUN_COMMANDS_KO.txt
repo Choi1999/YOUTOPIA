@@ -1,0 +1,98 @@
+YOUTOPIA — API 검증 99건 비교 실행
+
+OpenAI198회 + Gemini198회, 총396회 분류 요청입니다.
+4조건 비교는 같은 제공자당 같은 모델을 사용합니다. GPU 학습은 계속 유지합니다.
+기본 모델은 gpt-6-luna / gemini-3.5-flash-lite입니다.
+실제 계정의 접근 권한은 아직 확인되지 않았습니다. 거부되면 자동 모델 변경 없이 중단합니다.
+요금 확인일2026-11-29. 공식 요금·실행 범위·비용 한계는 README_KO.md를 확인합니다.
+
+1. Windows PowerShell 새 창에서 업로드
+   ZIP을 C:\Users\dprtl\Downloads에 저장한 뒤 실행합니다.
+   Linux root@... 창에서 이 Windows 경로를 실행하지 않습니다.
+
+scp "C:\Users\dprtl\Downloads\YOUTOPIA_Review_API_Validation_20261129.zip" root@211.233.199.124:/data/youtopia-upload/
+
+2. GPU 서버 SSH 창에서 압축 해제·준비 (API 호출 없음)
+
+(
+set -e
+cd /data/youtopia-upload
+unzip -n -q YOUTOPIA_Review_API_Validation_20261129.zip -d /data/youtopia-upload
+cd /data/youtopia-upload/YOUTOPIA_Review_API_Validation_20261129
+sha256sum --quiet -c SHA256SUMS
+bash start_review_api_validation.sh prepare
+)
+
+   status PREPARED/READY, validation_reviews99, planned_calls396을 확인합니다.
+   여기서 표시하는 약$7.60은 입력 UTF-8 바이트와 매번 출력4096토큰에 기초한
+   보수적인 계획용 계산입니다. 실제 청구액이나 강제 과금 상한이 아닙니다.
+   실패·전송 미확정 요청을 무제한으로 재시도하지 않도록396회 시도 상한을 고정합니다.
+   준비 단계는 API 키를 요구하지 않으며, 외부 요청을 보내지 않습니다.
+
+3. API 결제·키 준비 후 실제 실행
+   ChatGPT/Gemini 앱 구독이 아니라 API 사용 요금 설정이 필요합니다.
+   각 키가 결제한 API 조직/프로젝트에 연결되어 있는지 확인합니다.
+   키 문자열은 채팅이나 아래 명령문에 직접 적지 않습니다.
+
+cd /data/youtopia-upload/YOUTOPIA_Review_API_Validation_20261129
+/data/youtopia-venv/bin/python launch_review_api_secure.py --run
+
+   OpenAI API 키, Gemini API 키를 차례대로 묻습니다.
+   입력 내용은 화면에 표시되지 않습니다. 키를 붙여넣은 뒤 Enter를 누릅니다.
+   키를 파일·셸 이력·명령행에 저장하지 않고 API 작업 프로세스에만 전달합니다.
+   현재 SSH 환경에 이미 설정한 키가 있으면 그 값을 사용합니다.
+
+   PID와 로그 위치가 나오면 백그라운드 실행이 시작된 것입니다.
+   기본 요청 시작 간격6초이므로 396회는 요청 간격만 약40분이며,
+   실제 응답 시간·계정 제한에 따라 더 오래 걸릴 수 있습니다.
+   GPU 모델을 불러오지 않고 별도 잠금과 CPU 스레드1을 사용합니다.
+   인증/요청 거부/쿼터/전송 미상 등에 중단하며 자동 재전송하지 않습니다.
+
+4. 진행 상태 확인
+
+cd /data/youtopia-upload/YOUTOPIA_Review_API_Validation_20261129
+bash start_review_api_validation.sh status
+
+   종료 코드0은 작업 루프가 끝났다는 뜻입니다. 성공396·실패0인지 확인해야 합니다.
+   오류가 나면 실행 기록/예산/receipt/예약 파일을 지우지 말고 로그를 그대로 확인합니다.
+   같은 폴더에서 run을 반복해 중복 호출하지 않습니다.
+
+5. 저장 결과 비교 (API 재호출 없음)
+
+cd /data/youtopia-upload/YOUTOPIA_Review_API_Validation_20261129
+bash start_review_api_validation.sh compare
+
+   출력된 비교 폴더의 comparison.json과 quality.csv를 확인합니다.
+   원본 full·V1·V2·API4조건을 같은 검증 자료에서 비교합니다.
+   V2가 아직 학습 중이면 PENDING으로 표시합니다.
+   V2 완료 후 위 compare를 다시 실행하면 새 비교 폴더에 합쳐집니다.
+   실패 응답은 정상 빈 라벨이 아니며 부분집합 지표는 완전 결과와 구별합니다.
+   실제 청구액은 별도 확인하며 토큰 기반 추정과 혼동하지 않습니다.
+
+6. GPU 학습 종료 후 CPU 추론 속도 측정 (나중에 실행)
+   학습이 실행 잠금을 유지 중이면 아래 명령은 측정을 시작하지 않습니다.
+
+cd /data/youtopia-upload/YOUTOPIA_Review_API_Validation_20261129
+/data/youtopia-venv/bin/python benchmark_review_pair_inference.py \
+  --model /data/youtopia-private/run-r3-silver-pair-v2-20261129/model \
+  --out /data/youtopia-private/pair-v2-cpu-inference-20261129 \
+  --device cpu --threads 1
+
+   결과 report.json에 처리량·메모리·모델 로딩/본문 처리 시간이 남습니다.
+   GPU 서버의 CPU에서 실행한 측정이며, 별도 서비스 서버 성능이나 GPU 요금 절감을
+   뜻하지 않습니다. 실제 CPU 서비스 서버에 모델을 배치한 뒤의 측정과 구분합니다.
+   이미 만들어진 측정 폴더를 덮어쓰지 않습니다.
+
+저장 위치
+  API 실행: /data/youtopia-private/run-r3-api-validation-20261129
+  호출 로그: 위 폴더/api-launch/output.log
+  종료 코드: 위 폴더/api-launch/exit_code
+  호출/사용량/예산: 위 폴더/calls/ 및 budget.sqlite와 receipt
+  비교: 실행 도구가 표시하는 별도 comparison 폴더
+
+비용 해석
+  API4조건 실험비 전체를 로컬1개 운영비와 비교하지 않습니다.
+  실제 운영에서는 품질 기준을 충족하는 API 한 조건과 비교합니다.
+  실제 사용량·캐시·실패·현재 단가·로컬 서버비·학습/유지비를 함께 반영해야 합니다.
+  기준과 실측 원가가 없으면 NO_WINNER_CRITERIA_UNSET으로 두며 절감 성공을 선언하지 않습니다.
+  키·모델 가중치·실제 리뷰·시험 자료는 이 ZIP에 포함하지 않았습니다.

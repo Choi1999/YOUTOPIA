@@ -1,0 +1,80 @@
+{
+  "schema": "review-silver-pair-v2-delivery-validation-v1",
+  "date_kst": "2026-11-29",
+  "status": "OFFLINE_CODE_AND_SOURCE_RELEASE_CHECKS_PASSED_GPU_PROBE_PENDING",
+  "source_zip": "YOUTOPIA_Actual_AutoLabels_6808_20261129.zip",
+  "source_zip_sha256": "43db983e0d8c48b0a5532d0f64f94d6ec8473d4aa2c363efd595aa274d119159",
+  "source_annotations": 6808,
+  "source_silver_candidates": 5674,
+  "source_holds": 822,
+  "language_excluded": 312,
+  "additional_semantic_uncertainty_withheld": 2,
+  "released_silver_reviews": 5672,
+  "released_analyzable_reviews": 3118,
+  "released_no_evaluation_reviews": 2554,
+  "source_human_reviewed": false,
+  "semantic_accuracy_certified": false,
+  "real_source_release_check": {
+    "status": "PASS",
+    "forbidden_gold_file_open_attempts": 0,
+    "source_files_unchanged": 273,
+    "known_error37_identity_check": "PASS",
+    "runtime_release_required_on_gpu": true,
+    "reason": "Local and GPU dataset READY hashes differ with runtime/base metadata; release binds active reference on each machine."
+  },
+  "training_order": [
+    "original_KcELECTRA_parent",
+    "verified_public_NLI_intermediate_encoder",
+    "one_fixed_AI_silver_epoch",
+    "human_train794_last"
+  ],
+  "frozen_human_splits": {
+    "train": 794,
+    "validation": 99,
+    "test": 99
+  },
+  "observed_positive_outputs": {
+    "human": 121,
+    "released_silver": 140,
+    "combined": 141,
+    "silver_only": 20
+  },
+  "local_tests": {
+    "core_count": 176,
+    "core_seconds": 32.411,
+    "tools_count": 57,
+    "tools_seconds": 15.571,
+    "total_count": 233,
+    "all_passed": true,
+    "new_condition_tests": {
+      "release": 10,
+      "phased_pair_runner": 6,
+      "background_launcher": 8
+    },
+    "cpu_e2e": "tiny synthetic ELECTRA actual forward/backward; smoke discarded; silver full checkpoint/head carried; optimizer reset; selected-weight reload scores exactly match saved 146-order scores",
+    "scope": "Synthetic implementation checks, not user-model performance or actual GPU execution"
+  },
+  "paid_api_requests": 0,
+  "new_user_gpu_training_executed_by_codex": false,
+  "final_test_opened": false,
+  "original_pair_python_files_unchanged": {
+    "run_review_label_pair.py": "c3c9e9256107264d122978d4d4405511747f71e55fbfca124d062308151a7c71",
+    "review_label_pair_model.py": "a369da63a2fc5d4c74708b51fbdecc9a1d44fe09de7015bf57cd40679c4a0856",
+    "diagnose_review_validation.py": "32350880431ec4e35c18559f5851019c6e8c53578df265994387f0d6e040ead2"
+  },
+  "code_file_sha256": {
+    "release_review_silver.py": "a1533540da95fee70d3401112c1377e9bfed80172eb1bae869ab6c94bf3d2c59",
+    "run_review_silver_pair.py": "74f995b5f7267a22be8d1b3c5da2cb0656321d162e487577a0e027be4b3de241",
+    "start_review_silver_pair.sh": "7b39721f410ea7e2f7bdf103b0bb30678ea4593267445295817d02d52367905f",
+    "run_review_label_pair.py": "c3c9e9256107264d122978d4d4405511747f71e55fbfca124d062308151a7c71",
+    "review_label_pair_model.py": "a369da63a2fc5d4c74708b51fbdecc9a1d44fe09de7015bf57cd40679c4a0856",
+    "diagnose_review_validation.py": "32350880431ec4e35c18559f5851019c6e8c53578df265994387f0d6e040ead2"
+  },
+  "release_policy_sha256": "7ec1ab2ecbb502ca5b9aa863ac42cf386fd67b286abde68f97c97d41891ab14f",
+  "limits": [
+    "No human accuracy certification for AI labels",
+    "Repeated development validation, not blind final-test score",
+    "Public auxiliary, data, description policy and compute differ from V1 together",
+    "GPU memory, runtime and performance remain to be measured"
+  ]
+}

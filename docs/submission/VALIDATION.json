@@ -1,0 +1,109 @@
+{
+  "schema": "youtopia.submission-local-validation.v1",
+  "checked_at": "2026-12-01T05:46:47.474619+09:00",
+  "scope": "source verification with synthetic fixtures; not production/model quality acceptance",
+  "checks": [
+    {
+      "id": "backend_check_and_bootjar",
+      "status": "PASS",
+      "command": "gradle --offline --no-daemon --max-workers=2 check bootJar",
+      "toolchain": "Java21, Gradle8.14.3",
+      "unit": {
+        "tests": 437,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 11
+      },
+      "integration": {
+        "tests": 124,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "test_fixture_tools_tests": 11,
+      "note": "Unit tasks were up to date for unchanged Java sources; integration always executes. Eleven Windows native DPAPI tests are skipped on Linux."
+    },
+    {
+      "id": "frontend_tests",
+      "status": "PASS",
+      "command": "frontend/node_modules/.bin/vitest run",
+      "tests": 400,
+      "test_files": 38,
+      "note": "Installed locked dependencies used. pnpm runtime dependency check could not open its external SQLite store in this sandbox; direct project binaries ran successfully."
+    },
+    {
+      "id": "frontend_build",
+      "status": "PASS",
+      "command": "frontend/node_modules/.bin/tsc --noEmit && frontend/node_modules/.bin/vite build",
+      "note": "Chunk size advisory remains; not a build error."
+    },
+    {
+      "id": "review_tools_with_tiny_cpu_models",
+      "status": "PASS_WITH_EXPLICIT_SKIPS",
+      "command": "python -m unittest discover -s tools -p test_*review*.py -q",
+      "environment": "existing model-validation CPU venv",
+      "tests": 83,
+      "skipped": 2,
+      "note": "Two owned-PG cases require the explicit integration invocation; four real tiny CPU saved-model tests executed successfully."
+    },
+    {
+      "id": "review_db_pipeline_synthetic_postgres",
+      "status": "PASS",
+      "command": "python3 tools/test_review_db_pipeline.py --integration -v",
+      "tests": 14,
+      "skipped": 0,
+      "note": "Only this checkout-owned disposable loopback PostgreSQL. Includes the two cases skipped in generic discovery; totals overlap."
+    },
+    {
+      "id": "steam_source_contract",
+      "status": "PASS",
+      "command": "python3 -m unittest discover -s tools/tests -p test_collect_steam_review_corpus.py -q",
+      "tests": 19,
+      "live_steam_requests": 0
+    },
+    {
+      "id": "partial_export_orchestration",
+      "status": "PASS",
+      "command": "python3 -m unittest discover -s tools -p test_start_pubg_review_preparation.py -q",
+      "tests": 1,
+      "scenarios": 3
+    },
+    {
+      "id": "historical_v130_core",
+      "status": "PASS",
+      "command": "python -m unittest discover -s ml/reviews/tests -q",
+      "tests": 137,
+      "note": "Historical module compatibility, not the current R3 eligibility policy."
+    },
+    {
+      "id": "source_submission_packager",
+      "status": "PASS",
+      "command": "python3 -m unittest discover -s tools -p test_package_submission.py -q",
+      "tests": 15,
+      "note": "Temporary Git repos test tampering, dirty/untracked source, path restrictions, checksums, archive equivalence and non-execution of figure source packaged identically in both ZIPs."
+    },
+    {
+      "id": "preserved_current_ml_snapshot",
+      "status": "PASS",
+      "core_tests": 176,
+      "tools_tests": 268,
+      "python_ast_files": 143,
+      "shell_syntax_files": 14,
+      "live_gpu_or_api_calls": 0,
+      "note": "Independent submitted GPU source directory; source inventory verified against original delivery file SHA256s. See gpu-source/VALIDATION_CURRENT.json."
+    }
+  ],
+  "not_established": [
+    "Current GPU QLoRA completion, quality or model selection",
+    "Independent blind gold or final-test99 performance",
+    "Updated production deployment, authenticated live chatbot acceptance or DB installation",
+    "Deployable binary provenance and current packaged browser gate",
+    "Cost savings, game-market representativeness or causal effect of a specific event"
+  ],
+  "paid_api_calls_this_submission_task": 0,
+  "production_changes_this_submission_task": false,
+  "raw_data_included": false,
+  "verification_result_count_policy": "Do not sum overlapping suites or equate code tests with model accuracy.",
+  "ml_snapshot_validation": "gpu-source/VALIDATION_CURRENT.json",
+  "archive_verification": "Final clean-commit source files and SHA256 live in the external source-manifest.json; no self-referential hash is embedded here."
+}

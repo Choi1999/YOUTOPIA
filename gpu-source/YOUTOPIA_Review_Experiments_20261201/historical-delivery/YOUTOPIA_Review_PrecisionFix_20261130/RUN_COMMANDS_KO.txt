@@ -1,0 +1,60 @@
+YOUTOPIA — V2 완료 가중치 재사용 / 사람 학습의 희귀 라벨 가중치 상한5 실험
+
+변경: 마지막 사람 학습의 positive-weight cap50→5만 변경합니다.
+재사용: V2 AI 학습 완료 체크포인트의 전체 인코더와 공유 분류층.
+유지: 사람 학습794/검증99, 설명·마스크·seed·학습률·epoch 설정·선택 규칙.
+최종 시험99, 기존 V1/V2, 원문·라벨은 변경하지 않습니다.
+출처별 신뢰도 가중치 실험이나 원문 근거 추출 모델은 아닙니다.
+추가 설치·모델 다운로드·외부 API 호출이 없습니다.
+
+1. 새 Windows PowerShell 창에서 ZIP 업로드
+   Linux root@... 프롬프트 안에서는 아래 scp 명령을 실행하지 않습니다.
+
+scp "C:\Users\dprtl\Downloads\YOUTOPIA_Review_PrecisionFix_20261130.zip" root@211.233.199.124:/data/youtopia-upload/
+
+2. GPU 서버에 접속
+   이미 root@youtopia-gpu01:... 프롬프트라면 이 단계는 건너뜁니다.
+
+ssh root@211.233.199.124
+
+3. GPU 서버 SSH 창에서 아래 전체 실행
+   기존 결과 읽기 → 작은 GPU 검사 → PASS인 경우 백그라운드 재학습 시작 순서입니다.
+   오류가 나면 그 자리에서 멈춥니다. 기존 실행 기록을 삭제하지 않습니다.
+
+(
+set -e
+cd /data/youtopia-upload
+unzip -n -q YOUTOPIA_Review_PrecisionFix_20261130.zip -d /data/youtopia-upload
+cd YOUTOPIA_Review_PrecisionFix_20261130
+sha256sum --quiet -c SHA256SUMS
+bash start_review_precision_pair.sh diagnose
+bash start_review_precision_pair.sh smoke
+bash start_review_precision_pair.sh train
+)
+
+4. 상태 확인
+
+cd /data/youtopia-upload/YOUTOPIA_Review_PrecisionFix_20261130
+bash start_review_precision_pair.sh status
+
+종료 코드0이면 사람 재학습·비교·오탐 진단까지 정상 완료입니다.
+마지막 epoch나 GPU 유휴만으로 완료를 판단하지 않습니다.
+SSH 창이 끊겨도 시작된 백그라운드 실행은 계속됩니다.
+
+예상 시간: 이전 L4 실행에서 사람 학습1epoch가 약17분이었으므로
+같은 속도라면5~10epoch에 약1.5~3시간입니다. 새 실행의 실제 속도·조기 종료에 따라 달라집니다.
+첫 작은 GPU 검사의 실제 시간도 보고되며 성능 개선은 아직 보장되지 않습니다.
+
+저장 위치:
+  새 실행: /data/youtopia-private/run-r3-precision-cap5-20261130
+  새 로그: 새 실행/train-launch/output.log
+  새 종료 코드: 새 실행/train-launch/exit_code
+  새 선택 모델과 점수: 새 실행/model/
+  기존 V2와의 비교: 새 실행/comparison/comparison.json
+  V1/V2/새 모델 전체 오탐 진단: 새 실행/diagnostics/diagnosis.json
+
+정밀도와 함께 TP/FP/FN·재현율·Micro/Macro F1·내용 없는 리뷰 오탐을 비교합니다.
+새 모델이 기존 모델보다 낫다는 판단은 실제 GPU 결과를 받은 뒤 내립니다.
+임계값별 최고 Micro 행은 사후 진단이며 원본 선택을 바꾸지 않습니다.
+서로 다른 cap의 weighted BCE는 같은 기준의 품질 수치가 아닙니다.
+중단·실패 폴더나 CLAIM 파일을 지워 재시작하지 않습니다.
