@@ -70,10 +70,20 @@ def main():
         shutil.copyfile(DEPLOY/name,output/name)
     shutil.copyfile(ROOT/'docs/GAME_LIST_FILTERS.md',output/'GAME_LIST_FILTERS.md')
     shutil.copyfile(ROOT/'docs/DEMO_POLISH.md',output/'DEMO_POLISH.md')
+    (output/'docs').mkdir()
+    for name in ('REVIEW_INSIGHTS_DELIVERY_KO.md','review-insights-contract-20261130.md','insight-source-context-v2-20261130.md','SOURCE_FROZEN_DEMO_KO.md','market-insights-v1-20261130.md','MARKET_EDA_DEMO_KO.md'):
+        shutil.copyfile(ROOT/'docs'/name,output/'docs'/name)
+    (output/'tools').mkdir()
+    for name in ('export_review_insights.py','publish_review_insights.py','nginx_insight_update.py','demo_release.py','REVIEW_INSIGHTS_TRANSFER_KO.md'):
+        shutil.copyfile(ROOT/'tools'/name,output/'tools'/name)
+    shutil.copyfile(ROOT/'ml/reviews/taxonomy.json',output/'tools/taxonomy.json')
     (output/'README.txt').write_text(
         'Public YOUTOPIA delivery; existing-host resume only. No operating action is authorized by packaging.\n'
         +'Source commit: '+sha+'\nArtifact build commit: '+provenance['build_source_sha']+'\n'
         +'See delivery.json, MANUAL-TRANSFER.md, RESUME.md and SECURITY.md.\n'
+        +'Review analysis: docs/REVIEW_INSIGHTS_DELIVERY_KO.md and tools/REVIEW_INSIGHTS_TRANSFER_KO.md.\n'
+        +'Frozen-source demonstration: docs/SOURCE_FROZEN_DEMO_KO.md; runtime assets stay outside source.\n'
+        +'Transfer tools include taxonomy.json; pass its absolute path to publisher --taxonomy.\n'
         +'Reused binary hashes do not mean deployment code or security review came from the older commit.\n'
         +'Do not repeat completed account/layout/Java/nginx installation.\n')
     files=sorted(p for p in output.rglob('*') if p.is_file())

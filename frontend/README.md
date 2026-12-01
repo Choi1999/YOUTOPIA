@@ -31,11 +31,11 @@ The following is the preserved prototype documentation; its project/AI features 
 
 # YOUTOPIA frontend
 
-React + TypeScript + Vite frontend for the YUTOPIA P0-1 application foundation
+React + TypeScript + Vite frontend for the YOUTOPIA P0-1 application foundation
 and preserved login demo.
 
 The repository name remains **YOUTOPIA**. The displayed product brand is
-**YUTOPIA**.
+**YOUTOPIA**.
 
 ## Tested environment
 

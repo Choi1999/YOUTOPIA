@@ -1,0 +1,33 @@
+﻿comparison_group,split,scope,condition,requested_model,attempted_reviews,scored_reviews,coverage_percent,precision_percent,recall_percent,micro_f1_percent,exact_match_percent,tp,fp,fn,state,evidence_id,note
+same_predictions_99,validation,leaf_146,V1,,99,99,100,30.27,65.88,41.48,40.4,56,129,29,SCORED,gpu-server-logs,상위 재채점 전의 같은 예측
+same_predictions_99,validation,parent_24,V1,,99,99,100,41.22,71.05,52.17,44.44,54,77,22,SCORED,gpu-server-logs,
+same_predictions_99,validation,leaf_146,V2,,99,99,100,12.22,77.65,21.12,27.27,66,474,19,SCORED,gpu-server-logs,
+same_predictions_99,validation,parent_24,V2,,99,99,100,36.16,84.21,50.59,33.33,64,113,12,SCORED,gpu-server-logs,
+same_predictions_99,validation,leaf_146,cap5,,99,99,100,22.02,56.47,31.68,25.25,48,170,37,SCORED,gpu-server-logs,
+same_predictions_99,validation,parent_24,cap5,,99,99,100,44.19,75.0,55.61,37.37,57,72,19,SCORED,gpu-server-logs,
+full_validation_99,validation,parent_24,openai_baseline,gpt-6-luna,99,99,100,51.45,93.42,66.36,51.52,,,,SCORED,gpu-server-logs,
+full_validation_99,validation,parent_24,openai_prompt,gpt-6-luna,99,99,100,51.94,88.16,65.37,46.46,,,,SCORED,gpu-server-logs,
+full_validation_99,validation,parent_24,gemini_baseline,gemini-3.5-flash-lite,99,98,98.99,,,,,,,,PARTIAL_OR_PENDING,gpu-server-logs,1건 INVALID_OUTPUT_LABELS; 전체99건 성능 미제공
+full_validation_99,validation,parent_24,gemini_prompt,gemini-3.5-flash-lite,99,99,100,61.47,88.16,72.43,62.63,,,,SCORED,gpu-server-logs,
+common_success_98,validation,parent_24,V1,,99,98,100,41.73,70.67,52.48,44.9,53,74,22,SCORED,gpu-server-logs,같은98개리뷰; 전체99건 표와 구분
+common_success_98,validation,parent_24,V2,,99,98,100,36.63,84.0,51.01,33.67,63,109,12,SCORED,gpu-server-logs,같은98개리뷰; 전체99건 표와 구분
+common_success_98,validation,parent_24,cap5,,99,98,100,44.09,74.67,55.45,37.76,56,71,19,SCORED,gpu-server-logs,같은98개리뷰; 전체99건 표와 구분
+common_success_98,validation,parent_24,openai_baseline,gpt-6-luna,99,98,100,51.47,93.33,66.35,52.04,70,66,5,SCORED,gpu-server-logs,같은98개리뷰; 전체99건 표와 구분
+common_success_98,validation,parent_24,openai_prompt,gpt-6-luna,99,98,100,51.97,88.0,65.35,46.94,66,61,9,SCORED,gpu-server-logs,같은98개리뷰; 전체99건 표와 구분
+common_success_98,validation,parent_24,gemini_baseline,gemini-3.5-flash-lite,99,98,98.99,57.63,90.67,70.47,59.18,68,50,7,SCORED,gpu-server-logs,같은98개리뷰; 전체99건 표와 구분
+common_success_98,validation,parent_24,gemini_prompt,gemini-3.5-flash-lite,99,98,100,61.68,88.0,72.53,63.27,66,41,9,SCORED,gpu-server-logs,같은98개리뷰; 전체99건 표와 구분
+full_validation_99,validation,parent_24,steamgauge_original,Aureliolo/game-review-reader,99,99,100,60.56,56.58,58.5,54.55,,,,SCORED,gpu-server-logs,원본상위매핑; 캐릭터 미지원; 세부항목추정안함
+full_validation_99,validation,parent_24,steamgauge_frozen_head_human,Aureliolo/game-review-reader,99,99,100,54.05,52.63,53.33,55.56,,,,SCORED,gpu-server-logs,인코더동결+새146분류층 학습 후 상위채점
+full_validation_99,validation,leaf_146,qwen3_4b_prompt_strict,Qwen/Qwen3-4B-Instruct-2507,99,0,0,,,,,,,,PARTIAL_FAILURE,gpu-server-logs,엄격출력계약성공0/99; 실제GPU생성은 실행됨
+adapter_available_77,validation,parent_24,qwen3_4b_format_adapter,Qwen/Qwen3-4B-Instruct-2507,99,77,77.78,,,,,,,,PARTIAL_FAILURE,gpu-server-logs,형식해석77/99; 성능은 공통76개 표에서만 인용
+common_success_76_adapter,validation,parent_24,V1,,99,76,100,42.48,69.57,52.75,38.16,,,,SCORED,gpu-server-logs,원본Qwen엄격실패조건제외; 별도어댑터의같은76개교집합
+common_success_76_adapter,validation,parent_24,V2,,99,76,100,38.93,84.06,53.21,27.63,,,,SCORED,gpu-server-logs,원본Qwen엄격실패조건제외; 별도어댑터의같은76개교집합
+common_success_76_adapter,validation,parent_24,cap5,,99,76,100,48.6,75.36,59.09,34.21,,,,SCORED,gpu-server-logs,원본Qwen엄격실패조건제외; 별도어댑터의같은76개교집합
+common_success_76_adapter,validation,parent_24,openai_baseline,gpt-6-luna,99,76,100,53.78,92.75,68.09,50,,,,SCORED,gpu-server-logs,원본Qwen엄격실패조건제외; 별도어댑터의같은76개교집합
+common_success_76_adapter,validation,parent_24,openai_prompt,gpt-6-luna,99,76,100,58.1,88.41,70.11,50,,,,SCORED,gpu-server-logs,원본Qwen엄격실패조건제외; 별도어댑터의같은76개교집합
+common_success_76_adapter,validation,parent_24,gemini_baseline,gemini-3.5-flash-lite,99,76,98.99,59.05,89.86,71.26,55.26,,,,SCORED,gpu-server-logs,원본Qwen엄격실패조건제외; 별도어댑터의같은76개교집합
+common_success_76_adapter,validation,parent_24,gemini_prompt,gemini-3.5-flash-lite,99,76,100,63.54,88.41,73.94,59.21,,,,SCORED,gpu-server-logs,원본Qwen엄격실패조건제외; 별도어댑터의같은76개교집합
+common_success_76_adapter,validation,parent_24,qwen3_4b_format_adapter,Qwen/Qwen3-4B-Instruct-2507,99,76,77.78,38.76,72.46,50.51,27.63,,,,SCORED,gpu-server-logs,원본Qwen엄격실패조건제외; 별도어댑터의같은76개교집합
+common_success_76_adapter,validation,parent_24,steamgauge_parent_transfer,Aureliolo/game-review-reader,99,76,100,63.49,57.97,60.61,50,,,,SCORED,gpu-server-logs,원본Qwen엄격실패조건제외; 별도어댑터의같은76개교집합
+full_validation_99,validation,parent_24,qwen3_4b_lora_human,Qwen/Qwen3-4B-Instruct-2507,99,99,100,71.67,56.58,63.24,63.64,43,17,33,SCORED,qwen-training-completed-log,인간검수794건만QLoRA1epoch;검증99형식성공;최종시험미개봉
+full_validation_99,validation,leaf_146,qwen3_4b_lora_human,Qwen/Qwen3-4B-Instruct-2507,99,99,100,50.77,38.82,44.00,57.58,33,32,52,SCORED,qwen-training-completed-log,동일QLoRA예측의세부146채점;상위24수치와구분

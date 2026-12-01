@@ -1,0 +1,14 @@
+{
+  "schema": "youtopia.public-skill-reference.v1",
+  "upstream_repository": "sickn33/agentic-awesome-skills",
+  "upstream_commit": "9dc56ec0f7bfa736d80e78f53e0d31d7692c2808",
+  "upstream_path": "skills/clean-code/SKILL.md",
+  "upstream_blob_sha": "a9102c419fe56524c40d106db4f8964f6b77eb62",
+  "source_url": "https://github.com/sickn33/agentic-awesome-skills/blob/9dc56ec0f7bfa736d80e78f53e0d31d7692c2808/skills/clean-code/SKILL.md",
+  "license": "MIT",
+  "applied_as": "Repository-local adapted guidance; no global installation or downloaded executable code",
+  "files": {
+    "UPSTREAM_SKILL.md": "d00d449b92ca017e68b840da6bb0ef4a15f2008c0f2c09c7e62738fb2d59c9ff",
+    "LICENSE": "af98370a7edc0f00ec46979d049517833c9a7fa2ba74e3cf8cc42f7db557299d"
+  }
+}

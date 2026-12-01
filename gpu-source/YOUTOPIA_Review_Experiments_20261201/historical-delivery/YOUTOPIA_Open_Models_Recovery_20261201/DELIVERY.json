@@ -1,0 +1,15 @@
+{
+  "schema": "review-open-model-recovery-delivery-v1",
+  "source_zip_sha256": "5fee992807664f80af2cf85e724029c51c3b10f1c1cf86f2bae5d4026432d6f2",
+  "existing_source_modified": false,
+  "existing_smoke_status_modified": false,
+  "weights_downloaded_again": false,
+  "paid_api_calls": 0,
+  "final_test_opened": false,
+  "technical_output_gate_separated": true,
+  "strict_output_parser_unchanged": true,
+  "new_driver_tests_passed": 7,
+  "launcher_tests_passed": 4,
+  "actual_gpu_execution_by_workspace": false,
+  "isolated_package_tests_passed": 168
+}

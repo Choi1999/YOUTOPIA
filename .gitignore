@@ -19,3 +19,18 @@ __pycache__/
 *.py[cod]
 
 .gradle-runtime/
+
+# Runtime data and model assets are supplied outside the submitted source.
+private_inputs/
+raw_outputs/
+checkpoints/
+weights/
+*.safetensors
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.sqlite
+*.sqlite3
+*.db
+*.dump

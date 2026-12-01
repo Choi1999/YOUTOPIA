@@ -14,7 +14,7 @@ afterEach(()=>{vi.restoreAllMocks();vi.unstubAllEnvs()});
 async function open(){window.history.replaceState({},"","/games");render(<ServiceApp/>);fireEvent.click(screen.getByRole("button",{name:"Youtopia 분석 도우미 열기"}));await waitFor(()=>expect(screen.getByRole("button",{name:"Youtopia는 어떤 프로젝트인가요?"})).toBeEnabled());}
 it("sends only a fixed question and UUID with current account context, and renders plain text safely",async()=>{
  vi.mocked(serviceApi.chatAnswer).mockImplementation(async(questionId,requestId)=>({questionId,requestId,text:"<img src=x onerror=alert(1)>\n일반 설명",replayed:false,basis:"GENERAL_METRIC_EXPLANATION_NO_GAME_DATA"}));await open();
- expect(screen.getByText("시연용 AI 안내입니다. 현재는 프로젝트 소개와 지표 설명을 제공하며, 실제 게임 데이터 분석·RAG는 연결되지 않았습니다.")).toBeVisible();expect(screen.queryByRole("textbox")).toBeNull();
+ expect(screen.getByText("이 창은 프로젝트 소개와 일반 지표 설명을 위한 시연입니다. 현재 게임·기간의 리뷰 분석 자료는 이 대화에 전달하지 않습니다.")).toBeVisible();expect(screen.queryByRole("textbox")).toBeNull();
  expect(screen.getByRole("group",{name:"고정 질문"}).querySelectorAll("button")).toHaveLength(3);
  expect(screen.getByRole("button",{name:"앞으로 분석 모델과 RAG는 어떻게 연결할 예정인가요?"})).toBeEnabled();
  fireEvent.click(screen.getByRole("button",{name:"Youtopia는 어떤 프로젝트인가요?"}));const answer=await screen.findByRole("status",{name:"LLM 일반 설명 응답"});expect(answer).toHaveTextContent("<img src=x onerror=alert(1)>");expect(answer.querySelector("img")).toBeNull();

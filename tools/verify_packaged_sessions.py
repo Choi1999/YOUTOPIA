@@ -47,17 +47,84 @@ fingerprint = hmac.new(bytes(32), b'journal-key-v1\0p0-smoke', hashlib.sha256).h
 isolated_sql('youtopia_auth_test', "TRUNCATE auth.service_user,auth.admin_account,auth.security_operation,security.security_audit_event,telemetry.product_event,service.signup_daily_count CASCADE; UPDATE service.restore_marker SET journal_sequence=0,generation='" + generation + "';")
 isolated_sql('youtopia_control_test', "DELETE FROM restore_control.deletion_journal WHERE service_key='p0-smoke'; DELETE FROM restore_control.restore_run WHERE service_key='p0-smoke'; DELETE FROM restore_control.service_fence WHERE service_key='p0-smoke'; INSERT INTO restore_control.service_fence(service_key,state,generation,key_fingerprint) VALUES('p0-smoke','OPEN','" + generation + "',decode('" + fingerprint + "','hex')); ")
 isolated_sql('youtopia_test', "TRUNCATE service.game_catalog_fixture,collector.ccu_fixture; INSERT INTO service.game_catalog_fixture(app_id,steam_name,developers,steam_tracked) VALUES(570,'Packaged Synthetic Game','[]',true); INSERT INTO collector.ccu_fixture(observation_id,app_id,scheduled_at,observed_at,player_count) VALUES(1,570,current_timestamp-interval '10 minutes',current_timestamp-interval '10 minutes',0);")
+# Flat, invented EDA results only. The HTTP service must read the persisted result
+# views as its restricted reader; this is not a production refresh or migration.
+isolated_sql('youtopia_test', """
+    BEGIN;
+    TRUNCATE youtopia_eda.market_current_fixture,
+             youtopia_eda.market_benchmark_fixture,youtopia_eda.market_summary_fixture;
+    INSERT INTO youtopia_eda.market_summary_fixture(
+        profile,run_id,tag_id,tag_name,as_of,membership_captured_at,
+        window_from,window_to,previous_from,compare_previous,requested_tag_ids,
+        target_games,eligible_games,excluded_games,complete_slots,complete_slot_coverage,state,
+        mean_total_ccu,median_game_ccu,q25_game_ccu,q75_game_ccu,top1_share,top3_share,
+        paired_slots,paired_slot_coverage,comparison_state,
+        comparison_current_mean,comparison_previous_mean,change_absolute,change_percent,
+        ascending_games,descending_games,unchanged_games,ascending_game_fraction)
+    VALUES('packaged-market-7d',9001,19,'합성 시장 태그',
+        '2026-11-30T00:00:00Z','2026-11-30T00:01:00Z',
+        '2026-11-23T00:00:00Z','2026-11-30T00:00:00Z','2026-11-16T00:00:00Z',true,ARRAY[19],
+        3,2,1,168,1,'READY',40.125,20.0625,15.09375,25.03125,30::numeric/40.125,1,
+        168,1,'READY',40.125,50,-9.875,-19.75,0,2,0,0);
+    INSERT INTO youtopia_eda.market_benchmark_fixture(
+        profile,run_id,tag_id,as_of,membership_captured_at,window_from,window_to,
+        app_id,game_name,aligned_slots,aligned_mean_ccu,share_of_tag,benchmark_fraction,
+        paired_slots,comparison_current_mean,comparison_previous_mean,change_absolute,change_percent)
+    SELECT 'packaged-market-7d',9001,19,'2026-11-30T00:00:00Z'::timestamptz,
+           '2026-11-30T00:01:00Z'::timestamptz,'2026-11-23T00:00:00Z'::timestamptz,
+           '2026-11-30T00:00:00Z'::timestamptz,app_id,game_name,168,current_mean,
+           current_mean/40.125,cdf,168,current_mean,previous_mean,current_mean-previous_mean,
+           100*(current_mean-previous_mean)/previous_mean
+    FROM (VALUES(570::bigint,'Packaged Synthetic Game',10.125::numeric,15::numeric,0.5::numeric),
+                (730::bigint,'Packaged Synthetic Second',30::numeric,35::numeric,1::numeric))
+         AS games(app_id,game_name,current_mean,previous_mean,cdf);
+    INSERT INTO youtopia_eda.market_current_fixture VALUES('packaged-market-7d',19,9001);
+    COMMIT;
+""")
 env = {k: v for k, v in os.environ.items() if not k.startswith(('DB_', 'PG', 'YOUTOPIA_', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_TLS', 'DOCKER_CERT_PATH'))}
 env.update(YOUTOPIA_DATA_JDBC_URL=jdbc_prefix + 'youtopia_test',
     YOUTOPIA_DATA_DB_USER='ytp_test_data_ro', YOUTOPIA_DATA_DB_PASSWORD='',
     YOUTOPIA_SESSION_REDIS_HOST='127.0.0.1', YOUTOPIA_SESSION_REDIS_PORT=str(services['redis_port']),
     YOUTOPIA_SESSION_REDIS_TLS='false', YOUTOPIA_ACCOUNTS_ENABLED='true',
-    YOUTOPIA_GAMES_ENABLED='true',
+    YOUTOPIA_GAMES_ENABLED='true', YOUTOPIA_EDA_ENABLED='true', YOUTOPIA_EDA_CHAT_ENABLED='false',
     YOUTOPIA_ACCOUNT_HMAC_KEY=base64.b64encode(bytes(32)).decode(),
     YOUTOPIA_CONTROL_ENABLED='true', YOUTOPIA_CONTROL_SERVICE_KEY='p0-smoke',
     YOUTOPIA_CONTROL_HMAC_KEY=base64.b64encode(bytes(32)).decode(),
     YOUTOPIA_CONTROL_JDBC_URL=jdbc_prefix + 'youtopia_control_test',
     YOUTOPIA_CONTROL_DB_USER='ytp_test_control_app', YOUTOPIA_CONTROL_DB_PASSWORD='')
+# Literal invented reviews only. Exercise the shipped JAR's file reader and
+# security chain without a GPU, external source, API key, or provider call.
+review_fixture = tempfile.TemporaryDirectory(prefix='youtopia-synthetic-insights-')
+review_directory = Path(review_fixture.name)
+review_snapshot_id = str(uuid.uuid4())
+review_to = '2026-11-30T00:00:00Z'
+review_snapshot = {
+    'schema': 'youtopia.review-insights.snapshot.v1', 'snapshotId': review_snapshot_id,
+    'generatedAt': '2026-11-30T00:01:00Z', 'language': 'korean',
+    'game': {'appId': 570, 'name': 'Packaged Synthetic Game',
+             'genres': [{'id': '1', 'name': '합성 출처 장르'}]},
+    'window': {'from': '2026-10-31T00:00:00Z', 'to': review_to},
+    'source': {'platform': 'STEAM', 'collectedAt': review_to,
+               'selection': 'PROVIDED_KOREAN_LIMITED', 'coverage': 'PARTIAL'},
+    'model': {'id': 'synthetic-packaged-test', 'version': 'a' * 64,
+              'taxonomyVersion': 'v0.6',
+              'labelSchemaSha256': 'fd57280d3da50cb5c4c1ea4b8ff1e8308db7f404311696ba58cbd4d9ce3f562c',
+              'threshold': .5, 'qualityStatus': 'EXPERIMENTAL'}, 'reviews': []}
+for review_id, created, text, labels in [
+    ('991001', '2026-11-28T00:00:00Z', '😀 합성 테스트: 음악이 좋습니다.', ['SOUND.MUSIC_BGM::긍정']),
+    ('991002', '2026-11-22T00:00:00Z', '합성 테스트: 음악에 장단점이 있습니다.', ['SOUND.MUSIC_BGM::긍정', 'SOUND.MUSIC_BGM::부정']),
+    ('991003', '2026-11-29T00:00:00Z', '합성 빈 예측 테스트입니다.', [])]:
+    review_snapshot['reviews'].append({
+        'reviewId': review_id, 'text': text, 'textSha256': hashlib.sha256(text.encode()).hexdigest(),
+        'createdAt': created, 'updatedAt': created, 'votedUp': True,
+        'playtimeAtReviewMinutes': 120, 'playtimeTotalMinutes': 180,
+        'status': 'ANALYZED' if labels else 'NO_ASPECT_PREDICTED', 'labels': labels})
+review_bytes = json.dumps(review_snapshot, ensure_ascii=False).encode()
+(review_directory / (review_snapshot_id+'.json')).write_bytes(review_bytes)
+(review_directory / (review_snapshot_id+'.sha256')).write_text(hashlib.sha256(review_bytes).hexdigest()+'\n')
+(review_directory / 'current.json').write_text(json.dumps({
+    'schema': 'youtopia.review-insights.index.v1', 'games': {'570': review_snapshot_id}}))
+env.update(YOUTOPIA_INSIGHTS_DIRECTORY=str(review_directory), YOUTOPIA_INSIGHT_CHAT_ENABLED='false')
 if arguments.deployment_redis_state:
     # Only an owned, local, loopback-published test container may override Redis.
     descriptor = json.loads(arguments.deployment_redis_state.read_text())
@@ -169,6 +236,49 @@ try:
             subprocess.run(['bash', str(root / 'gradlew'), '--offline', '--no-daemon', '--max-workers=2', 'prepareBrowserFixtures'], cwd=root, env=env, check=True, timeout=90)
         first = start(FIRST_PORT)
         start(SECOND_PORT)
+        assert request(FIRST_PORT, '/api/v1/review-insights/chat/status')[0] == 401
+        assert request(FIRST_PORT, '/api/v1/review-insights/chat/context', 'POST', {})[0] == 403
+        assert request(FIRST_PORT, '/api/v1/market-insights/chat/status')[0] == 401
+        assert request(FIRST_PORT, '/api/v1/market-insights/chat/context', 'POST', {})[0] == 403
+        status, market_scopes, market_headers = request(FIRST_PORT, '/api/v1/market-insights/scopes')
+        assert status == 200 and market_scopes['state'] == 'AVAILABLE'
+        assert market_headers.get('Cache-Control') == 'no-store'
+        assert [(s['profile'], s['tagId'], s['runId']) for s in market_scopes['scopes']] == [('packaged-market-7d', 19, '9001')]
+        market_scope = '/api/v1/market-insights?profile=packaged-market-7d&tagId=19&runId=9001&appId=730'
+        status, market_facts, market_headers = request(FIRST_PORT, market_scope)
+        assert status == 200 and market_facts['state'] == 'READY'
+        assert market_headers.get('Cache-Control') == 'no-store'
+        assert market_facts['runId'] == '9001' and market_facts['selectedAppId'] == 730
+        market_values = {metric['id']: metric for metric in market_facts['metrics']}
+        assert market_values['ccu.meanTotal']['value'] == '40.125'
+        assert market_values['ccu.gameMedian']['value'] == '20.0625'
+        assert market_values['comparison.changeAbsolute']['value'] == '-9.875'
+        assert market_values['comparison.changePercent']['value'] == '-19.75'
+        assert market_facts['coverage'] == dict(targetGames=3, eligibleGames=2, excludedGames=1,
+            expectedSlots=168, completeSlots=168, completeSlotCoverage='1', pairedSlots=168, pairedSlotCoverage='1')
+        assert market_facts['selectedGame']['appId'] == 730
+        assert len(market_facts['contextDigest']) == 64
+        assert request(FIRST_PORT, '/api/v1/market-insights?profile=packaged-market-7d&tagId=19&tagId=20')[0] == 400
+        assert request(FIRST_PORT, '/api/v1/market-insights?profile=packaged-market-7d&tagId=19&runId=9002')[0] == 404
+        result.update(market_public_persisted_eda_read=True, market_fixed_run_context_bound=True,
+                      market_decimal_and_signed_values_preserved=True, market_eligible_cohort_and_coverage=True)
+        status, insight_games, _ = request(FIRST_PORT, '/api/v1/review-insights/games')
+        assert status == 200 and insight_games['state'] == 'READY'
+        assert [g['appId'] for g in insight_games['games']] == [570]
+        status, insight7, insight_headers = request(FIRST_PORT, '/api/v1/review-insights/games/570?days=7')
+        assert status == 200 and insight7['state'] == 'READY'
+        assert insight_headers.get('Cache-Control') == 'no-store'
+        assert insight7['counts'] == dict(collected=2, analyzed=2, labeled=1, noAspectPredicted=1, failed=0, abstained=0)
+        assert insight7['snapshotId'] == review_snapshot_id and insight7['qualityStatus'] == 'EXPERIMENTAL'
+        assert insight7['evidence'][0]['quote'] in review_snapshot['reviews'][0]['text']
+        status, insight30, _ = request(SECOND_PORT, '/api/v1/review-insights/games/570?days=30&snapshotId='+review_snapshot_id)
+        assert status == 200 and insight30['counts']['collected'] == 3
+        assert insight30['aspects'][0]['mixed'] == 1 and insight30['aspects'][0]['uniqueReviews'] == 2
+        assert insight7['contextDigest'] != insight30['contextDigest']
+        assert request(FIRST_PORT, '/api/v1/review-insights/games/570?days=7&days=30')[0] == 400
+        assert request(FIRST_PORT, '/api/v1/review-insights/games/730?days=7')[1]['state'] == 'NO_DATA'
+        result.update(review_snapshot_public_read=True, review_exact_period_and_unique_counts=True,
+                      review_literal_unicode_excerpts=True, review_snapshot_context_bound=True)
         fake = {'email': 'packaged@example.invalid', 'password': 'fake packaged test password 1234'}
         post(FIRST_PORT, '/api/v1/auth/signup', fake, 201)
         identity, headers = post(FIRST_PORT, '/api/v1/auth/login', {'login': fake['email'], 'password': fake['password']}, 200)
@@ -176,6 +286,8 @@ try:
         set_cookie = headers.get('Set-Cookie', '')
         assert all(flag in set_cookie for flag in ['Secure', 'HttpOnly', 'SameSite=Lax'])
         assert request(SECOND_PORT, '/api/v1/auth/me', cookie=cookie)[0] == 200
+        assert request(SECOND_PORT, '/api/v1/review-insights/chat/status', cookie=cookie)[0] == 403
+        assert request(SECOND_PORT, '/api/v1/market-insights/chat/status', cookie=cookie)[0] == 403
         status, listing, _ = request(SECOND_PORT, '/api/v1/games', cookie=cookie)
         assert status == 200 and listing['page']['totalElements'] == (3 if arguments.with_browser else 1)
         assert listing['content'][0]['gameId'] == 'steam:570'
@@ -221,6 +333,53 @@ try:
             admin, _ = post(FIRST_PORT, '/api/v1/admin/auth/login',
                 {'login':'browser_operator','password':'synthetic browser operator password 1234'}, 200)
             assert admin['kind'] == 'ADMIN'
+            status, chat_status, _ = request(FIRST_PORT, '/api/v1/review-insights/chat/status', cookie=cookie)
+            assert status == 200 and chat_status['available'] is False and chat_status['state'] == 'MAINTENANCE'
+            context_body = dict(appId=570, days=7, snapshotId=review_snapshot_id,
+                                contextDigest=insight7['contextDigest'], questionId='SUMMARY')
+            assert request(FIRST_PORT, '/api/v1/review-insights/chat/context', 'POST', context_body, cookie)[0] == 403
+            prepared, _ = post(FIRST_PORT, '/api/v1/review-insights/chat/context', context_body, 200)
+            assert prepared['answerable'] is True and prepared['snapshotId'] == review_snapshot_id
+            assert prepared['contextDigest'] == insight7['contextDigest']
+            assert len(prepared['answerContextDigest']) == 64 and prepared['evidence']
+            assert not any(m['id'].startswith('aspect.') for m in prepared['metrics'])
+            assert {s['source'] for s in prepared['sources']} == {'STEAM_REVIEW_SNAPSHOT', 'STEAM_CCU', 'YOUTUBE_PUBLISHED_VIDEO'}
+            assert all(s['from'] == insight7['window']['from'] and s['to'] == insight7['window']['to'] for s in prepared['sources'])
+            no_match, _ = post(FIRST_PORT, '/api/v1/review-insights/chat/context',
+                               {**context_body, 'questionId':'CUSTOM', 'text':'quantumxyzunmatchedtopic'}, 200)
+            assert no_match['answerable'] is False and no_match['evidence'] == []
+            chat_body = dict(requestId=str(uuid.uuid4()), appId=570, days=7,
+                             snapshotId=review_snapshot_id, contextDigest=insight7['contextDigest'],
+                             answerContextDigest=prepared['answerContextDigest'], questionId='SUMMARY')
+            assert request(FIRST_PORT, '/api/v1/review-insights/chat/answers', 'POST', chat_body, cookie)[0] == 403
+            post(FIRST_PORT, '/api/v1/review-insights/chat/answers', chat_body, 503)
+            result.update(review_chat_admin_and_csrf_required=True, review_chat_without_key_fails_closed=True,
+                          review_source_context_without_key=True, review_model_aspect_counts_excluded_from_llm_facts=True,
+                          review_unmatched_question_has_no_paid_request=True, live_review_llm_call_performed=False)
+            status, market_chat_status, _ = request(FIRST_PORT, '/api/v1/market-insights/chat/status', cookie=cookie)
+            assert status == 200 and market_chat_status['state'] == 'MAINTENANCE' and market_chat_status['available'] is False
+            # Game 730 deliberately has no review snapshot; prepared EDA facts
+            # must not borrow another game's review or require a provider key.
+            assert request(FIRST_PORT, '/api/v1/review-insights/games/730?days=7')[1]['state'] == 'NO_DATA'
+            market_context_body = dict(profile='packaged-market-7d', tagId=19, runId='9001', appId=730,
+                                       contextDigest=market_facts['contextDigest'], questionId='BENCHMARK')
+            assert request(FIRST_PORT, '/api/v1/market-insights/chat/context', 'POST', market_context_body, cookie)[0] == 403
+            market_prepared, _ = post(FIRST_PORT, '/api/v1/market-insights/chat/context', market_context_body, 200)
+            assert market_prepared['answerable'] is True and market_prepared['runId'] == '9001'
+            assert market_prepared['appId'] == 730 and market_prepared['contextDigest'] == market_facts['contextDigest']
+            assert 'evidence' not in market_prepared and 'snapshotId' not in market_prepared
+            assert any(m['id'] == 'selected.game.mean' and m['value'] == '30' and m['state'] == 'AVAILABLE'
+                       for m in market_prepared['metrics'])
+            assert len(market_prepared['answerContextDigest']) == 64
+            market_bad_context = {**market_context_body, 'contextDigest': '0'*64}
+            post(FIRST_PORT, '/api/v1/market-insights/chat/context', market_bad_context, 409)
+            market_answer_body = {**market_context_body, 'requestId': str(uuid.uuid4()),
+                                  'answerContextDigest': market_prepared['answerContextDigest']}
+            assert request(FIRST_PORT, '/api/v1/market-insights/chat/answers', 'POST', market_answer_body, cookie)[0] == 403
+            post(FIRST_PORT, '/api/v1/market-insights/chat/answers', market_answer_body, 503)
+            result.update(market_chat_admin_and_csrf_required=True, market_free_context_without_review_or_key=True,
+                          market_chat_without_key_fails_closed=True, market_scope_mismatch_rejected_before_paid_call=True,
+                          live_market_llm_call_performed=False)
             assert request(SECOND_PORT, '/api/v1/admin/members', cookie=cookie)[0] == 200
             assert request(FIRST_PORT, '/api/v1/admin/auth/me', cookie=cookie)[0] == 200
             old_admin_cookie = cookie
@@ -241,7 +400,7 @@ try:
             # Give each browser project its own real session/limiter namespace.
             # Keep the production-default request threshold; aggregate UI projects
             # must not consume each other's per-minute budget or require disabling it.
-            projects = ['real-service', 'service-panels', 'collection-filters', 'visual-desktop-dark', 'visual-mobile-dark',
+            projects = ['market-insights-real', 'review-insights-real', 'real-service', 'service-panels', 'collection-filters', 'visual-desktop-dark', 'visual-mobile-dark',
                         'visual-desktop-light', 'visual-mobile-light']
             if arguments.with_db_link_browser:
                 projects.append('db-publications')
@@ -262,7 +421,7 @@ try:
                     """)
                 session_namespace = 'youtopia:p0-browser:' + project + ':' + uuid.uuid4().hex
                 start(FIRST_PORT)
-                completed = subprocess.run(['pnpm', 'exec', 'playwright', 'test',
+                completed = subprocess.run([str(root/'frontend/node_modules/.bin/playwright'), 'test',
                     '--config=playwright.service.config.ts', '--project='+project],
                     cwd=root / 'frontend', env=browser_env, timeout=240)
                 import shutil
@@ -270,6 +429,12 @@ try:
                 if report.is_file():
                     shutil.copyfile(report, reports / ('browser-'+project+'.json'))
                 assert completed.returncode == 0, 'Saved browser E2E failed: '+project
+                if project == 'market-insights-real':
+                    browser_report = json.loads(report.read_text())
+                    assert browser_report['stats']['expected'] == 2 and browser_report['stats']['unexpected'] == 0
+                    assert browser_report['stats']['skipped'] == 0
+                    result['market_browser_ui_verified'] = True
+                    result['market_browser_case_count'] = 2
             result['browser_projects'] = projects
             result['saved_real_browser_e2e'] = True
             result['browser_ui_verified'] = True
@@ -298,6 +463,7 @@ finally:
         stop(process)
     for log in logs:
         log.close()
+    review_fixture.cleanup()
     serialized = json.dumps(result, indent=2) + '\n'
     (reports / 'result.json').write_text(serialized)
     profile = 'browser' if arguments.with_browser else 'deployment-redis' if arguments.deployment_redis_state else 'sessions'

@@ -1,0 +1,19 @@
+{
+  "repository": "Choi1999/YOUTOPIA",
+  "branch_read_only": "feat/review-labeling-v05-20261125",
+  "commit": "25ececc36b926e7d37d06ca89c0cc66cbeca7849",
+  "taxonomy_version": "v0.6",
+  "guideline_version": "v1.3.2",
+  "registered_leaves": 73,
+  "taxonomy_file_sha256": "7ee7c580bdec9e851deebcc42399f2c1e56b9967c7bf3b6d9b8bcfd613abea2e",
+  "guidelines_file": "GUIDELINES_v1.3.2_KO.md",
+  "guidelines_file_sha256": "7f8aa4215439e44e6c522fc506d1a2e63391d9b0d5b02403487fb186f892d83d",
+  "scope_policy_file": "education_effect_exclusion_v1.json",
+  "scope_policy_sha256": "8019a031728090f4ababdb57fc491fcc4ce16df52faf8d6fd4a6f048239b169e",
+  "training_role_policy_file": "training_role_policy_v1.json",
+  "training_role_policy_sha256": "4407e22dc1730a6d30b01926445f130480d0666650207f34f3b72f9b03ec1d13",
+  "origin_only_exclusions": false,
+  "raw_pilots_copied_to_this_branch": false,
+  "training_performed": false,
+  "prior_source": "SOURCE_v1.3.0.json"
+}

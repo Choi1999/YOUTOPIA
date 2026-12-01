@@ -16,7 +16,9 @@ import org.springframework.stereotype.Component;
 /** Redis CAS plus a durable local receipt. Neither store is initialized by the web process. */
 @Component
 public class ChatBudget {
-    public record Attempt(UUID requestId,UUID owner,ChatQuestion question,long at,String state,String answer,String failure) {}
+    public record Attempt(UUID requestId,UUID owner,ChatQuestion question,long at,String state,String answer,String failure,String contextSha256) {
+        public Attempt(UUID requestId,UUID owner,ChatQuestion question,long at,String state,String answer,String failure){this(requestId,owner,question,at,state,answer,failure,null);}
+    }
     public record State(int version,String epoch,List<Attempt> attempts,UUID active) {}
     private static final DefaultRedisScript<Long> CAS=new DefaultRedisScript<>("if redis.call('GET',KEYS[1])~=ARGV[1] then return 0 end;redis.call('SET',KEYS[1],ARGV[2]);return 1",Long.class);
     private final StringRedisTemplate redis;private final ObjectMapper json;private final RedisKeyspace keys;private final ChatSettings settings;private final Clock clock;
@@ -47,6 +49,7 @@ public class ChatBudget {
         if(state==null||state.version()!=1||!settings.epoch.equals(state.epoch())||state.attempts()==null||state.attempts().size()>30)throw new IllegalStateException();
         var ids=new HashSet<UUID>();int active=0;
         for(var a:state.attempts()){
+            if(a.contextSha256()!=null&&!a.contextSha256().matches("[0-9a-f]{64}"))throw new IllegalStateException();
             if(a.requestId()==null||!ids.add(a.requestId())||a.owner()==null||a.question()==null||a.at()<0||!Set.of("RESERVED","SUCCESS","FAILED","AMBIGUOUS").contains(a.state()))throw new IllegalStateException();
             if(a.state().equals("SUCCESS")?(a.answer()==null||a.answer().isBlank()||a.answer().length()>8000||a.failure()!=null):(a.answer()!=null))throw new IllegalStateException();
             if(Set.of("FAILED","AMBIGUOUS").contains(a.state())&&(a.failure()==null||!a.failure().matches("[A-Z_]{1,60}")))throw new IllegalStateException();
@@ -57,26 +60,29 @@ public class ChatBudget {
     public final class Lease implements AutoCloseable {
         private final FileChannel channel;private final FileLock lock;private String encoded;private State state;
         private Lease(FileChannel channel,FileLock lock,String encoded,State state){this.channel=channel;this.lock=lock;this.encoded=encoded;this.state=state;}
-        public Attempt find(UUID requestId,UUID owner,ChatQuestion question){
+        public Attempt find(UUID requestId,UUID owner,ChatQuestion question){return find(requestId,owner,question,null);}
+        public Attempt find(UUID requestId,UUID owner,ChatQuestion question,String contextSha256){
             for(var a:state.attempts())if(a.requestId().equals(requestId)){
-                if(!a.owner().equals(owner)||a.question()!=question)throw com.youtopia.account.AccountProblem.conflict("CHAT_REQUEST_CONFLICT");return a;
+                if(!a.owner().equals(owner)||a.question()!=question||!Objects.equals(a.contextSha256(),contextSha256))throw com.youtopia.account.AccountProblem.conflict("CHAT_REQUEST_CONFLICT");return a;
             }return null;
         }
         public boolean idle(){return state.active()==null;}
         public boolean exhausted(){return state.attempts().size()>=30;}
         public boolean rateLimited(UUID owner){long now=clock.instant().getEpochSecond();return state.attempts().stream().filter(a->a.owner().equals(owner)&&a.at()>now-60).count()>=3;}
-        public void reserve(UUID requestId,UUID owner,ChatQuestion question){
+        public void reserve(UUID requestId,UUID owner,ChatQuestion question){reserve(requestId,owner,question,null);}
+        public void reserve(UUID requestId,UUID owner,ChatQuestion question,String contextSha256){
+            if(contextSha256!=null&&!contextSha256.matches("[0-9a-f]{64}"))throw new IllegalArgumentException();
             if(state.active()!=null)throw new ChatFailure("BUDGET_UNCERTAIN");
             if(state.attempts().size()>=30)throw ChatFailure.limit("TOTAL_LIMIT");
             long now=clock.instant().getEpochSecond();
             if(state.attempts().stream().filter(a->a.owner().equals(owner)&&a.at()>now-60).count()>=3)throw ChatFailure.limit("ADMIN_RATE_LIMIT");
-            var attempts=new ArrayList<>(state.attempts());attempts.add(new Attempt(requestId,owner,question,now,"RESERVED",null,null));
+            var attempts=new ArrayList<>(state.attempts());attempts.add(new Attempt(requestId,owner,question,now,"RESERVED",null,null,contextSha256));
             write(new State(1,settings.epoch,List.copyOf(attempts),requestId));
         }
         public void finish(UUID requestId,String answer,ChatFailure failure){
             if(!requestId.equals(state.active()))throw new ChatFailure("BUDGET_STATE");
             var attempts=new ArrayList<Attempt>();for(var a:state.attempts())attempts.add(a.requestId().equals(requestId)?
-                new Attempt(a.requestId(),a.owner(),a.question(),a.at(),failure==null?"SUCCESS":failure.ambiguous()?"AMBIGUOUS":"FAILED",answer,failure==null?null:failure.category):a);
+                new Attempt(a.requestId(),a.owner(),a.question(),a.at(),failure==null?"SUCCESS":failure.ambiguous()?"AMBIGUOUS":"FAILED",answer,failure==null?null:failure.category,a.contextSha256()):a);
             write(new State(1,settings.epoch,List.copyOf(attempts),failure!=null&&failure.ambiguous()?requestId:null));
         }
         private void write(State next){

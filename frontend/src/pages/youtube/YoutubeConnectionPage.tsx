@@ -59,7 +59,7 @@ export function YoutubeConnectionPage() {
           <aside className="login-separation-note" aria-label="로그인과 채널 권한 구분">
             <strong>서비스 로그인과 YouTube 권한은 서로 다릅니다.</strong>
             <p>
-              현재 YUTOPIA 로그인은 브라우저 데모입니다. 아래 채널 권한 검토는 선택적인 로컬 시뮬레이션이며 공개 영상 관측에 OAuth가 필요한지는 아직 정책 결정 전입니다.
+              현재 YOUTOPIA 로그인은 브라우저 데모입니다. 아래 채널 권한 검토는 선택적인 로컬 시뮬레이션이며 공개 영상 관측에 OAuth가 필요한지는 아직 정책 결정 전입니다.
             </p>
           </aside>
 

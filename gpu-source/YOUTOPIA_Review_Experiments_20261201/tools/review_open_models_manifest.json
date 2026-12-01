@@ -1,0 +1,97 @@
+{
+  "models": {
+    "qwen": {
+      "cache_directory": "qwen3-4b-instruct-2507-cdbee75f",
+      "files": [
+        {
+          "git_blob_sha1": "6988f134db143052042f2bd6e0c897bc6a605189",
+          "name": "config.json",
+          "sha256": null,
+          "size": 727
+        },
+        {
+          "git_blob_sha1": "432531a002c181a19de338313d2375e9d7494d7e",
+          "name": "generation_config.json",
+          "sha256": null,
+          "size": 238
+        },
+        {
+          "git_blob_sha1": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0",
+          "name": "merges.txt",
+          "sha256": null,
+          "size": 1671839
+        },
+        {
+          "git_blob_sha1": null,
+          "name": "model-00001-of-00003.safetensors",
+          "sha256": "75311d91bb08cf0b882913da464a1e722a31fb44db35208663487efb7a3d8ed6",
+          "size": 3957900840
+        },
+        {
+          "git_blob_sha1": null,
+          "name": "model-00002-of-00003.safetensors",
+          "sha256": "0b48adbb1f60e901153d91907ba11ce63bd4b8b584482e730f48808d055dfba1",
+          "size": 3987450520
+        },
+        {
+          "git_blob_sha1": null,
+          "name": "model-00003-of-00003.safetensors",
+          "sha256": "7dd39ccca5e4de123c74c14af44c9bf2eb75df33b4614382af0134528e060d5d",
+          "size": 99630640
+        },
+        {
+          "git_blob_sha1": "4747b0297d3109f14db49886972e3369c9a00b2a",
+          "name": "model.safetensors.index.json",
+          "sha256": null,
+          "size": 32819
+        },
+        {
+          "git_blob_sha1": null,
+          "name": "tokenizer.json",
+          "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+          "size": 11422654
+        },
+        {
+          "git_blob_sha1": "51c1be0d9192e7f6e6596de71d0f07d58fbc32ac",
+          "name": "tokenizer_config.json",
+          "sha256": null,
+          "size": 9377
+        },
+        {
+          "git_blob_sha1": "4783fe10ac3adce15ac8f358ef5462739852c569",
+          "name": "vocab.json",
+          "sha256": null,
+          "size": 2776833
+        }
+      ],
+      "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "revision": "cdbee75f17c01a7cc42f958dc650907174af0554"
+    },
+    "steamgauge": {
+      "cache_directory": "steamgauge-standard-c50298ec",
+      "files": [
+        {
+          "git_blob_sha1": null,
+          "name": "model.onnx",
+          "sha256": "885672915399ce06fe81fe7726647bc6d4768e1a7ce7af0b64f3ae33e2f96a76",
+          "size": 1118206465
+        },
+        {
+          "git_blob_sha1": "4c9a946ad0b6a2088eb00bf25d4c8b08a1c6204c",
+          "name": "reader.json",
+          "sha256": null,
+          "size": 2075
+        },
+        {
+          "git_blob_sha1": "d6c4358bad202a634ce16c710481e90394040290",
+          "name": "tokenizer.json",
+          "sha256": null,
+          "size": 9581584
+        }
+      ],
+      "model_id": "Aureliolo/game-review-reader",
+      "revision": "c50298ecb7bc5dd5be74fe5af9f0a5a7daf9c696"
+    }
+  },
+  "schema": "review-open-model-downloads-v1"
+}

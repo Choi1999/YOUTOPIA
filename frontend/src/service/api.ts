@@ -1,4 +1,6 @@
-export type Publications = {appId:number;days:number;asOf:string;timezone:string;dataStatus:string;coverage:string;missingPublishedAt:number|null;selectedDate:string;
+export type Publications = {appId:number;days:number;asOf:string;timezone:string;dataStatus:string;coverage:string;missingPublishedAt:number|null;selectedDate:string|null;
+ videoScope?:"date"|"period";
+ summary?:null|{population:"QUERY_ASSOCIATED_DISTINCT_VIDEOS_DISCOVERED_BY_AS_OF";observedVideos:number;publishedVideos:number;periodVideos:number;missingPublishedAt:number;futurePublishedAt:number;latestFirstObservedAt:string|null};
  points:{date:string;observedVideos:number;inProgress:boolean}[];videos:{content:{videoId:string;title:string|null;publishedAt:string|null;firstObservedAt:string}[];page:{number:number;size:number;totalElements:number;hasNext:boolean}}|null};
 export type Identity = {
   kind: "USER" | "ADMIN";
@@ -26,6 +28,9 @@ export type Game = {
   peak24h: Metric;
   newYoutubeVideos: Metric;
   freshness: string;
+  reviewAvailability?: string;
+  analysisAvailability?: string;
+  gameEventAvailability?: string;
   evidence?: {steam:string;youtube:string;completeness:string;days:number;group:number;latestDataAt:string|null};
 };
 export type Listing = {
@@ -245,10 +250,33 @@ export function errorText(error: unknown): string {
   );
 }
 export class ServiceApi {
+  private csrfInFlight?: Promise<{ token: string; headerName: string }>;
   constructor(
     private fetcher: typeof fetch = (...args) => fetch(...args),
     private timeoutMs = 10000,
   ) {}
+  private async csrfToken(signal: AbortSignal) {
+    signal.throwIfAborted();
+    // Login rotates the session and clears its CSRF token. The first activity
+    // heartbeat and form submission must not initialize two different tokens.
+    // Share only a pending acquisition, never cache a token across writes.
+    this.csrfInFlight ??= this.request<{ token: string; headerName: string }>(
+      "/api/v1/auth/csrf",
+    ).finally(() => { this.csrfInFlight = undefined; });
+    let abort!: () => void;
+    try {
+      return await Promise.race([
+        this.csrfInFlight,
+        new Promise<never>((_resolve, reject) => {
+          abort = () => reject(new DOMException("Request cancelled", "AbortError"));
+          signal.addEventListener("abort", abort, { once: true });
+          if (signal.aborted) abort();
+        }),
+      ]);
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
+  }
   async request<T>(
     path: string,
     options: {
@@ -275,10 +303,7 @@ export class ServiceApi {
         headers: Record<string, string> = { Accept: "application/json" };
       if (options.account) headers["X-Youtopia-Account"] = options.account;
       if (method !== "GET") {
-        const csrf = await this.request<{ token: string; headerName: string }>(
-          "/api/v1/auth/csrf",
-          { signal: controller.signal },
-        );
+        const csrf = await this.csrfToken(controller.signal);
         if (
           csrf.headerName !== "X-CSRF-TOKEN" ||
           typeof csrf.token !== "string" ||
@@ -288,6 +313,7 @@ export class ServiceApi {
         headers["X-CSRF-TOKEN"] = csrf.token;
         headers["Content-Type"] = "application/json";
       }
+      controller.signal.throwIfAborted();
       const response = await this.fetcher(path, {
         method,
         headers,

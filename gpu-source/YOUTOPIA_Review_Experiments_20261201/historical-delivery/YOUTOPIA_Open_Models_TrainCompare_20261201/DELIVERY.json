@@ -1,0 +1,32 @@
+{
+  "schema": "review-open-model-train-compare-delivery-v1",
+  "replaces_previous_inference_zip": true,
+  "baseline_conditions_preserved": true,
+  "baseline_files_byte_identical": true,
+  "train_reviews": 794,
+  "validation_reviews": 99,
+  "final_test_opened": false,
+  "new_paid_api_calls": 0,
+  "models_download_required": true,
+  "model_weights_in_zip": false,
+  "actual_gpu_training_executed_by_workspace": false,
+  "experiments": [
+    "qwen3_4b_prompt",
+    "qwen3_4b_lora_human",
+    "steamgauge_parent_transfer",
+    "steamgauge_frozen_head_human"
+  ],
+  "scoring": "parent24; identical successful review intersection; failures preserved",
+  "human_only_first_training": true,
+  "ai_silver_automatically_used": false,
+  "qwen_default_epochs": 1,
+  "steamgauge_encoder_frozen": true,
+  "local_checks": {
+    "combined_regression_tests_passed": 332,
+    "latest_repository_tool_tests_passed": 273,
+    "isolated_package_tests_passed": 157,
+    "latest_qwen_lora_tests_passed": 14,
+    "actual_gpu_executed": false,
+    "actual_target_model_training_executed": false
+  }
+}

@@ -22,7 +22,25 @@ it("moves only between real observation points and preserves zero", () => {
 it("does not expose point interactions for empty data", () => {
   render(<ObservedChart title="빈 CCU" points={[]} />);
   expect(screen.queryByRole("group")).not.toBeInTheDocument();
+  expect(screen.getByRole("status", { name: "빈 CCU" })).toHaveTextContent("관측 없음");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.getByText(/실제 관측점이 없습니다/)).toBeVisible();
+});
+it("can switch from no observations to a real zero and back without losing the screen", () => {
+  const { rerender } = render(<ObservedChart title="CCU" points={[]} />);
+  expect(screen.getByRole("status", { name: "CCU" })).toBeVisible();
+  rerender(<ObservedChart title="CCU" points={[{ at: "2026-10-01T00:00:00Z", value: 0 }]} />);
+  expect(screen.getByRole("group", { name: "CCU 관측점 탐색" })).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("0명");
+  rerender(<ObservedChart title="CCU" points={[]} />);
+  expect(screen.getByRole("status", { name: "CCU" })).toHaveTextContent("관측 없음");
+  expect(screen.queryByRole("group")).not.toBeInTheDocument();
+});
+it("does not report invalid source points as a verified empty result", () => {
+  render(<ObservedChart title="CCU" points={[{ at: "invalid", value: 10 }]} />);
+  expect(screen.getByText(/유효한 관측점을 확인할 수 없습니다/)).toBeVisible();
+  expect(screen.queryByText(/선택 기간 관측 없음/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("group")).not.toBeInTheDocument();
 });
 it("keeps source errors separate from an empty result", () => {
   render(<StatePanel error={new ApiError(503, "SOURCE_UNAVAILABLE")} />);

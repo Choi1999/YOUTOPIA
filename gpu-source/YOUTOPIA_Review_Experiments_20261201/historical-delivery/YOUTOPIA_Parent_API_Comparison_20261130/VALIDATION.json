@@ -1,0 +1,26 @@
+{
+  "schema": "review-parent-api-delivery-validation-v1",
+  "status": "OFFLINE_TESTED_READY_FOR_SAVED_API_RESULTS",
+  "synthetic_regression_tests": 44,
+  "actual_gpu_parent_api_comparison_executed_here": false,
+  "actual_api_calls_by_this_tool": 0,
+  "actual_api_run_user_report": {
+    "planned": 396,
+    "successful": 395,
+    "failed": 1,
+    "failed_condition": "gemini_baseline",
+    "failed_code": "INVALID_OUTPUT_LABELS"
+  },
+  "same_common_successful_subset_for_all_models": true,
+  "original_99_coverage_failures_preserved": true,
+  "original_gold_list_order_preserved": true,
+  "original_api_dependencies_identical_to_delivered_zip": true,
+  "sqlite_mode": "read-only",
+  "runtime_dependencies": "Python standard library only",
+  "stdlib_import_help_passed": true,
+  "model_weights_opened": false,
+  "source_review_bodies_opened": false,
+  "final_test_opened": false,
+  "independent_code_review": "No concrete blocker found; actual remote comparison remains pending.",
+  "cost_scope": "Usage estimates at frozen rates; original99 attempt scope; invoice and local serving cost unverified."
+}

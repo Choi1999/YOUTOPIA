@@ -1,0 +1,81 @@
+{
+  "actual_dictionary_token_audit": {
+    "all_windows_body_coverage_native_segments_and_limit": "PASS",
+    "body_window_capacity_max": 433,
+    "body_window_capacity_min": 309,
+    "description_tokens_max": 200,
+    "description_tokens_min": 76,
+    "descriptions": 73,
+    "numbered_case_sentences_excluded_from_model_view": 2,
+    "source_taxonomy_changed": false,
+    "train_review_label_pairs": 57962,
+    "train_windows": 58110,
+    "validation_review_label_pairs": 7227,
+    "validation_windows": 7232
+  },
+  "api_requests": 0,
+  "code_identity": {
+    "auxiliary_code_sha256": "a2a95d390464a83b471b67809386bc096d4f46322fd544b1fbf6775f6ab1e42f",
+    "combined_sha256": "c6778c21aa487f326d123992394dda3eab94d0673b226d0b5688df01768e34ed",
+    "new_tool_files": {
+      "diagnose_review_validation.py": "32350880431ec4e35c18559f5851019c6e8c53578df265994387f0d6e040ead2",
+      "review_label_pair_model.py": "a369da63a2fc5d4c74708b51fbdecc9a1d44fe09de7015bf57cd40679c4a0856",
+      "run_review_label_pair.py": "c3c9e9256107264d122978d4d4405511747f71e55fbfca124d062308151a7c71"
+    },
+    "review_code_sha256": "c74151703f4763125df53fb096db5025ddde6da8d980409370752c17425307ca"
+  },
+  "data_or_weights_in_zip": false,
+  "date_kst": "2026-11-29",
+  "git_commit": "0421fea665e22ae653e9d5253982b2f846ed8c46",
+  "git_tag": "review-label-pair-prep-20261129",
+  "independent_code_review": "PASS",
+  "independent_synthetic_cpu_end_to_end": {
+    "checks": {
+      "actual_tiny_electra_backward": true,
+      "forbidden_input_open_guard": "PASS",
+      "fresh_initialization_repeated_identically": true,
+      "full_training_started_from_fresh_base_and_seed": true,
+      "gpu_execution": false,
+      "opened_files": 1075,
+      "reference_and_base_unchanged": true,
+      "smoke_encoder_and_head_updated": true,
+      "synthetic_only": true
+    },
+    "leaves": 2,
+    "legacy_reference_code_different_and_accepted": true,
+    "output_labels": 4,
+    "saved_reload": {
+      "saved_safetensors_load": "PASS",
+      "validation_score_parity": "EXACT_ARRAY_EQUAL",
+      "wrong_original_out_rejected_without_status_write": true
+    },
+    "stages": [
+      "prepare",
+      "check",
+      "smoke",
+      "train_one_epoch",
+      "compare"
+    ],
+    "status": "PASS",
+    "train_reviews": 6,
+    "validation_reviews": 4
+  },
+  "original_training_modules_changed": false,
+  "real_final_test_opened": false,
+  "real_gpu_probe_executed_here": false,
+  "real_target_training_executed_here": false,
+  "schema": "review-label-pair-delivery-validation-v1",
+  "tests": {
+    "new_launcher": 4,
+    "new_model": 9,
+    "new_runner": 7,
+    "review_core": {
+      "passed": 176,
+      "seconds": 34.19
+    },
+    "tools": {
+      "passed": 33,
+      "seconds": 5.111
+    }
+  }
+}

@@ -1,0 +1,4 @@
+﻿window,app_id,language,from_kst_inclusive,to_kst_exclusive,reviews,not_recommended,not_recommended_percent,keyword_mentions,keyword_mention_percent,keyword_not_recommended,keyword_not_recommended_percent,source_coverage,comparison_state,evidence_id,note
+timeline,578080,koreana,2026-09-01T00:00:00+09:00,2026-10-08T00:00:00+09:00,3649,2786,76.3497,728,19.9507,715,98.2143,PARTIAL,PREVIOUS_WINDOW_UNAVAILABLE,pubg-main-server-logs,현재 수집본의 추천 상태를 최초 작성일로 집계; 키워드 목록은 원본 보고서 확인
+previous_week,578080,koreana,2026-09-10T00:00:00+09:00,2026-09-17T00:00:00+09:00,313,62,19.8083,1,0.3195,1,100,PARTIAL,PARTIAL_SOURCE,pubg-main-server-logs,관측값; 전체 여론 변화율 미제공
+event_week,578080,koreana,2026-09-17T00:00:00+09:00,2026-09-24T00:00:00+09:00,2110,1932,91.564,564,26.7299,560,99.2908,PARTIAL,PARTIAL_SOURCE,pubg-main-server-logs,관측값; 사건의 인과 효과 또는 모델 감성 결과 아님
