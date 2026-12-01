@@ -12,10 +12,13 @@
 | [Qwen 인간 자료 QLoRA 결과](QWEN_QLORA_RESULT_KO.md) | 완료된 학습·검증 설정, 상위·세부 지표와 남은 오류 |
 | [Qwen 보고 집계 JSON](qwen_qlora_reported.json) | 사용자 제공 완료 로그에서 전사한 집계와 실행 식별자 |
 | [태그 CCU EDA 보고표 CSV](tag_eda_reported.csv) | 사용자 SQL 로그에서 확인한 run 3의 태그별 상태·분모·변화율 |
+| [EDA 실행 결과 보고서](EDA_RUN3_RESULT_KO.md) | 정확한 기간, 적격 게임 범위, 평균·점유율·변화율과 검산 |
+| [EDA 태그 원본 집계 CSV](tag_eda_run3_summary.csv) | 제공받은 COPY 출력의 태그 4행, 정밀도·빈 값 보존 |
+| [EDA 게임 벤치마크 CSV](tag_eda_run3_benchmarks.csv) | 태그별 21행·고유 20개 게임의 공통 슬롯 평균·비중·비교값 |
 | [PUBG 관측표 CSV](pubg_observations.csv) | 작성 건수·Steam 비추천·키워드 언급 관측값 |
 | [분류 목록 CSV](category_inventory.csv) | 상위 12개와 세부 73개의 코드·이름 |
 | [증거 출처 목록](evidence_index.json) | 코드 근거와 사용자 제공 서버 로그의 출처 구분 |
-| [발표용 그림과 재생성](FIGURES_KO.md) | 같은 98건 모델 비교, PUBG 주간 관측의 SVG·PNG |
+| [발표용 그림과 재생성](FIGURES_KO.md) | 같은 98/99건 모델 비교, 태그 CCU EDA와 PUBG 관측의 SVG·PNG |
 | [제출 소스 검증 기록](VALIDATION.json) | 이 제출 준비에서 실제 실행한 로컬 검사와 남은 경계 |
 
 평가 수치는 **개발 검증 자료**에 대한 결과다. 최종 시험 99건은 이 문서에 포함하지 않는다. 후속 GPU 완료 로그에서 Qwen 인간 794건 QLoRA 학습과 검증 99건의 정상 종료, 형식 성공 99/99, 상위 24출력 Micro F1 63.24%를 보고받았다. 모델 최종 선택과 실제 서비스 게시 완료는 별도로 확인한다. 미제공 값은 임의로 채우지 않는다.

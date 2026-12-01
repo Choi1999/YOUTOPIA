@@ -10,7 +10,7 @@
 |---|---|
 | 발표 흐름·설명 원고 | [발표 구성](docs/submission/PRESENTATION_KO.md) |
 | 분류표·라벨링 규칙·데이터 분할·평가 지표 | [규칙과 데이터](docs/submission/RULES_AND_DATA_KO.md) |
-| 동일 검증 자료의 모델 비교와 PUBG 관측 사례 | [실험 결과](docs/submission/RESULTS_KO.md) |
+| 모델 비교·태그 CCU EDA·PUBG 관측 사례 | [실험 결과](docs/submission/RESULTS_KO.md) |
 | 구현·실제 실행·운영 반영 여부 | [구현 상태](docs/submission/IMPLEMENTATION_STATUS_KO.md) |
 | 소스 제출·확인·후속 결과 연결 | [제출 및 재현 안내](docs/SUBMISSION_KO.md) |
 

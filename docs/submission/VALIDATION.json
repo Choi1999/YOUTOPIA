@@ -176,9 +176,33 @@
       "csv_json_and_figure_source_syntax": "PASS",
       "new_99_review_figure": "Rendered and visually inspected; six complete 99/99 conditions only; existing four figure files unchanged",
       "independent_document_and_metric_review": "PASS",
-      "relative_document_links_checked": 81,
+      "relative_document_links_checked": 97,
       "runtime_application_source_changed": false,
-      "frozen_gpu_source_changed": false
-    }
+      "frozen_gpu_source_changed": false,
+      "eda_run3_full_export": {
+        "tag_rows": 4,
+        "tag_columns": 44,
+        "benchmark_rows": 21,
+        "benchmark_columns": 20,
+        "distinct_games": 20,
+        "preserved_original_csv_values": "PASS",
+        "counts_and_time_windows": "PASS",
+        "slot_coverage_mean_sums_quartiles_shares_and_benchmarks": "PASS",
+        "paired_means_deltas_and_weighted_changes": "PASS",
+        "CSV_validation_tolerance_absolute": "1e-8",
+        "new_eda_figure": "PASS: selected tag-eda CLI rendered only the new PNG/SVG; visually inspected; JRPG has no zero bar; previous six figures and source CSVs preserved",
+        "live_database_calls": 0,
+        "checked_at": "2026-12-01T09:03:19.118934+09:00",
+        "independent_csv_and_document_review": "PASS",
+        "decline_contribution_calculation_percent": "74.546510556829381020368438259894803",
+        "figure_sha256": {
+          "tag_eda_run3.png": "915d97abc8f4e020b177c778f9363b4f757a7f14613c4d7a9cb17a7767f6e5a6",
+          "tag_eda_run3.svg": "636e5dc98479ae58527fe1ea788b18c5b111b3744b82ba704ed736316efd796a"
+        }
+      }
+    },
+    "eda_distinct_games_reported": 20,
+    "eda_full_COPY_output_received": true,
+    "eda_source_observations_replayed": false
   }
 }

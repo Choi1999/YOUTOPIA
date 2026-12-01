@@ -103,10 +103,12 @@
     },
     {
       "id": "eda-main-sql-log",
-      "origin": "user_supplied_sql_output_in_chat",
+      "origin": "user_uploaded_main_server_psql_COPY_output",
       "machine_role": "MAIN",
       "copied_files": [
-        "tag_eda_reported.csv"
+        "tag_eda_reported.csv",
+        "tag_eda_run3_summary.csv",
+        "tag_eda_run3_benchmarks.csv"
       ],
       "database": "youtopia",
       "schema": "youtopia_eda",
@@ -128,36 +130,65 @@
       ],
       "tag_rows_reported": 4,
       "benchmark_rows_reported": 21,
-      "distinct_games_reported": null,
+      "distinct_games_reported": 20,
       "reported_slot_seconds": 3600,
-      "slot_seconds_origin": "user_statement_hourly_collection_not_reverified_from_saved_run",
+      "slot_seconds_origin": "saved_run_COPY_output",
       "change_percent_definition": "100 * (paired_current_mean - paired_previous_mean) / paired_previous_mean",
       "paired_slots_definition": "matching_relative_time_slots_available_in_both_periods",
-      "as_of": null,
-      "current_from": null,
-      "current_to": null,
-      "previous_from": null,
+      "as_of": "2026-11-30T06:02:21.924306+00:00",
+      "current_from": "2026-11-23T06:00:00+00:00",
+      "current_to": "2026-11-30T06:00:00+00:00",
+      "previous_from": "2026-11-16T06:00:00+00:00",
       "source_coverage": null,
       "mean_total_ccu": null,
       "checks_performed_here": [
-        "transcribed_four_reported_tag_rows",
-        "CSV_and_JSON_syntax",
-        "local_document_links"
+        "extracted_CSV_blocks_without_terminal_commands_or_prompts",
+        "preserved_headers_decimal_precision_NULL_cells_and_quoted_strings",
+        "parsed_4_tag_rows_44_columns_and_21_benchmark_rows_20_columns",
+        "verified_20_distinct_game_ids_and_cross_tag_duplicate",
+        "converted_UTC_window_and_capture_times_to_KST",
+        "verified_counts_coverage_sums_shares_quartiles_benchmarks_and_weighted_changes",
+        "checked_document_links_and_figures"
       ],
       "checks_not_performed_here": [
-        "fetch_database_export",
-        "verify_exact_window_and_as_of",
-        "verify_coverage_and_thresholds",
-        "inspect_21_benchmark_rows",
-        "recompute_change_percent_from_original_means",
-        "verify_saved_run_slot_seconds"
+        "connect_directly_to_operational_database",
+        "replay_original_hourly_CCU_observations",
+        "recompute_game_eligibility_from_original_inputs",
+        "verify_original_server_file_bytes_independently"
       ],
       "notes": [
-        "JRPG의 변화율은 미제공이며0%가 아니다.",
-        "벤치마크21행을 고유 게임21개로 바꾸지 않는다.",
-        "보고된 변화율은 현재 기간 전체 mean_total_ccu와 다른 대응 기간 평균 비교다.",
-        "정확한 기간·기준시각·coverage·원본 평균·게임별21행·계산 원본은 아직 확보하지 않았다."
-      ]
+        "후속 COPY 출력으로 정확한 기간·기준시각·평균·충족률·게임별21행을 확보했다.",
+        "사용자 제공 출력의 내부 일관성 검사이며 운영 DB 직접 재조회는 아니다.",
+        "JRPG 평균과 변화율은 미제공이며0이 아니다.",
+        "21행은20개 고유 게임이다. Football Manager27이 두 태그에 속한다.",
+        "99.40%는167/168 완전 시간 슬롯 비율이며 적격/대상 게임 비율과 다르다.",
+        "스포츠의 기간 전체167슬롯 평균과 비교145슬롯 평균은 다르다.",
+        "현재 태그 구성 확보 시각이as_of보다180.628209초 뒤이며 역사적 태그 소속을 재현한 자료는 아니다."
+      ],
+      "provided_attachment_sha256": "eb1181ecc829fc1d87a92f39d6ca68156ffbaf094d17fe10450ba5c402fafc09",
+      "extracted_csv_sha256": {
+        "tag_eda_run3_summary.csv": "d9064b14ad490c884d9184e24f2d9575e1e259472513f2925d80911a36fe6a8d",
+        "tag_eda_run3_benchmarks.csv": "cad061a7d446badd26e238c57f6fbb290f412dd74574e1055ccb0b7597b722b1"
+      },
+      "app_ids_in_multiple_tags": [
+        4530370
+      ],
+      "membership_captured_at": "2026-11-30T06:05:22.552515+00:00",
+      "membership_captured_after_as_of_seconds": 180.628209,
+      "window_days": 7,
+      "expected_slots": 168,
+      "min_game_coverage": "0.8",
+      "min_complete_slot_coverage": "0.8",
+      "calculation_version": "tag-ccu-exact-slots-v1",
+      "population": "CURRENT_TAG_CATALOG_MEMBERS_NOT_ENTIRE_STEAM",
+      "source_coverage_note": "No generic source_coverage field in source. Complete-slot and paired-slot coverage are recorded separately; neither is game catalog coverage.",
+      "mean_total_ccu_by_tag": {
+        "701": "164735.928143712575",
+        "4434": null,
+        "6730": "90804.419161676647",
+        "12472": "172893.467065868263"
+      },
+      "global_mean_total_ccu_note": "No single all-tag total is defined; overlapping games must not be double counted."
     }
   ],
   "source_references": [

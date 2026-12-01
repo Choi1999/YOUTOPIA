@@ -2,10 +2,14 @@
 """공개 집계 CSV에서 발표 그림을 재생성한다. 원문·정답·서버 연결을 읽지 않는다."""
 
 import argparse
+from collections import defaultdict
 import csv
+from datetime import datetime, timedelta
+from decimal import Decimal
 import os
 from pathlib import Path
 import tempfile
+from zoneinfo import ZoneInfo
 
 _MPL_CACHE = tempfile.TemporaryDirectory(prefix="youtopia-submission-mpl-")
 os.environ.setdefault("MPLCONFIGDIR", _MPL_CACHE.name)
@@ -215,17 +219,160 @@ def pubg(output):
     save(fig, output, "pubg_observed_weeks")
 
 
+def tag_eda_rows():
+    summary = rows("tag_eda_run3_summary.csv")
+    benchmarks = rows("tag_eda_run3_benchmarks.csv")
+    order = ["701", "6730", "12472", "4434"]
+    by_id = {row["tag_id"]: row for row in summary}
+    if len(summary) != 4 or set(by_id) != set(order) or len(benchmarks) != 21:
+        raise ValueError("run3의 네 태그·21개 게임별 집계가 필요합니다.")
+
+    shared = ["profile", "as_of", "membership_captured_at", "window_from", "window_to",
+              "calculation_version", "population", "run_id"]
+    reference = summary[0]
+    if (reference["profile"] != "recent-core-tags-7d-compare-v1" or reference["run_id"] != "3"
+            or reference["calculation_version"] != "tag-ccu-exact-slots-v1"
+            or reference["population"] != "CURRENT_TAG_CATALOG_MEMBERS_NOT_ENTIRE_STEAM"):
+        raise ValueError("표시할 고정 집계의 실행·프로필·계산 기준이 다릅니다.")
+    if any(any(row[key] != reference[key] for key in shared) for row in summary + benchmarks):
+        raise ValueError("태그 요약과 게임별 집계의 실행·기간이 일치해야 합니다.")
+    start, end = (datetime.fromisoformat(reference[key]) for key in ("window_from", "window_to"))
+    if (start.isoformat() != "2026-11-23T06:00:00+00:00"
+            or end.isoformat() != "2026-11-30T06:00:00+00:00" or end - start != timedelta(days=7)):
+        raise ValueError("이 그림은 2026년 11월 23~30일의 고정 7일 집계입니다.")
+
+    text_fields = set(shared + ["tag_name", "source_language", "state", "comparison_state",
+                               "previous_from", "compare_previous", "slot_origin", "requested_tag_ids",
+                               "requested_app_ids", "game_name"])
+    for row in summary + benchmarks:
+        for key, value in row.items():
+            if key not in text_fields and value and not Decimal(value).is_finite():
+                raise ValueError("집계 수치에 유한하지 않은 값이 있습니다.")
+
+    grouped = defaultdict(list)
+    pairs = set()
+    for row in benchmarks:
+        pair = row["tag_id"], row["app_id"]
+        if pair in pairs or row["tag_id"] not in by_id:
+            raise ValueError("태그별 게임은 중복되거나 요청 태그 밖에 있을 수 없습니다.")
+        pairs.add(pair)
+        grouped[row["tag_id"]].append(row)
+
+    means = ["mean_total_ccu", "median_game_ccu", "q25_game_ccu", "q75_game_ccu", "top1_share", "top3_share"]
+    comparison = ["comparison_current_mean", "comparison_previous_mean", "change_absolute", "change_percent"]
+    tolerance = Decimal("0.000001")
+    for row in summary:
+        expected, complete, paired = (int(row[key]) for key in ("expected_slots", "complete_slots", "paired_slots"))
+        target, eligible, excluded = (int(row[key]) for key in ("target_games", "eligible_games", "excluded_games"))
+        previous = datetime.fromisoformat(row["previous_from"])
+        if (row["compare_previous"] != "t" or row["window_days"] != "7" or row["slot_seconds"] != "3600"
+                or previous != start - timedelta(days=7) or expected != 168
+                or target != eligible + excluded or min(target, eligible, excluded, complete, paired) < 0
+                or not paired <= complete <= expected or len(grouped[row["tag_id"]]) != eligible):
+            raise ValueError("게임 수·시간 슬롯·직전 기간의 집계 범위가 맞지 않습니다.")
+        for key, count in (("complete_slot_coverage", complete), ("paired_slot_coverage", paired)):
+            if abs(Decimal(row[key]) - Decimal(count) / expected) > tolerance:
+                raise ValueError("관측 슬롯 수와 충족률이 일치하지 않습니다.")
+        if row["state"] == "NO_ELIGIBLE_GAMES":
+            if (row["tag_id"] != "4434" or eligible != 0 or complete != 0 or paired != 0
+                    or row["comparison_state"] != "NO_ELIGIBLE_GAMES"
+                    or any(row[key] for key in means + comparison)):
+                raise ValueError("관측 포함 게임이 없는 태그의 지표를 0으로 채울 수 없습니다.")
+            continue
+        if (row["state"] != "READY" or row["comparison_state"] != "READY" or complete != 167
+                or eligible == 0 or any(not row[key] for key in means + comparison)):
+            raise ValueError("준비된 태그의 현재 규모와 전기 비교 지표가 필요합니다.")
+        games = grouped[row["tag_id"]]
+        if any(int(game["aligned_slots"]) != complete or int(game["paired_slots"]) != paired for game in games):
+            raise ValueError("게임별 집계와 태그 요약의 관측 시점 수가 다릅니다.")
+        for field, game_field in (("mean_total_ccu", "aligned_mean_ccu"),
+                                  ("comparison_current_mean", "comparison_current_mean"),
+                                  ("comparison_previous_mean", "comparison_previous_mean")):
+            if abs(sum(Decimal(game[game_field]) for game in games) - Decimal(row[field])) > tolerance:
+                raise ValueError("게임별 평균 합계와 태그 평균 합산 CCU가 다릅니다.")
+        current, prior, change = (Decimal(row[key]) for key in comparison[:3])
+        if (prior <= 0 or current < 0 or Decimal(row["mean_total_ccu"]) < 0
+                or abs(current - prior - change) > tolerance
+                or abs(100 * (current - prior) / prior - Decimal(row["change_percent"])) > tolerance):
+            raise ValueError("전기 평균·증감·변화율을 같은 대응 시점으로 계산해야 합니다.")
+    return [by_id[tag] for tag in order]
+
+
+def tag_eda(output):
+    selected = tag_eda_rows()
+    labels = [f"{row['tag_name']} · {row['eligible_games']}/{row['target_games']}개" for row in selected]
+    fig, axes = plt.subplots(1, 2, figsize=(13.5, 7.1), sharey=True,
+                             gridspec_kw={"width_ratios": [1.25, 1]})
+    left, right = axes
+    left.set_xlim(0, 225000)
+    left.set_xticks([0, 50000, 100000, 150000, 200000])
+    left.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:,.0f}"))
+    left.set_xlabel("현재 기간의 평균 합산 CCU (명)")
+    left.set_title("현재 규모 · 포함 게임의 완전 관측 시점", loc="left", fontsize=12, fontweight="bold", pad=28)
+    left.text(0, 1.025, "완전 관측 시점 167/168개 (99.4%)", transform=left.transAxes,
+              fontsize=10, color="#536273")
+    right.set_xlim(-15, 15)
+    right.set_xticks([-15, -10, -5, 0, 5, 10, 15])
+    right.set_xlabel("직전 7일 대비 변화율 (%)")
+    right.set_title("전기 비교 · 동일 게임군의 대응 관측 시점", loc="left", fontsize=12, fontweight="bold", pad=28)
+    right.text(0, 1.025, "두 기간에 모두 있는 관측 시점만 비교", transform=right.transAxes,
+               fontsize=10, color="#536273")
+    right.axvline(0, color="#99a5b3", linewidth=1)
+
+    for index, row in enumerate(selected):
+        if row["state"] != "READY":
+            left.text(4500, index, "미제공 · 관측 포함 게임 없음", va="center", fontsize=10, color="#667085")
+            right.text(.6, index, "미제공", va="center", fontsize=10, color="#667085")
+            continue
+        mean, change = float(row["mean_total_ccu"]), float(row["change_percent"])
+        left.barh(index, mean, height=.46, color="#536b83")
+        left.text(mean + 4000, index, f"{mean:,.2f}", va="center", fontsize=11, fontweight="bold")
+        color = "#237d8d" if change >= 0 else "#ba6659"
+        right.barh(index, change, height=.46, color=color)
+        inside = change < -7
+        right.text(change + .45 if inside or change >= 0 else change - .45, index,
+                   f"{change:+.2f}%", ha="left" if inside or change >= 0 else "right", va="center",
+                   fontsize=11, fontweight="bold", color="white" if inside else "#172b40")
+        right.text(0, index + .34, f"대응 시점 {row['paired_slots']}/{row['expected_slots']}개",
+                   ha="center", va="center", fontsize=9, color="#536273")
+
+    left.set_yticks(range(len(selected)), labels)
+    left.invert_yaxis()
+    for axis in axes:
+        axis.set_ylim(3.65, -.65)
+        axis.set_axisbelow(True)
+        axis.xaxis.grid(True, color="#e7ebf0")
+        axis.spines[["top", "right", "left"]].set_visible(False)
+        axis.tick_params(axis="y", length=0, pad=10)
+    fig.suptitle("7일 태그 CCU 고정 집계 · run3", x=.025, ha="left", fontsize=18, fontweight="bold")
+    start, end = (datetime.fromisoformat(selected[0][key]).astimezone(ZoneInfo("Asia/Seoul"))
+                  for key in ("window_from", "window_to"))
+    fig.text(.025, .895,
+             f"{start:%Y-%m-%d %H:%M} ~ {end:%Y-%m-%d %H:%M} 미만 (KST)  |  직전 7일과 비교",
+             fontsize=11)
+    fig.text(.025, .79, "태그 · 포함/대상 게임 수", fontsize=10, color="#536273")
+    fig.text(.025, .025,
+             "게임 수와 관측 시점 충족률은 다릅니다. 99.4%는 포함 게임군의 완전 시점 167/168입니다.\n"
+             "전기 비교: 스포츠 145개, PvE·경영 167개 대응 시점. 현재 규모와 비교용 현재 평균의 시점 범위는 다를 수 있습니다.\n"
+             "현재 관측 게임군이며 주간 고유 이용자·전체 Steam 시장이 아닙니다. 태그 간 중복 합산 주의. 출처: 사용자 COPY 출력 · 내부 검산.",
+             fontsize=9, color="#536273")
+    fig.subplots_adjust(left=.20, right=.97, top=.78, bottom=.24, wspace=.25)
+    save(fig, output, "tag_eda_run3")
+
+
 def main():
+    figures = {"validation98": benchmark, "validation99": full_benchmark, "pubg": pubg, "tag-eda": tag_eda}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--font", help="한국어 글꼴 파일 경로")
+    parser.add_argument("--only", choices=figures, help="선택한 그림만 생성하며 나머지 파일을 유지합니다.")
     args = parser.parse_args()
     configure(args.font)
     output = HERE / "figures"
     output.mkdir(exist_ok=True)
-    benchmark(output)
-    full_benchmark(output)
-    pubg(output)
-    print("집계 CSV로 발표 그림 3종의 SVG·PNG를 생성했습니다.")
+    selected = [figures[args.only]] if args.only else list(figures.values())
+    for generate in selected:
+        generate(output)
+    print(f"집계 CSV로 발표 그림 {len(selected)}종의 SVG·PNG를 생성했습니다.")
 
 
 if __name__ == "__main__":
