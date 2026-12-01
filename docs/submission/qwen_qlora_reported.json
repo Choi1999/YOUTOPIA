@@ -6,7 +6,21 @@
     "description": "이 채팅에 제공된 GPU 실행 로그의 수치를 전사했다. 원본 READY/report/adapter 파일을 이 작업공간에서 독립적으로 읽고 검증한 결과가 아니다.",
     "independent_artifact_verification": false,
     "arithmetic_checks_performed": true,
-    "raw_reviews_or_gold_rows_included": false
+    "raw_reviews_or_gold_rows_included": false,
+    "reported_server_training_verification": {
+      "status": "PASS",
+      "source": "USER_EXECUTED_GPU_VERIFICATION_SCRIPT",
+      "training_ready_sha256": "f58f0cc03bed840b85f48a63e26cc326aa1b77f3beb9ed6f17ca1c0da7006d5d",
+      "verified_members": [
+        "history.json",
+        "report.json"
+      ],
+      "checks": [
+        "제공된 training READY SHA256과 원본 서버 파일의 일치",
+        "READY manifest에 기록된 history.json·report.json의 SHA256 일치"
+      ],
+      "independent_workspace_verification": false
+    }
   },
   "model": {
     "id": "Qwen/Qwen3-4B-Instruct-2507",
@@ -34,9 +48,17 @@
     "optimizer_steps": 100,
     "trainable_parameters": 5898240,
     "ai_silver_used": false,
-    "final_training_loss": null,
-    "training_duration_seconds": null,
-    "missing_fields_note": "최종 학습 손실과 소요 시간은 이번 제공 로그에 없어 채우지 않았다."
+    "final_training_loss": 0.38014671022328433,
+    "training_duration_seconds": 12860.864143324026,
+    "epochs_run": 1,
+    "final_epoch": 1,
+    "final_epoch_mean_review_ce": 0.38014671022328433,
+    "final_epoch_seconds": 12860.858206660021,
+    "training_duration_seconds_rounded": 12861,
+    "training_duration_hms": "3:34:21",
+    "loss_definition": "학습 중 각 리뷰의 assistant 정답 suffix 토큰 CE를 리뷰별 동일 가중으로 평균한 마지막 epoch 손실이다. 마지막 미니배치 값이나 완료 가중치로 train794를 다시 평가한 손실이 아니다.",
+    "time_scope": "TRAINING_AND_CHECKPOINT_SAVE_STAGE",
+    "time_scope_note": "모델 로드·토큰화 후의 학습·로그·adapter 저장·봉인·runtime 정보 수집 단계다. 이후 history/report 작성·training READY 봉인·검증은 제외한다."
   },
   "evaluation": {
     "split": "validation",

@@ -190,19 +190,36 @@
         "slot_coverage_mean_sums_quartiles_shares_and_benchmarks": "PASS",
         "paired_means_deltas_and_weighted_changes": "PASS",
         "CSV_validation_tolerance_absolute": "1e-8",
-        "new_eda_figure": "PASS: selected tag-eda CLI rendered only the new PNG/SVG; visually inspected; JRPG has no zero bar; previous six figures and source CSVs preserved",
+        "new_eda_figure": "PASS: weekly average aggregate CCU label; same fixed seven-day data; new tag-eda PNG/SVG only; existing six figures and raw CSVs unchanged",
         "live_database_calls": 0,
         "checked_at": "2026-12-01T09:03:19.118934+09:00",
         "independent_csv_and_document_review": "PASS",
         "decline_contribution_calculation_percent": "74.546510556829381020368438259894803",
         "figure_sha256": {
-          "tag_eda_run3.png": "915d97abc8f4e020b177c778f9363b4f757a7f14613c4d7a9cb17a7767f6e5a6",
-          "tag_eda_run3.svg": "636e5dc98479ae58527fe1ea788b18c5b111b3744b82ba704ed736316efd796a"
-        }
+          "tag_eda_run3.png": "22d0ff7090b49c19d2dd23c5aac7afcccb0ac2009842a354f3ab3419cb416b4f",
+          "tag_eda_run3.svg": "1d094a0cb50e73174788b4310a2a68dbae7e6d780dd13c69e9e4890741bf927c"
+        },
+        "weekly_label_checked_at": "2026-12-01T09:17:24.216578+09:00"
+      },
+      "qwen_final_epoch_loss_and_duration": {
+        "status": "PASS",
+        "epoch_mean_review_ce": 0.38014671022328433,
+        "training_seconds": 12860.864143324026,
+        "rounded_seconds": 12861,
+        "duration_hms": "3:34:21",
+        "scope": "Training/checkpoint stage; loading/tokenization/validation excluded",
+        "user_reported_server_hash_checks": "PASS",
+        "workspace_independent_server_verification": false
       }
     },
     "eda_distinct_games_reported": 20,
     "eda_full_COPY_output_received": true,
-    "eda_source_observations_replayed": false
+    "eda_source_observations_replayed": false,
+    "qwen_final_epoch_mean_review_ce_reported": 0.38014671022328433,
+    "qwen_training_seconds_reported": 12860.864143324026,
+    "qwen_final_epoch_seconds_reported": 12860.858206660021,
+    "qwen_training_duration_rounded": "3:34:21",
+    "qwen_training_report_hash_check_in_user_output": "PASS: pinned READY plus history.json/report.json hashes; not a direct server verification by this workspace",
+    "weekly_ccu_label": "주간 평균 CCU 합계; unchanged fixed seven-day observation mean and raw CSV values"
   }
 }

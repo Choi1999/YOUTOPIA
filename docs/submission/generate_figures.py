@@ -307,8 +307,8 @@ def tag_eda(output):
     left.set_xlim(0, 225000)
     left.set_xticks([0, 50000, 100000, 150000, 200000])
     left.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:,.0f}"))
-    left.set_xlabel("현재 기간의 평균 합산 CCU (명)")
-    left.set_title("현재 규모 · 포함 게임의 완전 관측 시점", loc="left", fontsize=12, fontweight="bold", pad=28)
+    left.set_xlabel("주간 평균 CCU 합계 (명)")
+    left.set_title("주간 규모 · 포함 게임의 관측 시점 평균", loc="left", fontsize=12, fontweight="bold", pad=28)
     left.text(0, 1.025, "완전 관측 시점 167/168개 (99.4%)", transform=left.transAxes,
               fontsize=10, color="#536273")
     right.set_xlim(-15, 15)
@@ -344,7 +344,7 @@ def tag_eda(output):
         axis.xaxis.grid(True, color="#e7ebf0")
         axis.spines[["top", "right", "left"]].set_visible(False)
         axis.tick_params(axis="y", length=0, pad=10)
-    fig.suptitle("7일 태그 CCU 고정 집계 · run3", x=.025, ha="left", fontsize=18, fontweight="bold")
+    fig.suptitle("주간 태그 CCU 집계 · run3", x=.025, ha="left", fontsize=18, fontweight="bold")
     start, end = (datetime.fromisoformat(selected[0][key]).astimezone(ZoneInfo("Asia/Seoul"))
                   for key in ("window_from", "window_to"))
     fig.text(.025, .895,
@@ -352,8 +352,8 @@ def tag_eda(output):
              fontsize=11)
     fig.text(.025, .79, "태그 · 포함/대상 게임 수", fontsize=10, color="#536273")
     fig.text(.025, .025,
-             "게임 수와 관측 시점 충족률은 다릅니다. 99.4%는 포함 게임군의 완전 시점 167/168입니다.\n"
-             "전기 비교: 스포츠 145개, PvE·경영 167개 대응 시점. 현재 규모와 비교용 현재 평균의 시점 범위는 다를 수 있습니다.\n"
+             "주간 평균 CCU 합계는 고정 7일 관측 시점 합계의 평균이며, 7일 누적량·달력 주간 집계가 아닙니다.\n"
+             "99.4%는 완전 시점 167/168이며 게임 포괄률이 아닙니다. 전기 대응 시점: 스포츠 145개, PvE·경영 167개.\n"
              "현재 관측 게임군이며 주간 고유 이용자·전체 Steam 시장이 아닙니다. 태그 간 중복 합산 주의. 출처: 사용자 COPY 출력 · 내부 검산.",
              fontsize=9, color="#536273")
     fig.subplots_adjust(left=.20, right=.97, top=.78, bottom=.24, wspace=.25)

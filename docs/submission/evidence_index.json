@@ -81,7 +81,8 @@
         "서버 도구가 READY/report 해시 검사를 통과했다고 보고했으나 이 환경에서 원본 파일을 가져와 독립 재검증한 결과는 아니다.",
         "세부146 Micro F1 44.00%와 상위24 63.24%를 구분한다.",
         "원본 Qwen 엄격 형식 실패를 F1 0으로 채워 학습 향상폭을 만들지 않는다.",
-        "최종 모델 선택·운영 게시·비용 절감은 별도 확인한다."
+        "최종 모델 선택·운영 게시·비용 절감은 별도 확인한다.",
+        "후속 해시 검사 조회에서 최종 epoch 평균 CE 0.38014671022328433과 학습 12860.864143324026초를 보고받았다. 모델 로드·토큰화·검증은 제외한다."
       ],
       "previous_state": "COMPLETION_UNVERIFIED_AT_664_OF_794",
       "copied_files": [
@@ -99,7 +100,24 @@
       "training_ready_sha256_reported": "f58f0cc03bed840b85f48a63e26cc326aa1b77f3beb9ed6f17ca1c0da7006d5d",
       "independent_original_report_verification_here": false,
       "final_test_opened_claimed": false,
-      "new_api_calls_for_evidence_collection": 0
+      "new_api_calls_for_evidence_collection": 0,
+      "final_epoch": 1,
+      "final_epoch_mean_review_ce": 0.38014671022328433,
+      "training_seconds": 12860.864143324026,
+      "training_duration_rounded": "3:34:21",
+      "final_epoch_seconds": 12860.858206660021,
+      "optimizer_steps": 100,
+      "time_scope": "Training and checkpoint saving stage; model loading, tokenization and validation excluded",
+      "loss_scope": "Review-averaged CE over final epoch, not final mini-batch loss or classification accuracy",
+      "reported_server_checksum_verification": {
+        "training_ready_sha256": "f58f0cc03bed840b85f48a63e26cc326aa1b77f3beb9ed6f17ca1c0da7006d5d",
+        "members_checked_against_manifest": [
+          "history.json",
+          "report.json"
+        ],
+        "passed_in_user_provided_output": true,
+        "performed_independently_in_this_workspace": false
+      }
     },
     {
       "id": "eda-main-sql-log",
@@ -188,7 +206,9 @@
         "6730": "90804.419161676647",
         "12472": "172893.467065868263"
       },
-      "global_mean_total_ccu_note": "No single all-tag total is defined; overlapping games must not be double counted."
+      "global_mean_total_ccu_note": "No single all-tag total is defined; overlapping games must not be double counted.",
+      "display_metric_label": "주간 평균 CCU 합계",
+      "display_window_semantics": "Observed mean of cohort CCU sums over the same fixed seven-day window; not cumulative CCU or a new calendar-week aggregation"
     }
   ],
   "source_references": [
