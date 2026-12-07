@@ -66,9 +66,17 @@ function answer(request:PaidRequest,current:Prepared){const {answerable,reason,.
 type Options={admin?:boolean;notConfigured?:boolean;zero?:boolean;missingComparison?:boolean;paidAvailable?:boolean;
  tamperPrepared?:boolean;tamperAnswer?:boolean;holdContext?:Promise<void>;holdAnswer?:Promise<void>};
 async function fixtures(page:Page,options:Options={}){
- const requests:{body:PaidRequest;headers:Record<string,string>}[]=[],contexts:{body:QuestionRequest;headers:Record<string,string>}[]=[],unknown:string[]=[];
+ const requests:{body:PaidRequest;headers:Record<string,string>}[]=[],contexts:{body:QuestionRequest;headers:Record<string,string>}[]=[],unknown:string[]=[],outside:string[]=[];
+ await page.route("**/*",async route=>{
+  const request=route.request(),url=new URL(request.url());
+  if(url.origin==="http://127.0.0.1:4199")return route.continue();
+  if(url.hostname==="fonts.googleapis.com"&&request.resourceType()==="stylesheet")
+   return route.fulfill({contentType:"text/css",body:"/* Synthetic local font stylesheet. */"});
+  outside.push(url.origin);return route.abort();
+ });
  await page.route("**/api/v1/**",async(route:Route)=>{
   const req=route.request(),url=new URL(req.url()),path=url.pathname;
+  if(url.origin!=="http://127.0.0.1:4199"){outside.push(url.origin);return route.abort();}
   if(path==="/api/v1/auth/me")return options.admin===false?route.fulfill({status:401,json:{code:"AUTHENTICATION_REQUIRED"}}):route.fulfill({json:admin});
   if(path==="/api/v1/auth/csrf")return route.fulfill({json:{token:"synthetic-csrf",headerName:"X-CSRF-TOKEN"}});
   if(path==="/api/v1/auth/activity"||path==="/api/v1/events")return route.fulfill({status:204});
@@ -92,7 +100,7 @@ async function fixtures(page:Page,options:Options={}){
   }
   unknown.push(path);return route.fulfill({status:404,json:{code:"NOT_FOUND"}});
  });
- return {requests,contexts,unknown};
+ return {requests,contexts,unknown,outside};
 }
 
 test("synthetic market facts preserve decimal, signed values and large run IDs without paid calls",async({page},testInfo)=>{
@@ -101,7 +109,8 @@ test("synthetic market facts preserve decimal, signed values and large run IDs w
  await expect(page.getByText(/달력 주간이나 현재 시각 기준의 실시간 값과 구분/)).toBeVisible();
  await expect(page.getByText(/여러 주에 걸친 상승·하락 추세를 보여주는 시계열은 아닙니다/)).toBeVisible();
  await expect(page.getByRole("textbox",{name:"고정 실행 ID",exact:true})).toHaveValue(run);
- await expect(page.getByRole("article",{name:"평균 합산 CCU",exact:true})).toContainText("1,234.125");
+ await expect(page.getByRole("article",{name:"평균 합산 CCU",exact:true}).locator("strong")).toHaveText("1,234.13 명");
+ await expect(page.getByRole("article",{name:"평균 합산 CCU",exact:true}).locator("strong")).toHaveAttribute("title","1,234.125 명");
  await expect(page.getByRole("article",{name:"비교 구간 증감",exact:true})).toContainText(/[−-]50\.25/);
  await expect(page.getByRole("region",{name:"집계 범위와 관측 충족률"}).getByText("분석 포함 게임",{exact:true})).toBeVisible();
  expect(calls.requests).toHaveLength(0);expect(calls.contexts).toHaveLength(0);expect(calls.unknown).toEqual([]);
@@ -122,6 +131,53 @@ test("synthetic market chat uses metric evidence without fabricated reviews and 
  expect(calls.requests[0].body).toMatchObject({profile,tagId:100,runId:run,contextDigest:"a".repeat(64),answerContextDigest:"e".repeat(64),questionId:"SUMMARY"});
  expect(calls.requests[0].headers["x-csrf-token"]).toBe("synthetic-csrf");expect(calls.requests[0].headers["x-youtopia-account"]).toBe(admin.id);
  expect(calls.unknown).toEqual([]);
+});
+
+test("synthetic benchmark preparation shows four rounded facts before paid action and preserves precise bound statistics",async({page},testInfo)=>{
+ const calls=await fixtures(page);await page.goto("/market-insights?profile="+profile+"&tagId=100&runId="+run);
+ await page.getByRole("combobox",{name:"비교 게임",exact:true}).selectOption("570");
+ await expect(page).toHaveURL(/appId=570/);
+ const question=page.getByRole("button",{name:questions[3].text,exact:true});await expect(question).toBeEnabled();await question.click();
+ const preparedRegion=page.getByRole("region",{name:"질문에 준비된 통계",exact:true});
+ await expect(preparedRegion.getByText("질문 자료 준비 완료 · 유료 답변은 아직 요청하지 않았습니다.",{exact:true})).toBeVisible();
+ const facts=preparedRegion.getByRole("region",{name:"준비된 질문의 핵심 통계",exact:true});
+ const expected=[
+  ["선택 게임 · 같은 관측 시점의 게임 평균 CCU","925.59 명","925.59375 명"],
+  ["선택 게임 · 동률 포함 누적 상대 위치","100%","100%"],
+  ["선택 게임 · 태그 내 관측 비중","75%","75%"],
+  ["선택 게임 · 게임 비교 증감률","−10.02%","−10.0174868848%"],
+ ];
+ await expect(facts.getByRole("article")).toHaveCount(4);
+ for(const [index,[label,display,exact]]of expected.entries()){
+  const card=facts.getByRole("article").nth(index);await expect(card).toHaveAttribute("aria-label",label);
+  await expect(card.locator("strong")).toHaveText(display);await expect(card.locator("strong")).toHaveAttribute("title",exact);
+ }
+ const precise=preparedRegion.locator("details").filter({has:page.locator("summary").filter({hasText:"전체 통계와 정밀값 보기"})});
+ const summary=precise.locator("summary"),paid=preparedRegion.getByRole("button",{name:"준비된 통계로 유료 답변 요청",exact:true});
+ await expect(precise).not.toHaveAttribute("open","");await expect(precise.locator("table")).toBeHidden();
+ await expect(paid).toBeEnabled();
+ const paidBox=await paid.boundingBox(),detailBox=await summary.boundingBox();
+ expect(paidBox).not.toBeNull();expect(detailBox).not.toBeNull();
+ expect(paidBox!.y+paidBox!.height).toBeLessThanOrEqual(detailBox!.y);
+ expect(calls.contexts).toHaveLength(1);expect(calls.requests).toHaveLength(0);
+ await summary.click();await expect(precise).toHaveAttribute("open","");await expect(precise.locator("table")).toBeVisible();
+ for(const [label,,exact]of expected){
+  const row=precise.getByRole("row").filter({has:page.getByRole("rowheader",{name:label,exact:true})});
+  await expect(row.getByRole("cell").first()).toHaveText(exact);
+ }
+ const unroundedTotal=precise.getByRole("row").filter({has:page.getByRole("rowheader",{name:"평균 합산 CCU",exact:true})});
+ await expect(unroundedTotal.getByRole("cell").first()).toHaveText("1,234.125 명");
+ expect(calls.requests).toHaveLength(0);
+ const scope={profile,tagId:100,runId:run,appId:570,contextDigest:"c".repeat(64),questionId:"BENCHMARK"};
+ expect(calls.contexts[0].body).toMatchObject(scope);
+ await expect(page.getByRole("textbox",{name:"고정 실행 ID",exact:true})).toHaveValue(run);
+ expect(new URL(page.url()).searchParams.get("runId")).toBe(run);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+ await page.screenshot({path:testInfo.outputPath("market-benchmark-prepared-precision.png"),fullPage:true});
+ await paid.click();await expect.poll(()=>calls.requests.length).toBe(1);
+ await expect(page.getByText("관측 규모와 집중도를 함께 검토한 합성 응답입니다.",{exact:true})).toBeVisible();
+ expect(calls.requests[0].body).toMatchObject({...scope,answerContextDigest:"e".repeat(64)});
+ expect(calls.contexts).toHaveLength(1);expect(calls.unknown).toEqual([]);expect(calls.outside).toEqual([]);
 });
 
 test("synthetic market zero and unavailable comparison remain distinct",async({page})=>{

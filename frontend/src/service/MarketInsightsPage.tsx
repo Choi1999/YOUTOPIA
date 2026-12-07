@@ -59,15 +59,34 @@ export function marketError(error: unknown) {
   if (error instanceof ApiError && error.code === "MARKET_DATA_UNAVAILABLE") return "태그 집계가 연결되지 않았거나 조회할 수 없습니다.";
   return errorText(error);
 }
-function metricValue(metric: MarketMetric) {
+function displayValue(value: string | null, unit = "") {
+  if (marketNumber(value) === "미제공" || value === null) return "미제공";
+  const negative = value.startsWith("-");
+  const [whole, fraction = ""] = (negative ? value.slice(1) : value).split(".");
+  const hundredths = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0").slice(0, 2));
+  const rounded = hundredths + (Number(fraction[2] ?? "0") >= 5 ? 1n : 0n);
+  const suffix = unit === "%" ? "%" : unit ? " " + unit : "";
+  if (rounded === 0n && /[1-9]/.test(whole + fraction)) {
+    return negative ? "−(0.01" + suffix + " 미만)" : "0.01" + suffix + " 미만";
+  }
+  const decimal = (negative ? "-" : "") + rounded / 100n + "." + (rounded % 100n).toString().padStart(2, "0");
+  return marketNumber(decimal) + suffix;
+}
+function metricValue(metric: MarketMetric, exact = false) {
   return metric.state === "AVAILABLE"
-    ? marketNumber(metric.value) + (metric.unit === "%" ? "%" : metric.unit ? " " + metric.unit : "")
+    ? exact
+      ? marketNumber(metric.value) + (metric.unit === "%" ? "%" : metric.unit ? " " + metric.unit : "")
+      : displayValue(metric.value, metric.unit)
     : "미제공";
 }
-function metricBasis(metric: MarketMetric) {
+function coveragePercent(value: string) {
+  const exact = marketRatioPercent(value);
+  return exact === "미제공" ? exact : displayValue(exact.slice(0, -1), "%");
+}
+function metricBasis(metric: MarketMetric, exact = false) {
   if (metric.denominator === null) return "해당 집계의 고정 범위 기준";
   const id = metric.id.replace(/^selected\./, "");
-  const denominator = marketNumber(metric.denominator);
+  const denominator = exact ? marketNumber(metric.denominator) : displayValue(metric.denominator);
   if (id.startsWith("concentration.") || id === "game.sharePercent") return "포함 게임군 평균 합산 CCU " + denominator + "명 기준";
   if (id.endsWith("changePercent")) return "이전 비교 평균 CCU " + denominator + "명 기준";
   if (["ccu.gameMedian", "ccu.gameQ25", "ccu.gameQ75", "comparison.ascendingGamePercent", "game.cumulativePercentile"].includes(id)) return "포함 게임 " + denominator + "개 기준";
@@ -78,10 +97,37 @@ function Metrics({ metrics, label }: { metrics: MarketMetric[]; label: string })
   return <section className="insight-metric-grid" aria-label={label}>
     {metrics.map(metric => <article className="insight-metric-card" key={metric.id} aria-label={metric.label}>
       <span>{metric.label}</span>
-      <strong style={{ overflowWrap: "anywhere" }}>{metricValue(metric)}</strong>
+      <strong style={{ overflowWrap: "anywhere" }} title={metricValue(metric, true)}>{metricValue(metric)}</strong>
       <small>{metric.state === "AVAILABLE" ? metricBasis(metric) : "이 지표의 계산 조건을 충족하지 못했습니다."}</small>
     </article>)}
   </section>;
+}
+function questionMetrics(prepared: MarketPrepared) {
+  const selected = ["selected.game.mean", "selected.game.cumulativePercentile", "selected.game.sharePercent", "selected.game.changePercent"];
+  const ids = prepared.questionId === "BENCHMARK" || prepared.questionId === "CUSTOM" && prepared.appId !== null
+    ? selected
+    : prepared.questionId === "GROWTH"
+      ? ["comparison.currentMean", "comparison.previousMean", "comparison.changePercent", "comparison.changeAbsolute"]
+      : prepared.questionId === "CONCENTRATION"
+        ? ["concentration.top1Percent", "concentration.top3Percent", "ccu.meanTotal", "ccu.gameMedian"]
+        : ["ccu.meanTotal", "ccu.gameMedian", "concentration.top1Percent", "selected.game.mean"];
+  const metrics = ids.flatMap(id => prepared.metrics.filter(metric => metric.id === id));
+  return metrics.length ? metrics : prepared.metrics.slice(0, 4);
+}
+function MetricDetails({ metrics }: { metrics: MarketMetric[] }) {
+  return <details className="market-context-details">
+    <summary>전체 통계와 정밀값 보기 · {number(metrics.length)}개 지표</summary>
+    <div className="review-table-scroll" tabIndex={0} role="region" aria-label="전체 통계 정밀값 가로 스크롤">
+      <table>
+        <caption className="sr-only">고정 집계의 반올림 전 수치와 계산 기준</caption>
+        <thead><tr><th>지표</th><th>정밀값</th><th>계산 기준</th></tr></thead>
+        <tbody>{metrics.map(metric => <tr key={metric.id}>
+          <th scope="row">{metric.label}</th><td>{metricValue(metric, true)}</td>
+          <td>{metric.state === "AVAILABLE" ? metricBasis(metric, true) : "이 지표의 계산 조건을 충족하지 못했습니다."}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </details>;
 }
 function Coverage({ coverage }: { coverage: MarketCoverage }) {
   return <section className="review-counts" aria-label="집계 범위와 관측 충족률">
@@ -91,9 +137,9 @@ function Coverage({ coverage }: { coverage: MarketCoverage }) {
       ["제외 게임", number(coverage.excludedGames)],
       ["기대 관측 시점", number(coverage.expectedSlots)],
       ["공통 관측 시점", number(coverage.completeSlots)],
-      ["공통 시점 충족률", marketRatioPercent(coverage.completeSlotCoverage)],
+      ["공통 시점 충족률", coveragePercent(coverage.completeSlotCoverage)],
       ["기간 대응 시점", number(coverage.pairedSlots)],
-      ["대응 시점 충족률", marketRatioPercent(coverage.pairedSlotCoverage)],
+      ["대응 시점 충족률", coveragePercent(coverage.pairedSlotCoverage)],
     ].map(([label, value]) => <div key={label}>
       <span>{label}</span><strong style={{ overflowWrap: "anywhere" }}>{value}</strong>
     </div>)}
@@ -235,13 +281,19 @@ function MarketChat({ view }: { view: MarketView }) {
         <h3>{prepared.questionText}</h3>
         {prepared.answerable ? <p role="status">{answer || busy === "answer" || unknown ? "이 질문에 확인한 고정 통계입니다." : "질문 자료 준비 완료 · 유료 답변은 아직 요청하지 않았습니다."}</p> : <EmptyState title="질문 근거 데이터 없음" message={prepareReasons[prepared.reason] ?? "이 질문에 필요한 계산 조건을 충족하지 못했습니다."} />}
         <p className="chart-caption">고정 실행 {prepared.runId} · {time(prepared.window.from)} ~ {time(prepared.window.to)} 미만</p>
-        <Metrics metrics={prepared.metrics} label="준비된 질문의 실제 통계" />
-        {prepared.limitations.length > 0 && <ul className="chart-caption">{prepared.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+        {view.selectedGame && <p><strong>{view.selectedGame.gameName}</strong> · 포함 게임 {number(prepared.coverage.eligibleGames)}개 / 대상 {number(prepared.coverage.targetGames)}개 · 공통 {number(prepared.coverage.completeSlots)}개 / 대응 {number(prepared.coverage.pairedSlots)}개 관측 시점</p>}
+        <Metrics metrics={questionMetrics(prepared)} label="준비된 질문의 핵심 통계" />
+        <p className="chart-caption">수치는 소수 둘째 자리까지 반올림해 표시합니다. 포함 게임군의 고정 관측이며 전체 시장이나 매출을 나타내지 않습니다. 변화율은 대응 시점 기준이며 지속 추세나 원인을 뜻하지 않습니다.</p>
         {!answer && prepared.answerable && <>
           {unknown && <p className="chart-caption">같은 요청 ID로 확인합니다. 최초 요청이 서버에 도착하지 않았다면 이 수동 확인이 첫 유료 호출을 시작할 수 있습니다.</p>}
           <button className="primary-action" disabled={busy !== null || !status.data?.available} onClick={() => { void askPaid(); }}>{unknown ? "동일 요청으로 다시 확인" : "준비된 통계로 유료 답변 요청"}</button>
           {!status.data?.available && <p className="chart-caption">현재 유료 호출을 사용할 수 없습니다. 호출 상태를 확인해도 자동으로 답변을 요청하지 않습니다.</p>}
         </>}
+        <MetricDetails metrics={prepared.metrics} />
+        {prepared.limitations.some(item => !view.limitations.includes(item)) && <details className="market-context-details">
+          <summary>이 질문의 추가 해석 기준</summary>
+          <ul className="chart-caption">{[...new Set(prepared.limitations)].filter(item => !view.limitations.includes(item)).map(item => <li key={item}>{item}</li>)}</ul>
+        </details>}
       </section>}
       {answer && <article className="review-turns">
         <h3>선택한 자료에 대한 답변</h3>
@@ -270,7 +322,7 @@ function MarketDetails({ view }: { view: MarketView }) {
       <p className="chart-caption">관측 기준 {time(view.asOf)} · 태그 소속 확인 {time(view.membershipCapturedAt)}</p>
       <p className="chart-caption">표시된 시작·종료 시각 사이의 연속 {view.windowDays}일을 집계한 저장 자료입니다. 달력 주간이나 현재 시각 기준의 실시간 값과 구분합니다.</p>
       <Coverage coverage={view.coverage} />
-      <p className="chart-caption">태그 소속 확인 시점에 속한 게임 중 관측 조건을 만족한 게임군입니다. Steam 전체나 이 태그의 모든 게임을 대표하지 않습니다. 개별 게임 관측 기준 {marketRatioPercent(view.minGameCoverage)}, 공통 시각 기준 {marketRatioPercent(view.minCompleteSlotCoverage)}는 수집 충족 조건이며 통계적 신뢰도가 아닙니다.</p>
+      <p className="chart-caption">태그 소속 확인 시점에 속한 게임 중 관측 조건을 만족한 게임군입니다. Steam 전체나 이 태그의 모든 게임을 대표하지 않습니다. 개별 게임 관측 기준 {coveragePercent(view.minGameCoverage)}, 공통 시각 기준 {coveragePercent(view.minCompleteSlotCoverage)}는 수집 충족 조건이며 통계적 신뢰도가 아닙니다.</p>
       {view.state !== "READY" && <EmptyState title={stateNames[view.state]} message="이 집계 범위의 분석 데이터 없음. 관측 조건을 충족한 자료가 준비되면 표시합니다. 부족한 자료를 영으로 표시하지 않습니다." />}
       <Metrics metrics={view.metrics.filter(metric => !metric.id.startsWith("comparison."))} label="태그 규모와 분포" />
     </section>
@@ -317,9 +369,11 @@ function MarketDetails({ view }: { view: MarketView }) {
     </section>
     <MarketChat key={ownerKey + ":" + view.contextDigest} view={view} />
     <section className="trend-chart-panel">
-      <h2>집계 범위와 해석 기준</h2>
-      <ul>{view.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul>
-      <p>CCU는 같은 시각의 접속 규모이며 고유 이용자·판매량·매출·유지율이 아닙니다. 한 게임이 여러 태그에 속하므로 태그별 합계를 다시 더하지 않습니다.</p>
+      <details>
+        <summary>집계 범위와 해석 기준</summary>
+        <ul>{[...new Set(view.limitations)].map(item => <li key={item}>{item}</li>)}</ul>
+        <p>CCU는 같은 시각의 접속 규모이며 고유 이용자·판매량·매출·유지율이 아닙니다. 한 게임이 여러 태그에 속하므로 태그별 합계를 다시 더하지 않습니다.</p>
+      </details>
       <details>
         <summary>고정 집계 정보</summary>
         <dl>
