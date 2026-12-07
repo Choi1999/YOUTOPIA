@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ServiceApp } from "./ServiceApp";
 import { ApiError, serviceApi } from "./api";
@@ -33,6 +33,6 @@ it("reuses a request ID after an ambiguous client failure and never auto retries
 it("ignores double clicks while an answer is pending and clears it on session loss",async()=>{
  let done!:(value:Awaited<ReturnType<typeof serviceApi.chatAnswer>>)=>void;vi.mocked(serviceApi.chatAnswer).mockImplementation(()=>new Promise(resolve=>{done=resolve}));await open();
  const button=screen.getByRole("button",{name:"Youtopia는 어떤 프로젝트인가요?"});fireEvent.click(button);fireEvent.click(button);expect(serviceApi.chatAnswer).toHaveBeenCalledTimes(1);
- vi.mocked(serviceApi.me).mockRejectedValue(new ApiError(401,"AUTHENTICATION_REQUIRED"));window.dispatchEvent(new Event("youtopia-session-changed"));await screen.findByRole("link",{name:"관리자 로그인"});
+ vi.mocked(serviceApi.me).mockRejectedValue(new ApiError(401,"AUTHENTICATION_REQUIRED"));window.dispatchEvent(new Event("youtopia-session-changed"));await within(screen.getByRole("dialog")).findByRole("link",{name:"관리자 로그인"});
  const args=vi.mocked(serviceApi.chatAnswer).mock.calls[0];done({questionId:args[0],requestId:args[1],text:"stale answer",replayed:false,basis:"GENERAL_METRIC_EXPLANATION_NO_GAME_DATA"});await waitFor(()=>expect(screen.queryByText("stale answer")).toBeNull());expect(button).toBeDisabled();
 });

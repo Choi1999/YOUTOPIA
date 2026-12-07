@@ -43,34 +43,41 @@ class JdbcReviewSnapshotIntegrationTest {
     }
 
     private void seed() throws Exception {
-        UUID job = UUID.randomUUID(); snapshotId = UUID.randomUUID();
+        snapshotId = UUID.randomUUID();
         ObjectNode node = ReviewInsightTestFixtures.countedSnapshot(snapshotId, 570);
+        seedPublication(node);
+    }
+
+    private void seedPublication(ObjectNode node) throws Exception {
+        UUID job = UUID.randomUUID();
+        UUID publication = UUID.fromString(node.path("snapshotId").asText());
+        long appId = node.path("game").path("appId").longValue();
         ((ObjectNode) node.path("window")).put("from", ReviewInsightTestFixtures.TO.minusSeconds(60L * 86400).toString());
         ((ObjectNode) node.path("source")).put("selection", "DATABASE_KOREAN_WINDOW").put("coverage", "COMPLETE_FOR_QUERY");
         ((ObjectNode) node.path("model")).put("id", "Qwen/Qwen3-4B-Instruct-2507+human-qlora")
             .put("decisionKind", "GENERATION_LABELS").putNull("threshold");
-        jdbc.update("INSERT INTO youtopia_review.analysis_model(model_key,spec,granularity) VALUES(?,?::jsonb,'LEAF')", "b".repeat(64), "{}");
+        jdbc.update("INSERT INTO youtopia_review.analysis_model(model_key,spec,granularity) VALUES(?,?::jsonb,'LEAF') ON CONFLICT DO NOTHING", "b".repeat(64), "{}");
         jdbc.update("INSERT INTO youtopia_review.analysis_job(job_id,model_key,state,prepared_at,window_from,window_to,review_count) VALUES(?,?,'IMPORTED',?,?,?,?)",
             job, "b".repeat(64), ts(ReviewInsightTestFixtures.TO), ts(ReviewInsightTestFixtures.TO.minusSeconds(60L * 86400)),
             ts(ReviewInsightTestFixtures.TO), node.path("reviews").size());
         int ordinal = 0;
         for (JsonNode row : node.path("reviews")) {
-            String id = row.path("reviewId").textValue(), revision = checksum("revision:" + id), observation = checksum("observation:" + id);
+            String id = row.path("reviewId").textValue(), revision = checksum("revision:" + appId + ":" + id), observation = checksum("observation:" + appId + ":" + id);
             Instant created = Instant.parse(row.path("createdAt").textValue()), updated = Instant.parse(row.path("updatedAt").textValue());
-            jdbc.update("INSERT INTO youtopia_review.review_identity VALUES(570,?,?,?,?)", id, ts(created), ts(ReviewInsightTestFixtures.TO), ts(ReviewInsightTestFixtures.TO));
-            jdbc.update("INSERT INTO youtopia_review.review_revision VALUES(570,?,?,?,?, 'korean',?,?,?,NULL)",
-                id, revision, row.path("text").textValue(), row.path("textSha256").textValue(), ts(created), ts(updated), row.path("votedUp").booleanValue());
+            jdbc.update("INSERT INTO youtopia_review.review_identity VALUES(?,?,?,?,?)", appId, id, ts(created), ts(ReviewInsightTestFixtures.TO), ts(ReviewInsightTestFixtures.TO));
+            jdbc.update("INSERT INTO youtopia_review.review_revision VALUES(?,?,?,?,?, 'korean',?,?,?,NULL)",
+                appId, id, revision, row.path("text").textValue(), row.path("textSha256").textValue(), ts(created), ts(updated), row.path("votedUp").booleanValue());
             UUID batch = UUID.randomUUID();
             jdbc.update("INSERT INTO youtopia_review.collection_batch(batch_id,collection_id,manifest_sha256,as_of,manifest) VALUES(?,?,?,?,?::jsonb)",
-                batch, UUID.randomUUID(), checksum("manifest:" + id), ts(ReviewInsightTestFixtures.TO), "{}");
-            jdbc.update("INSERT INTO youtopia_review.review_observation VALUES(?,?,570,?,?,?,?,NULL,?::jsonb)",
-                observation, batch, id, revision, ts(ReviewInsightTestFixtures.TO), ts(ReviewInsightTestFixtures.TO), "{}");
-            jdbc.update("INSERT INTO youtopia_review.analysis_job_item VALUES(?,?,570,?,?,?)", job, ordinal++, id, revision, observation);
+                batch, UUID.randomUUID(), checksum("manifest:" + appId + ":" + id), ts(ReviewInsightTestFixtures.TO), "{}");
+            jdbc.update("INSERT INTO youtopia_review.review_observation VALUES(?,?,?,?,?,?,?,NULL,?::jsonb)",
+                observation, batch, appId, id, revision, ts(ReviewInsightTestFixtures.TO), ts(ReviewInsightTestFixtures.TO), "{}");
+            jdbc.update("INSERT INTO youtopia_review.analysis_job_item VALUES(?,?,?,?,?,?)", job, ordinal++, appId, id, revision, observation);
         }
         String payload = ReviewInsightTestFixtures.JSON.writeValueAsString(node);
-        jdbc.update("INSERT INTO youtopia_review.publication VALUES(?,?,570,?,?,?,'COMPLETE_FOR_QUERY')",
-            snapshotId, job, ts(Instant.parse(node.path("generatedAt").textValue())), payload, checksum(payload));
-        jdbc.update("INSERT INTO youtopia_review.current_publication VALUES(570,?)", snapshotId);
+        jdbc.update("INSERT INTO youtopia_review.publication VALUES(?,?,?,?,?,?,'COMPLETE_FOR_QUERY')",
+            publication, job, appId, ts(Instant.parse(node.path("generatedAt").textValue())), payload, checksum(payload));
+        jdbc.update("INSERT INTO youtopia_review.current_publication VALUES(?,?)", appId, publication);
     }
 
     private static Timestamp ts(Instant value) { return Timestamp.from(value); }
@@ -101,6 +108,9 @@ class JdbcReviewSnapshotIntegrationTest {
         assertThat(view.counts().collected()).isEqualTo(6);
         assertThat(view.counts().failed()).isEqualTo(1);
         assertThat(view.counts().abstained()).isEqualTo(1);
+        assertThat(view.parentAspects()).containsExactly(
+            new ReviewInsights.ParentAspect("SOUND", "사운드", 1, 1, 1, 3),
+            new ReviewInsights.ParentAspect("USABILITY", "조작·편의성", 0, 1, 0, 1));
         assertThat(view.recentActivity().timeBasis()).isEqualTo("REVIEW_CREATED_AT");
         assertThat(view.recentActivity().periods()).filteredOn(period -> period.days() == 7).singleElement().satisfies(period -> {
             assertThat(period.currentCount()).isEqualTo(6L);
@@ -109,5 +119,30 @@ class JdbcReviewSnapshotIntegrationTest {
             assertThat(period.changeCount()).isEqualTo(5L);
         });
         assertThat(jdbc.queryForObject("SELECT count(*) FROM youtopia_review.v_published_review_row WHERE snapshot_id=?", Long.class, snapshotId)).isEqualTo(7L);
+    }
+
+    @Test void sourceOnlyPublicationsStayQueryableButDoNotAdvertiseCompletedAnalysis() throws Exception {
+        jdbc.execute("RESET ROLE");
+        UUID waitingId = UUID.randomUUID(), emptyId = UUID.randomUUID(), zeroId = UUID.randomUUID();
+        ObjectNode waiting = ReviewInsightTestFixtures.snapshot(waitingId, 730);
+        waiting.withArray("reviews").add(ReviewInsightTestFixtures.review("2401", "합성 실패", 1, "FAILED"))
+            .add(ReviewInsightTestFixtures.review("2402", "합성 보류", 1, "ABSTAINED"));
+        seedPublication(waiting);
+        ObjectNode empty = ReviewInsightTestFixtures.snapshot(emptyId, 427520);
+        empty.withArray("reviews").add(ReviewInsightTestFixtures.review("2403", "합성 분석 완료 빈 예측", 1, "NO_ASPECT_PREDICTED"));
+        seedPublication(empty);
+        seedPublication(ReviewInsightTestFixtures.snapshot(zeroId, 294100));
+        jdbc.execute("SET LOCAL ROLE ytp_test_data_ro");
+        var service = new ReviewInsightService(repository);
+        assertThat(service.availableAppIds()).containsExactlyInAnyOrder(570L, 427520L);
+        assertThat(repository.games().games()).extracting(ReviewInsights.AvailableGame::appId)
+            .containsExactlyInAnyOrder(570L, 427520L);
+        var sourceOnly = service.view(730, 7, waitingId);
+        assertThat(sourceOnly.state()).isEqualTo("NOT_ANALYZED");
+        assertThat(sourceOnly.counts().collected()).isEqualTo(2);
+        assertThat(sourceOnly.parentAspects()).isEmpty();
+        assertThat(service.view(427520, 7, emptyId).state()).isEqualTo("READY");
+        assertThat(service.view(427520, 7, emptyId).parentAspects()).isEmpty();
+        assertThat(service.view(294100, 7, zeroId).state()).isEqualTo("NO_DATA");
     }
 }

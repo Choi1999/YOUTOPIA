@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ServiceApp } from "./ServiceApp";
+import { reviewInsightsApi } from "./reviewInsightsApi";
+import { reviewLexicalApi } from "./reviewLexicalApi";
+import { gameNewsApi } from "./gameNewsApi";
 import { ApiError, serviceApi, type Detail, type Publications, type RankReport } from "./api";
 import { Bars } from "./ChartPages";
 
@@ -32,6 +35,18 @@ const emptyRank: RankReport = {
 };
 
 beforeEach(() => {
+  vi.spyOn(reviewInsightsApi, "games").mockResolvedValue({ state: "NO_DATA", games: [], genres: [], message: "합성 분석 자료 미제공" });
+  vi.spyOn(reviewLexicalApi, "view").mockImplementation(async scope => ({
+    state: "NO_DATA", appId: scope.appId, days: scope.days, snapshotId: null, contextDigest: null, asOf: null,
+    window: null, availableWindow: null, sourceCoverage: "UNAVAILABLE", method: "review-eojeol-incidence-v1",
+    stopwordPolicy: "fixed-korean-general-words-v1", modelIndependent: true, totalReviews: 0, currentReviews: 0,
+    currentWindowCovered: false, previousWindow: null, previousWindowCovered: false, previousReviews: null,
+    comparisonState: "BASELINE_UNAVAILABLE", terms: [], selectedTerm: null, daily: [], limitations: [], message: "합성 어절 원천 미제공",
+  }));
+  vi.spyOn(gameNewsApi, "view").mockImplementation(async (appId, days) => ({
+    state: "NO_SNAPSHOT", appId, gameId: `steam:${appId}`, days, asOf: null, window: null, sourceCoverage: null,
+    events: null, method: null, limitations: [], message: "합성 공지 원천 미제공",
+  }));
   vi.stubEnv("VITE_PRODUCT_EVENTS_ENABLED", "false");
   vi.spyOn(serviceApi, "request").mockRejectedValue(new ApiError(503, "UNAVAILABLE"));
   vi.spyOn(serviceApi, "me").mockRejectedValue(new ApiError(401, "AUTHENTICATION_REQUIRED"));
@@ -49,13 +64,12 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 it.each([
-  ["reactions", "반응 상세 · 데이터 없음"],
-  ["keywords", "키워드 상세 · 데이터 없음"],
-  ["events", "이벤트 상세 · 데이터 없음"],
+  ["keywords", "어절 집계 데이터 없음"],
+  ["events", "게임 공지 미제공"],
 ])("shows an explicit empty detail for %s and keeps period/navigation available", async (kind, title) => {
   window.history.replaceState({}, "", `/games/steam:570/${kind}?days=7`);
   render(<ServiceApp />);
-  expect(await screen.findByRole("status", { name: title })).toHaveTextContent("현재 표시할");
+  expect(await screen.findByRole("status", { name: title })).toBeVisible();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByRole("link", { name: "← 게임 상세" })).toHaveAttribute("href", "/games/steam:570?days=7");
   fireEvent.change(screen.getByLabelText("관측 기간"), { target: { value: "30" } });
@@ -66,10 +80,11 @@ it.each([
 
 it("keeps failed analysis context separate from missing analysis data", async () => {
   vi.mocked(serviceApi.detail).mockRejectedValue(new ApiError(503, "DATA_SOURCE_UNAVAILABLE"));
-  window.history.replaceState({}, "", "/games/steam:570/reactions");
+  window.history.replaceState({}, "", "/games/steam:570/keywords");
   render(<ServiceApp />);
   expect(await screen.findByRole("alert")).toHaveTextContent("데이터를 불러오지 못했습니다");
-  expect(screen.queryByRole("status", { name: "반응 상세 · 데이터 없음" })).toBeNull();
+  expect(await screen.findByRole("status", { name: "어절 집계 데이터 없음" })).toBeVisible();
+  expect(reviewLexicalApi.view).toHaveBeenCalled();
 });
 
 it("disables empty ranking selectors and makes no dependent ranking/CCU request", async () => {

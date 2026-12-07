@@ -162,7 +162,7 @@ test.describe("real isolated Spring/PostgreSQL/Redis browser flow", () => {
     await expect(page.getByText(/차이 200/)).toBeVisible();
     await expect(page.getByText(/마지막 영상 관측/)).toContainText("신선도 판정 전");
     await expect(page.getByText(/0%를 뜻하지 않습니다/)).toBeVisible();
-    await page.getByRole("button", { name: "설정", exact: true }).click();
+    await page.getByRole("link", { name: "설정", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: email, exact: true }),
     ).toBeVisible();
@@ -234,7 +234,7 @@ test.describe("real isolated Spring/PostgreSQL/Redis browser flow", () => {
     const other = "other-" + Date.now() + "@example.invalid";
     await signup(other);
     await login(other);
-    await page.getByRole("button", { name: "설정", exact: true }).click();
+    await page.getByRole("link", { name: "설정", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: other, exact: true }),
     ).toBeVisible();

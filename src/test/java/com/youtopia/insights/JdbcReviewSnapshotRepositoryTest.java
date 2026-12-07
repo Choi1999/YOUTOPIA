@@ -115,20 +115,24 @@ class JdbcReviewSnapshotRepositoryTest {
         assertThat(repository.games().state()).isEqualTo("SOURCE_UNAVAILABLE");
     }
 
-    @Test void catalogKeepsRawReviewGamesVisibleBeforeModelAnalysisIsAvailable() {
+    @Test void catalogListsOnlyCompletedAnalysisAndDoesNotAdvertiseSourceOnlyGamesAsAnalyzed() {
         UUID ready = UUID.randomUUID(), pending = UUID.randomUUID();
         var waiting = new JdbcReviewSnapshotRepository.CatalogRow(730, pending, "합성 대기 게임",
             "[{\"id\":\"2\",\"name\":\"대기 게임 장르\"}]", TO, 2, "EXPERIMENTAL", 0);
         var jdbc = new QueryStub(); jdbc.rows = List.of(catalog(570, ready, 3, 1), waiting);
         var repository = new JdbcReviewSnapshotRepository(jdbc); var games = repository.games();
         assertThat(games.state()).isEqualTo("READY");
-        assertThat(games.games()).extracting(ReviewInsights.AvailableGame::snapshotId).containsExactly(ready, pending);
+        assertThat(games.games()).extracting(ReviewInsights.AvailableGame::snapshotId).containsExactly(ready);
         assertThat(games.games().getFirst().reviewCount()).isEqualTo(3);
-        assertThat(games.genres()).containsExactlyInAnyOrder(new ReviewInsights.Genre("1", "합성 공식 장르"),
-            new ReviewInsights.Genre("2", "대기 게임 장르"));
+        assertThat(games.genres()).containsExactly(new ReviewInsights.Genre("1", "합성 공식 장르"));
+        assertThat(new ReviewInsightService(repository).availableAppIds()).containsExactly(570L);
         jdbc.rows = List.of(waiting);
-        assertThat(repository.games().state()).isEqualTo("READY");
-        assertThat(repository.games().games()).extracting(ReviewInsights.AvailableGame::snapshotId).containsExactly(pending);
+        assertThat(repository.games().state()).isEqualTo("NOT_ANALYZED");
+        assertThat(repository.games().games()).isEmpty();
+        assertThat(new ReviewInsightService(repository).availableAppIds()).isEmpty();
+        jdbc.rows = List.of(catalog(570, ready, 0, 0));
+        assertThat(repository.games().state()).isEqualTo("NO_DATA");
+        assertThat(repository.games().games()).isEmpty();
         jdbc.rows = List.of(); assertThat(repository.games().state()).isEqualTo("NO_DATA");
     }
 

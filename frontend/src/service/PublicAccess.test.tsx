@@ -133,6 +133,6 @@ it("returns from login to public browsing and keeps browsing public after logout
   await screen.findByRole("link",{name:"로그인"});
   expect(serviceApi.logout).toHaveBeenCalledOnce();
   expect(window.location.pathname).toBe("/games");
-  fireEvent.click(screen.getByRole("button",{name:"설정"}));
+  fireEvent.click(screen.getByRole("link",{name:"설정"}));
   await waitFor(() => expect(window.location.pathname).toBe("/login"));
 });

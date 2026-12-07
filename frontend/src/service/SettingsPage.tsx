@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, type FormEvent } from "react";
+import { useLayoutEffect, useState, useRef, type FormEvent } from "react";
 import { usePageView } from "./Activity";
 import { ThemeSelector } from "../theme/ThemeSelector";
 import { useTheme } from "../theme/ThemeProvider";
@@ -6,6 +6,11 @@ import { serviceApi, errorText } from "./api";
 import { useSession } from "./SessionProvider";
 import { Frame, StatePanel, useResource, time } from "./components";
 export function SettingsPage() {
+  const { identity, generation } = useSession();
+  return <AccountSettings key={`${identity?.kind}:${identity?.id}:${generation}`} />;
+}
+
+function AccountSettings() {
   const session = useSession();
   const theme = useTheme();
   const profile = useResource("own-profile", (s) =>
@@ -18,24 +23,30 @@ export function SettingsPage() {
   );
   const [message, setMessage] = useState("");
   const [codes, setCodes] = useState<string[]>([]);
-  const codeGeneration = useRef(-1),
-    scope = useRef(session.generation);
-  scope.current = session.generation;
+  const codeGeneration = useRef(-1);
+  const scope = useRef({ accountId: session.identity?.id, generation: session.generation });
+  scope.current = { accountId: session.identity?.id, generation: session.generation };
+  const pending = useRef<AbortController | null>(null);
   const requests = useRef({
     password: crypto.randomUUID(),
     codes: crypto.randomUUID(),
   });
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    setCodes([]);
-    setMessage("");
-  }, [session.generation]);
+  useLayoutEffect(() => () => {
+    pending.current?.abort();
+    pending.current = null;
+  }, []);
   async function security(event: FormEvent<HTMLFormElement>, issue: boolean) {
     event.preventDefault();
-    if (busy) return;
+    if (pending.current) return;
     const form = event.currentTarget,
       data = new FormData(form),
-      generation = session.generation;
+      generation = session.generation,
+      accountId = session.identity!.id;
+    const controller = new AbortController();
+    pending.current = controller;
+    const current = () => pending.current === controller && !controller.signal.aborted
+      && scope.current.accountId === accountId && scope.current.generation === generation;
     setBusy(true);
     setMessage("");
     setCodes([]);
@@ -44,7 +55,8 @@ export function SettingsPage() {
         issue ? "/api/v1/auth/recovery-codes" : "/api/v1/auth/password",
         {
           method: "POST",
-          account: session.identity!.id,
+          account: accountId,
+          signal: controller.signal,
           body: {
             requestKey: issue
               ? requests.current.codes
@@ -56,7 +68,7 @@ export function SettingsPage() {
           },
         },
       );
-      if (scope.current !== generation) return;
+      if (!current()) return;
       form.reset();
       requests.current[issue ? "codes" : "password"] = crypto.randomUUID();
       if (issue) {
@@ -70,9 +82,12 @@ export function SettingsPage() {
         await session.refresh();
       }
     } catch (error) {
-      setMessage(errorText(error));
+      if (current()) setMessage(errorText(error));
     } finally {
-      setBusy(false);
+      if (current()) {
+        pending.current = null;
+        setBusy(false);
+      }
     }
   }
   usePageView("settings", Boolean(profile.data));
@@ -120,6 +135,7 @@ export function SettingsPage() {
                 name="currentPassword"
                 type="password"
                 autoComplete="current-password"
+                disabled={busy}
                 required
               />
             </label>
@@ -131,6 +147,7 @@ export function SettingsPage() {
                 autoComplete="new-password"
                 minLength={15}
                 maxLength={512}
+                disabled={busy}
                 required
               />
             </label>
@@ -156,6 +173,7 @@ export function SettingsPage() {
                 name="currentPassword"
                 type="password"
                 autoComplete="current-password"
+                disabled={busy}
                 required
               />
             </label>

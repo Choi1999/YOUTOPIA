@@ -93,4 +93,13 @@ class MarketChatGroundingTest {
         var bad=new MarketChatProvider.Result("관측 규모는 감소했습니다.",good.observations(),List.of(),List.of(),List.of(),List.of());
         assertThatThrownBy(()->OpenAiMarketChatProvider.validate(bad,context())).isInstanceOf(ChatFailure.class);
     }
+    @Test void externalNamesDoNotExemptUnsupportedClaimsFromGrounding(){
+        for(String name:List.of("장기 상승세가 뚜렷합니다.","초보자에게 적합합니다.","관측 규모는 99명입니다.","관측 규모: 두 명.")){
+            var view=pairedGrowth(name,"-5","-10");
+            assertThatThrownBy(()->OpenAiMarketChatProvider.validate(point(name,"ccu.meanTotal"),context(view)))
+                .isInstanceOf(ChatFailure.class);
+        }
+        assertThatCode(()->OpenAiMarketChatProvider.validate(point("선택 게임은 대응 구간에서 감소했습니다.","selected.game.changeAbsolute"),
+            context(pairedGrowth("선택 태그","-5","-10")))).doesNotThrowAnyException();
+    }
 }

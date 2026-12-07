@@ -52,6 +52,10 @@ server:
         same-site: lax
 
 youtopia:
+  game-news:
+    directory: ${YOUTOPIA_GAME_NEWS_DIRECTORY:}
+  review-activity:
+    enabled: ${YOUTOPIA_REVIEW_ACTIVITY_ENABLED:false}
   eda:
     enabled: ${YOUTOPIA_EDA_ENABLED:false}
     chat:

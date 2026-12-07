@@ -69,6 +69,7 @@ public class JdbcReviewSnapshotRepository implements ReviewSnapshotRepository {
             if (rows.size() > FileReviewSnapshotRepository.MAX_INDEX_GAMES) throw new IllegalArgumentException();
             List<ReviewInsights.AvailableGame> games = new ArrayList<>();
             Set<Long> seen = new HashSet<>();
+            boolean notAnalyzed = false;
             for (CatalogRow row : rows) {
                 if (row.appId < 1 || row.appId > 4_294_967_295L || !seen.add(row.appId)
                         || row.snapshotId == null || row.name == null || row.name.isBlank() || row.name.length() > 240
@@ -76,11 +77,15 @@ public class JdbcReviewSnapshotRepository implements ReviewSnapshotRepository {
                         || row.analyzed < 0 || row.analyzed > row.count || !"EXPERIMENTAL".equals(row.quality))
                     throw new IllegalArgumentException();
                 List<ReviewInsights.Genre> genres = genres(row.genres);
+                if (row.analyzed == 0) {
+                    notAnalyzed |= row.count > 0;
+                    continue;
+                }
                 games.add(new ReviewInsights.AvailableGame(row.appId,row.name,genres,row.snapshotId,row.asOf,row.count,row.quality));
             }
             List<ReviewInsights.Genre> genres = games.stream().flatMap(g -> g.genres().stream()).distinct()
                 .sorted(java.util.Comparator.comparing(ReviewInsights.Genre::name).thenComparing(ReviewInsights.Genre::id)).toList();
-            String state = games.isEmpty() ? "NO_DATA" : "READY";
+            String state = !games.isEmpty() ? "READY" : notAnalyzed ? "NOT_ANALYZED" : "NO_DATA";
             return new ReviewInsights.GameList(state,games,genres,FileReviewSnapshotRepository.message(state));
         } catch (DataAccessException error) { return unavailableGames(databaseState(error)); }
         catch (RuntimeException error) { return unavailableGames("SNAPSHOT_INVALID"); }

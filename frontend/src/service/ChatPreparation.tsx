@@ -5,9 +5,14 @@ import { serviceApi } from "./api";
 import { useResource } from "./components";
 import { useSession } from "./SessionProvider";
 import {questions,useChatHistory} from "./ChatHistory";
+import { periodDays } from "./queryState";
+import { marketReturnHref, navigationState, reviewHref } from "./insightNavigation";
 const maintenance="현재 점검 중입니다. 잠시 후 다시 이용해 주세요.";
 export function ChatPreparation(){
  const gameId=useMatch("/games/:gameId/*")?.params.gameId,location=useLocation(),[params]=useSearchParams(),session=useSession();
+ const appId=gameId&&/^steam:[1-9][0-9]{0,9}$/.test(gameId)&&Number(gameId.slice(6))<=4294967295?Number(gameId.slice(6)):null;
+ const days=periodDays(params,location.pathname.endsWith("/steam")||location.pathname==="/charts/youtube"?7:30);
+ const marketHref=marketReturnHref(location.state,appId)??"/market-insights";
  const [open,setOpen]=useState(false),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLElement>(null);
  const history=useChatHistory();
  const transcript=useRef<HTMLDivElement>(null),follow=useRef(true),[unread,setUnread]=useState(false);
@@ -43,11 +48,11 @@ export function ChatPreparation(){
  <header><h2 id="analysis-assistant-title">Youtopia 분석 도우미</h2><button aria-label="분석 도우미 닫기" onClick={()=>setOpen(false)}>닫기</button></header>
  <div className="chat-panel-content">
  <p id="analysis-assistant-reason">이 창은 프로젝트 소개와 일반 지표 설명을 위한 시연입니다. 현재 게임·기간의 리뷰 분석 자료는 이 대화에 전달하지 않습니다.</p>
- <p>현재 화면: {gameId?("Steam 앱 "+gameId.replace("steam:","")):"게임을 선택하지 않았습니다."} · {params.get("days")??(location.pathname.endsWith("/steam")?7:30)}일</p>
- <p><Link to={"/review-insights"+(gameId&&/^steam:[1-9][0-9]{0,9}$/.test(gameId)?"?"+new URLSearchParams({appId:gameId.slice(6),days:params.get("days")==="7"?"7":"30"}):"")}>게임별 리뷰 인사이트와 자료 기반 질문 열기</Link></p>
- <p><Link to="/market-insights">태그 시장 분석과 통계 기반 질문 열기</Link></p>
+ <p>현재 화면: {gameId?("Steam 앱 "+gameId.replace("steam:","")):"게임을 선택하지 않았습니다."} · {days}일</p>
+ <p><Link state={navigationState(location.state)} to={appId?reviewHref(appId,days,location.state):"/review-insights"}>게임별 리뷰 인사이트와 자료 기반 질문 열기</Link></p>
+ <p><Link to={marketHref} state={navigationState(location.state)}>태그 시장 분석과 통계 기반 질문 열기</Link></p>
  <p className="chart-caption">선택한 게임·기간은 이 소개 시연의 LLM에 전송하지 않습니다. 프로젝트 소개와 일반적인 지표 설명을 제공합니다.</p>
- {session.status==="checking"||session.status==="unavailable"?<p role="status">로그인 상태 확인 중에는 대화 기록을 숨깁니다. 기존 기록은 보관합니다.</p>:!admin?<p role="status">현재 시연은 관리자 로그인 상태에서만 이용할 수 있습니다. <Link to="/admin/login">관리자 로그인</Link></p>:<p role="status">{status.loading?"호출 가능 상태 확인 중":status.error?maintenance:status.data?.message??maintenance}</p>}
+ {session.status==="checking"||session.status==="unavailable"?<p role="status">{session.status==="checking"?"로그인 상태를 확인하고 있습니다.":"로그인 상태를 확인하지 못했습니다. 계정을 다시 확인해 주세요."}</p>:!admin?<p role="status">현재 시연은 관리자 로그인 상태에서만 이용할 수 있습니다. <Link to="/admin/login" state={{from:location.pathname+location.search,loginReturnState:navigationState(location.state)}}>관리자 로그인</Link></p>:<p role="status">{status.loading?"호출 가능 상태 확인 중":status.error?maintenance:status.data?.message??maintenance}</p>}
  <div className="chat-fixed-questions" role="group" aria-label="고정 질문">{questions.map(q=><button key={q.id} disabled={disabled} onClick={()=>{void history.ask(q.id)}}>{q.text}</button>)}</div>
  <div className="chat-transcript" ref={transcript} role="region" aria-label="분석 도우미 대화 기록" tabIndex={0} onScroll={()=>{const node=transcript.current;if(node){follow.current=node.scrollHeight-node.scrollTop-node.clientHeight<48;if(follow.current)setUnread(false);}}}>
  {history.turns.length===0&&<p className="chart-caption">고정 질문을 선택하면 대화가 여기에 쌓입니다.</p>}

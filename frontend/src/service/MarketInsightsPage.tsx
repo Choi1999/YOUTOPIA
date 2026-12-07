@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ApiError, errorText } from "./api";
 import { EmptyState, Frame, number, StatePanel, time, useResource } from "./components";
 import { useSession } from "./SessionProvider";
+import { listNavigationState, marketNavigationState, navigationState } from "./insightNavigation";
 import {
   marketInsightsApi,
   marketNumber,
@@ -51,21 +52,41 @@ const changedContext = (error: unknown) =>
   error instanceof ApiError && error.code !== "CHAT_REQUEST_IN_PROGRESS" &&
   (error.code === "MARKET_CONTEXT_CHANGED" || error.status === 409 || error.status === 404);
 export function marketError(error: unknown) {
+  if (error instanceof ApiError && error.code === "MARKET_BENCHMARK_NOT_FOUND") return "선택한 게임은 이 고정 집계의 비교 게임군에 없습니다. 같은 집계의 게임군 전체를 확인해 주세요.";
   if (changedContext(error)) return "선택한 집계 또는 질문의 자료가 달라졌습니다. 자료를 다시 선택해 주세요.";
   if (error instanceof ApiError && error.code === "INVALID_RESPONSE") return "서버 응답의 범위·수치·근거 연결을 확인할 수 없어 표시하지 않습니다.";
   if (error instanceof ApiError && error.code === "MARKET_FACTS_NOT_READY") return "질문에 필요한 실제 통계가 준비되지 않았습니다.";
   if (error instanceof ApiError && error.code === "MARKET_DATA_UNAVAILABLE") return "태그 집계가 연결되지 않았거나 조회할 수 없습니다.";
   return errorText(error);
 }
-function metricValue(metric: MarketMetric) {
+function displayValue(value: string | null, unit = "") {
+  if (marketNumber(value) === "미제공" || value === null) return "미제공";
+  const negative = value.startsWith("-");
+  const [whole, fraction = ""] = (negative ? value.slice(1) : value).split(".");
+  const hundredths = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0").slice(0, 2));
+  const rounded = hundredths + (Number(fraction[2] ?? "0") >= 5 ? 1n : 0n);
+  const suffix = unit === "%" ? "%" : unit ? " " + unit : "";
+  if (rounded === 0n && /[1-9]/.test(whole + fraction)) {
+    return negative ? "−(0.01" + suffix + " 미만)" : "0.01" + suffix + " 미만";
+  }
+  const decimal = (negative ? "-" : "") + rounded / 100n + "." + (rounded % 100n).toString().padStart(2, "0");
+  return marketNumber(decimal) + suffix;
+}
+function metricValue(metric: MarketMetric, exact = false) {
   return metric.state === "AVAILABLE"
-    ? marketNumber(metric.value) + (metric.unit === "%" ? "%" : metric.unit ? " " + metric.unit : "")
+    ? exact
+      ? marketNumber(metric.value) + (metric.unit === "%" ? "%" : metric.unit ? " " + metric.unit : "")
+      : displayValue(metric.value, metric.unit)
     : "미제공";
 }
-function metricBasis(metric: MarketMetric) {
+function coveragePercent(value: string) {
+  const exact = marketRatioPercent(value);
+  return exact === "미제공" ? exact : displayValue(exact.slice(0, -1), "%");
+}
+function metricBasis(metric: MarketMetric, exact = false) {
   if (metric.denominator === null) return "해당 집계의 고정 범위 기준";
   const id = metric.id.replace(/^selected\./, "");
-  const denominator = marketNumber(metric.denominator);
+  const denominator = exact ? marketNumber(metric.denominator) : displayValue(metric.denominator);
   if (id.startsWith("concentration.") || id === "game.sharePercent") return "포함 게임군 평균 합산 CCU " + denominator + "명 기준";
   if (id.endsWith("changePercent")) return "이전 비교 평균 CCU " + denominator + "명 기준";
   if (["ccu.gameMedian", "ccu.gameQ25", "ccu.gameQ75", "comparison.ascendingGamePercent", "game.cumulativePercentile"].includes(id)) return "포함 게임 " + denominator + "개 기준";
@@ -76,10 +97,37 @@ function Metrics({ metrics, label }: { metrics: MarketMetric[]; label: string })
   return <section className="insight-metric-grid" aria-label={label}>
     {metrics.map(metric => <article className="insight-metric-card" key={metric.id} aria-label={metric.label}>
       <span>{metric.label}</span>
-      <strong style={{ overflowWrap: "anywhere" }}>{metricValue(metric)}</strong>
+      <strong style={{ overflowWrap: "anywhere" }} title={metricValue(metric, true)}>{metricValue(metric)}</strong>
       <small>{metric.state === "AVAILABLE" ? metricBasis(metric) : "이 지표의 계산 조건을 충족하지 못했습니다."}</small>
     </article>)}
   </section>;
+}
+function questionMetrics(prepared: MarketPrepared) {
+  const selected = ["selected.game.mean", "selected.game.cumulativePercentile", "selected.game.sharePercent", "selected.game.changePercent"];
+  const ids = prepared.questionId === "BENCHMARK" || prepared.questionId === "CUSTOM" && prepared.appId !== null
+    ? selected
+    : prepared.questionId === "GROWTH"
+      ? ["comparison.currentMean", "comparison.previousMean", "comparison.changePercent", "comparison.changeAbsolute"]
+      : prepared.questionId === "CONCENTRATION"
+        ? ["concentration.top1Percent", "concentration.top3Percent", "ccu.meanTotal", "ccu.gameMedian"]
+        : ["ccu.meanTotal", "ccu.gameMedian", "concentration.top1Percent", "selected.game.mean"];
+  const metrics = ids.flatMap(id => prepared.metrics.filter(metric => metric.id === id));
+  return metrics.length ? metrics : prepared.metrics.slice(0, 4);
+}
+function MetricDetails({ metrics }: { metrics: MarketMetric[] }) {
+  return <details className="market-context-details">
+    <summary>전체 통계와 정밀값 보기 · {number(metrics.length)}개 지표</summary>
+    <div className="review-table-scroll" tabIndex={0} role="region" aria-label="전체 통계 정밀값 가로 스크롤">
+      <table>
+        <caption className="sr-only">고정 집계의 반올림 전 수치와 계산 기준</caption>
+        <thead><tr><th>지표</th><th>정밀값</th><th>계산 기준</th></tr></thead>
+        <tbody>{metrics.map(metric => <tr key={metric.id}>
+          <th scope="row">{metric.label}</th><td>{metricValue(metric, true)}</td>
+          <td>{metric.state === "AVAILABLE" ? metricBasis(metric, true) : "이 지표의 계산 조건을 충족하지 못했습니다."}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </details>;
 }
 function Coverage({ coverage }: { coverage: MarketCoverage }) {
   return <section className="review-counts" aria-label="집계 범위와 관측 충족률">
@@ -89,9 +137,9 @@ function Coverage({ coverage }: { coverage: MarketCoverage }) {
       ["제외 게임", number(coverage.excludedGames)],
       ["기대 관측 시점", number(coverage.expectedSlots)],
       ["공통 관측 시점", number(coverage.completeSlots)],
-      ["공통 시점 충족률", marketRatioPercent(coverage.completeSlotCoverage)],
+      ["공통 시점 충족률", coveragePercent(coverage.completeSlotCoverage)],
       ["기간 대응 시점", number(coverage.pairedSlots)],
-      ["대응 시점 충족률", marketRatioPercent(coverage.pairedSlotCoverage)],
+      ["대응 시점 충족률", coveragePercent(coverage.pairedSlotCoverage)],
     ].map(([label, value]) => <div key={label}>
       <span>{label}</span><strong style={{ overflowWrap: "anywhere" }}>{value}</strong>
     </div>)}
@@ -110,6 +158,7 @@ function Points({ title, points, answer }: { title: string; points: MarketPoint[
   </section> : null;
 }
 function MarketChat({ view }: { view: MarketView }) {
+  const location = useLocation();
   const session = useSession();
   const admin = session.status === "authenticated" && session.identity?.kind === "ADMIN";
   const hasStatistics = view.state === "READY" && view.metrics.some(metric => metric.id === "ccu.meanTotal" && metric.state === "AVAILABLE" && metric.value !== null);
@@ -206,7 +255,7 @@ function MarketChat({ view }: { view: MarketView }) {
     <p>선택한 집계와 비교 게임의 실제 수치로 관측·해석·검토할 방향을 설명합니다. 시장 통계 질문에는 리뷰 원문이 없어도 답할 수 있습니다.</p>
     <p className="chart-caption">자료 준비는 무료입니다. 준비된 범위를 확인한 다음 유료 답변을 직접 요청합니다. 계산된 수치는 서버 자료로 표시하고, 모델이 새로운 통계나 원인을 만들어 채우지 않습니다.</p>
     {!hasStatistics && <EmptyState title="질문 근거 데이터 없음" message="선택한 범위에 답변의 근거로 사용할 시장 통계가 없습니다. 다른 태그·집계 조건을 선택해 주세요. 자료 준비와 유료 답변은 요청하지 않습니다." />}
-    {!admin ? <p role="status">질문은 관리자 시연 계정에서 이용할 수 있습니다. <Link to="/admin/login" state={{ from: "/market-insights?" + new URLSearchParams({ profile: view.profile, tagId: String(view.tagId), runId: view.runId, ...(view.selectedAppId ? { appId: String(view.selectedAppId) } : {}) }) }}>관리자 로그인</Link></p> : hasStatistics ? <>
+    {!admin ? <p role="status">질문은 관리자 시연 계정에서 이용할 수 있습니다. <Link to="/admin/login" state={{ from: "/market-insights?" + new URLSearchParams({ profile: view.profile, tagId: String(view.tagId), runId: view.runId, ...(view.selectedAppId ? { appId: String(view.selectedAppId) } : {}) }), loginReturnState: navigationState(location.state) }}>관리자 로그인</Link></p> : hasStatistics ? <>
       <p role="status">{status.loading ? "유료 호출 상태 확인 중 · 무료 자료 준비는 이용할 수 있습니다." : status.error ? marketError(status.error) : status.data?.message ?? "유료 호출 상태 미확인"}</p>
       <button className="back-button" disabled={status.loading || busy !== null} onClick={status.retry}>호출 상태 다시 확인</button>
     </> : null}
@@ -232,13 +281,19 @@ function MarketChat({ view }: { view: MarketView }) {
         <h3>{prepared.questionText}</h3>
         {prepared.answerable ? <p role="status">{answer || busy === "answer" || unknown ? "이 질문에 확인한 고정 통계입니다." : "질문 자료 준비 완료 · 유료 답변은 아직 요청하지 않았습니다."}</p> : <EmptyState title="질문 근거 데이터 없음" message={prepareReasons[prepared.reason] ?? "이 질문에 필요한 계산 조건을 충족하지 못했습니다."} />}
         <p className="chart-caption">고정 실행 {prepared.runId} · {time(prepared.window.from)} ~ {time(prepared.window.to)} 미만</p>
-        <Metrics metrics={prepared.metrics} label="준비된 질문의 실제 통계" />
-        {prepared.limitations.length > 0 && <ul className="chart-caption">{prepared.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+        {view.selectedGame && <p><strong>{view.selectedGame.gameName}</strong> · 포함 게임 {number(prepared.coverage.eligibleGames)}개 / 대상 {number(prepared.coverage.targetGames)}개 · 공통 {number(prepared.coverage.completeSlots)}개 / 대응 {number(prepared.coverage.pairedSlots)}개 관측 시점</p>}
+        <Metrics metrics={questionMetrics(prepared)} label="준비된 질문의 핵심 통계" />
+        <p className="chart-caption">수치는 소수 둘째 자리까지 반올림해 표시합니다. 포함 게임군의 고정 관측이며 전체 시장이나 매출을 나타내지 않습니다. 변화율은 대응 시점 기준이며 지속 추세나 원인을 뜻하지 않습니다.</p>
         {!answer && prepared.answerable && <>
           {unknown && <p className="chart-caption">같은 요청 ID로 확인합니다. 최초 요청이 서버에 도착하지 않았다면 이 수동 확인이 첫 유료 호출을 시작할 수 있습니다.</p>}
           <button className="primary-action" disabled={busy !== null || !status.data?.available} onClick={() => { void askPaid(); }}>{unknown ? "동일 요청으로 다시 확인" : "준비된 통계로 유료 답변 요청"}</button>
           {!status.data?.available && <p className="chart-caption">현재 유료 호출을 사용할 수 없습니다. 호출 상태를 확인해도 자동으로 답변을 요청하지 않습니다.</p>}
         </>}
+        <MetricDetails metrics={prepared.metrics} />
+        {prepared.limitations.some(item => !view.limitations.includes(item)) && <details className="market-context-details">
+          <summary>이 질문의 추가 해석 기준</summary>
+          <ul className="chart-caption">{[...new Set(prepared.limitations)].filter(item => !view.limitations.includes(item)).map(item => <li key={item}>{item}</li>)}</ul>
+        </details>}
       </section>}
       {answer && <article className="review-turns">
         <h3>선택한 자료에 대한 답변</h3>
@@ -256,7 +311,9 @@ function MarketChat({ view }: { view: MarketView }) {
   </section>;
 }
 function MarketDetails({ view }: { view: MarketView }) {
+  const location = useLocation();
   const session = useSession();
+  const supportedPeriod = view.windowDays === 7 || view.windowDays === 30;
   const ownerKey = [session.status, session.identity?.id, session.identity?.authVersion, session.identity?.adminGeneration, session.generation].join(":");
   return <>
     <section className="trend-chart-panel">
@@ -265,7 +322,7 @@ function MarketDetails({ view }: { view: MarketView }) {
       <p className="chart-caption">관측 기준 {time(view.asOf)} · 태그 소속 확인 {time(view.membershipCapturedAt)}</p>
       <p className="chart-caption">표시된 시작·종료 시각 사이의 연속 {view.windowDays}일을 집계한 저장 자료입니다. 달력 주간이나 현재 시각 기준의 실시간 값과 구분합니다.</p>
       <Coverage coverage={view.coverage} />
-      <p className="chart-caption">태그 소속 확인 시점에 속한 게임 중 관측 조건을 만족한 게임군입니다. Steam 전체나 이 태그의 모든 게임을 대표하지 않습니다. 개별 게임 관측 기준 {marketRatioPercent(view.minGameCoverage)}, 공통 시각 기준 {marketRatioPercent(view.minCompleteSlotCoverage)}는 수집 충족 조건이며 통계적 신뢰도가 아닙니다.</p>
+      <p className="chart-caption">태그 소속 확인 시점에 속한 게임 중 관측 조건을 만족한 게임군입니다. Steam 전체나 이 태그의 모든 게임을 대표하지 않습니다. 개별 게임 관측 기준 {coveragePercent(view.minGameCoverage)}, 공통 시각 기준 {coveragePercent(view.minCompleteSlotCoverage)}는 수집 충족 조건이며 통계적 신뢰도가 아닙니다.</p>
       {view.state !== "READY" && <EmptyState title={stateNames[view.state]} message="이 집계 범위의 분석 데이터 없음. 관측 조건을 충족한 자료가 준비되면 표시합니다. 부족한 자료를 영으로 표시하지 않습니다." />}
       <Metrics metrics={view.metrics.filter(metric => !metric.id.startsWith("comparison."))} label="태그 규모와 분포" />
     </section>
@@ -290,7 +347,9 @@ function MarketDetails({ view }: { view: MarketView }) {
               return metric ? metricValue(metric) : "미제공";
             };
             return <tr key={game.appId}>
-              <th scope="row"><Link to={"/games/steam:" + game.appId}>{game.gameName}</Link>{view.selectedAppId === game.appId && <span> · 선택 게임</span>}</th>
+              <th scope="row">{supportedPeriod
+                ? <Link to={"/games/steam:" + game.appId + "?days=" + view.windowDays} state={marketNavigationState(location.state, view, game.appId)}>{game.gameName}</Link>
+                : <>{game.gameName}<br />{[7, 30].map(days => <span key={days}><Link to={"/games/steam:" + game.appId + "?days=" + days} state={marketNavigationState(location.state, view, game.appId)}>{days}일 게임 관측</Link>{" "}</span>)}</>}{view.selectedAppId === game.appId && <span> · 선택 게임</span>}</th>
               <td>{value("game.mean")}</td>
               <td>{value("game.sharePercent")}</td>
               <td>{value("game.cumulativePercentile")}</td>
@@ -302,14 +361,19 @@ function MarketDetails({ view }: { view: MarketView }) {
       {view.selectedGame && <>
         <h3>{view.selectedGame.gameName} · 선택 게임 통계</h3>
         <Metrics metrics={view.selectedGame.metrics} label="선택한 비교 게임의 실제 통계" />
-        <Link to={"/review-insights?appId=" + view.selectedGame.appId + "&days=" + (view.windowDays === 7 ? 7 : 30)}>이 게임의 별도 리뷰 분석 확인</Link>
+        {supportedPeriod
+          ? <Link to={"/review-insights?appId=" + view.selectedGame.appId + "&days=" + view.windowDays} state={marketNavigationState(location.state, view, view.selectedGame.appId)}>이 게임의 별도 리뷰 분석 확인</Link>
+          : <div className="game-pagination">{[7, 30].map(days => <Link key={days} to={"/review-insights?appId=" + view.selectedGame!.appId + "&days=" + days} state={marketNavigationState(location.state, view, view.selectedGame!.appId)}>{days}일 리뷰 분석 확인</Link>)}</div>}
       </>}
+      <p className="chart-caption">게임 관측과 리뷰 분석은 7일·30일 자료를 제공합니다.{!supportedPeriod && " 이 " + view.windowDays + "일 고정 집계와 제공 기간이 다릅니다."} 리뷰는 별도의 분석 묶음이므로 기간 길이가 같아도 시작·종료 시각이 같다는 뜻은 아닙니다.</p>
     </section>
     <MarketChat key={ownerKey + ":" + view.contextDigest} view={view} />
     <section className="trend-chart-panel">
-      <h2>집계 범위와 해석 기준</h2>
-      <ul>{view.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul>
-      <p>CCU는 같은 시각의 접속 규모이며 고유 이용자·판매량·매출·유지율이 아닙니다. 한 게임이 여러 태그에 속하므로 태그별 합계를 다시 더하지 않습니다.</p>
+      <details>
+        <summary>집계 범위와 해석 기준</summary>
+        <ul>{[...new Set(view.limitations)].map(item => <li key={item}>{item}</li>)}</ul>
+        <p>CCU는 같은 시각의 접속 규모이며 고유 이용자·판매량·매출·유지율이 아닙니다. 한 게임이 여러 태그에 속하므로 태그별 합계를 다시 더하지 않습니다.</p>
+      </details>
       <details>
         <summary>고정 집계 정보</summary>
         <dl>
@@ -324,6 +388,8 @@ function MarketDetails({ view }: { view: MarketView }) {
   </>;
 }
 export function MarketInsightsPage() {
+  const location = useLocation();
+  const routeState = navigationState(location.state);
   const [params, setParams] = useSearchParams();
   const catalog = useResource("market-scopes", signal => marketInsightsApi.scopes(signal));
   const scopes = catalog.data?.scopes ?? [];
@@ -357,19 +423,30 @@ export function MarketInsightsPage() {
     signal => canQueryView ? marketInsightsApi.view(selection, signal) : Promise.resolve(null));
   function changeScope(nextProfile: string, nextTag: string) {
     const next = new URLSearchParams({ profile: nextProfile, tagId: nextTag });
-    setParams(next);
+    setParams(next, { state: listNavigationState(routeState) });
   }
   function latest() {
     const next = new URLSearchParams(params);
     next.delete("runId");
-    next.delete("appId");
-    setParams(next);
+    setParams(next, { state: routeState });
     catalog.retry();
     view.retry();
+  }
+  function wholeRun() {
+    const next = new URLSearchParams(params);
+    next.set("profile", profile);
+    next.set("tagId", String(tagId));
+    if (requestedRun) next.set("runId", requestedRun);
+    next.delete("appId");
+    setParams(next, { state: routeState });
   }
   const profiles = [...new Set(scopes.map(scope => scope.profile))];
   return <Frame title="태그 시장 분석">
     <p>Steam 태그를 기준으로 관측된 게임군의 활동 규모·분포·편중·변화를 비교합니다. 저장된 집계 결과를 읽으며 화면에서 원천 전체 이력을 재계산하지 않습니다.</p>
+    <nav className="game-pagination" aria-label="관련 분석 자료">
+      <Link to={routeState.returnTo ?? "/games"} state={listNavigationState(routeState)}>게임 목록으로</Link>
+      <Link to="/review-insights" state={listNavigationState(routeState)}>리뷰 분석 게임 선택</Link>
+    </nav>
     <form className="game-filters review-insight-filters" onSubmit={event => event.preventDefault()}>
       <label>집계 조건
         <select value={profile} disabled={catalog.loading || !scopes.length} onChange={event => {
@@ -397,7 +474,7 @@ export function MarketInsightsPage() {
           if (view.data) next.set("runId", view.data.runId);
           if (event.target.value) next.set("appId", event.target.value);
           else next.delete("appId");
-          setParams(next);
+          setParams(next, { state: routeState });
         }}>
           <option value="">이번 포함 게임군 전체 보기</option>
           {selectedApp && !view.data?.benchmarks.some(game => game.appId === selectedApp) && <option value={selectedApp}>선택한 게임</option>}
@@ -413,7 +490,7 @@ export function MarketInsightsPage() {
         next.set("profile", profile);
         next.set("tagId", String(tagId));
         next.set("runId", runInput);
-        setParams(next);
+        setParams(next, { state: routeState });
       }
     }}>
       <label>고정 실행 ID
@@ -431,13 +508,15 @@ export function MarketInsightsPage() {
         <p>{catalog.data.message}</p>
         <button className="back-button" onClick={catalog.retry}>목록 다시 확인</button>
       </section>)}
-    {invalidParameters && (profileParam || tagParam || params.has("runId") || appRaw) && <p role="alert">태그·집계 조건·실행 ID·비교 게임 주소를 확인해 주세요. <button onClick={() => setParams(new URLSearchParams())}>현재 게시 목록에서 다시 선택</button></p>}
+    {invalidParameters && (profileParam || tagParam || params.has("runId") || appRaw) && <p role="alert">태그·집계 조건·실행 ID·비교 게임 주소를 확인해 주세요. <button onClick={() => setParams(new URLSearchParams(), { state: listNavigationState(routeState) })}>현재 게시 목록에서 다시 선택</button></p>}
     {canQueryView && <>
       <StatePanel loading={view.loading} />
       {view.error && <section className="trend-chart-panel" role="alert">
         <h2>태그 시장 통계를 불러오지 못했습니다.</h2>
         <p>{marketError(view.error)}</p>
-        <button className="back-button" onClick={changedContext(view.error) ? latest : view.retry}>{changedContext(view.error) ? "현재 게시 자료 다시 선택" : "자료 다시 확인"}</button>
+        {view.error instanceof ApiError && view.error.code === "MARKET_BENCHMARK_NOT_FOUND"
+          ? <button className="back-button" onClick={wholeRun}>이 고정 집계의 게임군 전체 보기</button>
+          : <button className="back-button" onClick={changedContext(view.error) ? latest : view.retry}>{changedContext(view.error) ? "현재 게시 자료 다시 선택" : "자료 다시 확인"}</button>}
       </section>}
       {view.data && <MarketDetails view={view.data} />}
     </>}

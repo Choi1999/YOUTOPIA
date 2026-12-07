@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
 import { ProductScreenFrame } from "../features/youtube-consent/ProductScreenFrame";
+import { AccountControls } from "./AccountControls";
 import { useSession } from "./SessionProvider";
 import { ApiError, errorText, type Metric } from "./api";
 export function useResource<T>(
@@ -103,26 +103,12 @@ export function Frame({
   title: string;
   children: ReactNode;
 }) {
-  const session = useSession();
-  const location = useLocation();
-  const [error, setError] = useState("");
   return (
     <ProductScreenFrame
       title={title}
       service
-      actions={
-        session.status === "authenticated" ? <button
-          className="back-button"
-          onClick={() => {
-            void session.logout().catch((e) => setError(errorText(e)));
-          }}
-        >
-          로그아웃
-        </button> : <Link className="back-button" to="/login"
-          state={{ from: location.pathname + location.search }}>로그인</Link>
-      }
+      actions={<AccountControls />}
     >
-      {error && <p role="alert">{error}</p>}
       {children}
     </ProductScreenFrame>
   );

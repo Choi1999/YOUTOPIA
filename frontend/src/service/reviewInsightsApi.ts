@@ -7,6 +7,7 @@ export type InsightMetric = {id:string;label:string;value:number;unit:string;den
 export type InsightEvidence = {id:string;reviewId:string;quote:string;start:number;end:number;textSha256:string;createdAt:string;labels:string[];sourceUrl:string};
 export type InsightCounts = {collected:number;analyzed:number;labeled:number;noAspectPredicted:number;failed:number;abstained:number};
 export type InsightAspect = {leafId:string;label:string;category:string;positiveOnly:number;negativeOnly:number;mixed:number;uniqueReviews:number};
+export type InsightParentAspect = {parentId:string;label:string;positiveOnly:number;negativeOnly:number;mixed:number;uniqueReviews:number};
 export type InsightActivityWindow = {from:string;to:string};
 export type InsightReviewPeriodActivity = {days:7|30;currentWindow:InsightActivityWindow;previousWindow:InsightActivityWindow;
  currentCount:number|null;previousCount:number|null;currentWindowCovered:boolean;previousWindowCovered:boolean;
@@ -17,7 +18,7 @@ export type InsightRecentActivity = {state:"PARTIAL"|"COMPLETE_FOR_QUERY"|"UNAVA
  asOf:string|null;availableWindow:InsightActivityWindow|null;periods:InsightReviewPeriodActivity[];daily:InsightReviewDailyActivity[];limitations:string[]};
 export type ReviewInsightView = {state:string;appId:number;gameName:string|null;snapshotId:string|null;contextDigest:string|null;days:number;asOf:string|null;
  window:{from:string;to:string}|null;genres:InsightGenre[];language:string;qualityStatus:string|null;modelVersion:string|null;taxonomyVersion:string|null;
- counts:InsightCounts;aspects:InsightAspect[];metrics:InsightMetric[];evidence:InsightEvidence[];limitations:string[];message:string;recentActivity?:InsightRecentActivity|null};
+ counts:InsightCounts;aspects:InsightAspect[];metrics:InsightMetric[];evidence:InsightEvidence[];limitations:string[];message:string;recentActivity?:InsightRecentActivity|null;parentAspects?:InsightParentAspect[]};
 export type InsightQuestion = "SUMMARY"|"CAUSES"|"IMPROVEMENTS"|"REVIEW_ACTIVITY"|"CUSTOM";
 export type InsightChatStatus = {available:boolean;activityAvailable?:boolean;state:string;message:string;questions:{id:Exclude<InsightQuestion,"CUSTOM">;text:string}[];accessPolicy:string;maxCustomTextLength:number};
 export type InsightPoint = {text:string;evidenceIds:string[];metricIds:string[]};
@@ -31,7 +32,8 @@ export type InsightAnswer = {requestId:string;questionId:InsightQuestion;replaye
  answerContextDigest:string;retrievalPolicy:string;retrievalMode:string;sources:InsightSource[];
  summary:string;observations:InsightPoint[];interpretations:InsightPoint[];causeCandidates:InsightPoint[];recommendations:InsightPoint[];limitations:string[];evidence:InsightEvidence[];metrics:InsightMetric[]};
 
-const states = new Set(["READY","NO_DATA","NOT_ANALYZED","NOT_CONFIGURED","SNAPSHOT_INVALID","SOURCE_UNAVAILABLE"]);
+const states = new Set(["READY","NO_DATA","NOT_ANALYZED","NOT_CONFIGURED","PENDING_CONTRACT","PERMISSION_UNCONFIRMED","SNAPSHOT_INVALID","SOURCE_UNAVAILABLE"]);
+const parentIds = new Set(["BALANCE","CHARACTER","CONTENT","GAMEPLAY","GRAPHICS","MONETIZATION","OPERATIONS","SOCIAL","SOUND","STORY","TECHNICAL","USABILITY"]);
 export const uuid = (v:unknown):v is string => typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 const text = (v:unknown,max=4000):v is string => typeof v==="string"&&Array.from(v).length<=max;
 const nonempty = (v:unknown,max=4000):v is string => text(v,max)&&Boolean(v.trim());
@@ -94,6 +96,29 @@ export function validateInsightGames(value:InsightGameList){
  if(!value.games.every(g=>g&&integer(g.appId)&&g.appId>0&&text(g.name,400)&&Array.isArray(g.genres)&&g.genres.every(genre)&&uuid(g.snapshotId)&&date(g.asOf)&&integer(g.reviewCount)&&text(g.qualityStatus,80))||new Set(value.games.map(g=>g.appId)).size!==value.games.length)return invalid();
  return value;
 }
+function validParentAspects(value:ReviewInsightView){
+ const parents=value.parentAspects;
+ if(parents===undefined)return true;
+ if(!Array.isArray(parents)||parents.length>12||!parents.every(p=>p&&parentIds.has(p.parentId)&&nonempty(p.label,200)
+  &&[p.positiveOnly,p.negativeOnly,p.mixed,p.uniqueReviews].every(integer)
+  &&p.uniqueReviews===p.positiveOnly+p.negativeOnly+p.mixed&&p.uniqueReviews<=value.counts.labeled)
+  ||new Set(parents.map(p=>p.parentId)).size!==parents.length)return false;
+ // The server owns per-review union counts. Child aggregates provide bounds,
+ // never a substitute sum from which this client fabricates parent predictions.
+ if(value.aspects.some(a=>a.uniqueReviews>0&&!parents.some(p=>p.parentId===a.leafId.split(".")[0])))return false;
+ return parents.every(parent=>{
+  const children=value.aspects.filter(a=>a.leafId.split(".")[0]===parent.parentId);
+  const positive=parent.positiveOnly+parent.mixed,negative=parent.negativeOnly+parent.mixed;
+  if(!children.length)return parent.uniqueReviews===0;
+  return parent.uniqueReviews>=Math.max(...children.map(a=>a.uniqueReviews))
+   &&parent.uniqueReviews<=children.reduce((sum,a)=>sum+a.uniqueReviews,0)
+   &&positive>=Math.max(...children.map(a=>a.positiveOnly+a.mixed))
+   &&positive<=children.reduce((sum,a)=>sum+a.positiveOnly+a.mixed,0)
+   &&negative>=Math.max(...children.map(a=>a.negativeOnly+a.mixed))
+   &&negative<=children.reduce((sum,a)=>sum+a.negativeOnly+a.mixed,0)
+   &&parent.mixed>=Math.max(...children.map(a=>a.mixed));
+ });
+}
 export function validateInsightView(value:ReviewInsightView,appId:number,days:number,snapshotId?:string){
  if(!value||!states.has(value.state)||value.appId!==appId||value.days!==days||!(value.gameName===null||text(value.gameName))||!text(value.message)||!Array.isArray(value.genres)||!value.genres.every(genre)||!strings(value.limitations)||!Array.isArray(value.aspects)||!Array.isArray(value.metrics)||!Array.isArray(value.evidence))return invalid();
  if(!validRecentActivity(value.recentActivity,value))return invalid();
@@ -103,6 +128,7 @@ export function validateInsightView(value:ReviewInsightView,appId:number,days:nu
  const c=value.counts;
  if(!c||![c.collected,c.analyzed,c.labeled,c.noAspectPredicted,c.failed,c.abstained].every(integer)||c.analyzed!==c.labeled+c.noAspectPredicted||c.collected!==c.analyzed+c.failed+c.abstained||scopedEmpty&&c.collected!==0)return invalid();
  if(value.aspects.length>73||!value.aspects.every(a=>a&&text(a.leafId,160)&&text(a.label,300)&&text(a.category,300)&&[a.positiveOnly,a.negativeOnly,a.mixed,a.uniqueReviews].every(integer)&&a.uniqueReviews===a.positiveOnly+a.negativeOnly+a.mixed&&a.uniqueReviews<=c.analyzed)||new Set(value.aspects.map(a=>a.leafId)).size!==value.aspects.length)return invalid();
+ if(!validParentAspects(value))return invalid();
  if(value.evidence.length>6||!value.evidence.every(evidence)||!unique(value.evidence)||value.metrics.length>300||!value.metrics.every(metric)||!unique(value.metrics))return invalid();
  return value;
 }

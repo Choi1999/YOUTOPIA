@@ -7,6 +7,7 @@ import com.youtopia.account.AccountProblem;
 import com.youtopia.chat.ChatBudget;
 import com.youtopia.chat.ChatFailure;
 import com.youtopia.chat.ChatQuestion;
+import com.youtopia.chat.PromptSafety;
 import com.youtopia.insights.InsightContext.ObservationFacts;
 import com.youtopia.insights.InsightContext.Prepared;
 import com.youtopia.insights.InsightContext.Retrieval;
@@ -33,7 +34,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class InsightChatService {
-    private static final String CONTEXT_POLICY = "review-insight-grounding-context-v4-publication";
+    private static final String CONTEXT_POLICY = "review-insight-grounding-context-v5-prompt-safety";
 
     public record Answer(
         UUID requestId,
@@ -156,6 +157,7 @@ public class InsightChatService {
                 || retrieved.state().equals("NO_RELEVANT_EVIDENCE") && !retrieved.evidence().isEmpty()) {
             throw new ChatFailure("INSIGHT_CONTEXT_INVALID");
         }
+        retrieved = screen(retrieved);
         ObservationFacts facts = observations.facts(view);
         List<Metric> metrics = selectMetrics(view, facts, activityRequest);
         List<SourceFact> sources = selectSources(view, facts, activityRequest, metrics);
@@ -175,6 +177,7 @@ public class InsightChatService {
             : retrieved.state().equals("READY") && !retrieved.evidence().isEmpty();
         var fields = new TreeMap<String, Object>();
         fields.put("policy", CONTEXT_POLICY);
+        fields.put("promptSafetyPolicy", PromptSafety.POLICY_ID);
         fields.put("appId", appId);
         fields.put("days", days);
         fields.put("snapshotId", snapshot.toString());
@@ -200,6 +203,19 @@ public class InsightChatService {
             retrieved.policy(), retrieved.mode(), answerable, metrics, retrieved.evidence(),
             sources, List.copyOf(limitations)
         ));
+    }
+
+    private static Retrieval screen(Retrieval retrieved) {
+        List<Evidence> evidence = retrieved.evidence().stream()
+            .filter(item -> !PromptSafety.isSuspiciousSource(item.quote()))
+            .toList();
+        if (evidence.size() == retrieved.evidence().size()) return retrieved;
+        var limitations = new LinkedHashSet<String>(retrieved.limitations());
+        limitations.add("자동 응답의 지시를 바꾸려는 내용이 포함된 일부 원문은 답변 근거에서 제외했습니다. 원문 기록과 수집 건수는 유지됩니다.");
+        return new Retrieval(
+            evidence.isEmpty() ? "NO_RELEVANT_EVIDENCE" : retrieved.state(),
+            retrieved.policy(), retrieved.mode(), evidence, List.copyOf(limitations)
+        );
     }
 
     private static List<Metric> selectMetrics(View view, ObservationFacts facts, boolean activityRequest) {

@@ -43,7 +43,7 @@ export function GameAvailabilityBadges({ game }: { game: GameAvailability }) {
     <div aria-label="추가 관측 가용성">
       <small>리뷰 항목 분석: {availabilityLabel(game.analysisAvailability)}</small>
       <small>Steam 리뷰: {availabilityLabel(game.reviewAvailability)}</small>
-      <small>최근 게임 이벤트: {availabilityLabel(game.gameEventAvailability)}</small>
+      <small>Steam 공지 표본: {availabilityLabel(game.gameEventAvailability)}</small>
     </div>
   );
 }

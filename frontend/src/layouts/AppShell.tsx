@@ -1,5 +1,5 @@
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { useContext } from "react";
+import { Link, matchPath, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useContext, type KeyboardEvent } from "react";
 import { ServiceSessionContext } from "../service/SessionProvider";
 
 import brandDark from "../assets/navigation/brand.svg";
@@ -69,9 +69,14 @@ const groups = [
   },
 ];
 
+const NAV_ALIASES: Record<string, string[]> = {
+  "/admin": ["/admin/analytics"],
+  "/admin/users": ["/admin/members"],
+};
+
 /**
  * 공통 사이드바의 메뉴 항목.
- * NavLink를 사용하여 현재 URL의 활성 상태를 표시한다.
+ * 같은 화면의 기존 경로도 현재 메뉴에 연결한다.
  */
 function NavigationItem({
   label,
@@ -84,15 +89,19 @@ function NavigationItem({
   dark: string;
   light: string;
 }) {
+  const { pathname } = useLocation();
+  const paths = [href, ...(NAV_ALIASES[href] ?? [])];
+  const active = paths.some((path) => matchPath({ path, end: href === "/admin" }, pathname));
   return (
-    <NavLink
-      className={({ isActive }) => (isActive ? "sidebar-link active" : "sidebar-link")}
+    <Link
+      aria-current={active ? "page" : undefined}
+      className={active ? "sidebar-link active" : "sidebar-link"}
       title={label}
       to={href}
     >
       <NavigationIcon dark={dark} light={light} />
       <span className="sidebar-label">{label}</span>
-    </NavLink>
+    </Link>
   );
 }
 
@@ -107,8 +116,16 @@ function NavigationItem({
 export function AppShell({service=false,admin=false}:{service?:boolean;admin?:boolean}={}) {
   const navigate=useNavigate();
   const session=useContext(ServiceSessionContext);
+  const showSettings = service && !admin && session?.identity?.kind !== "ADMIN";
   const navigation=admin?[{label:"운영",items:[{label:"이용 현황",route:{href:"/admin",code:"usage"},dark:overviewDark,light:overviewLight},{label:"회원 조회",route:{href:"/admin/users",code:"members"},dark:projectDark,light:projectLight}]}]:service?[{label:"관측",items:[{label:"대시보드",route:{href:"/dashboard",code:"dashboard"},dark:overviewDark,light:overviewLight},{label:"게임 탐색",route:{href:"/games",code:"games"},dark:projectDark,light:projectLight},{label:"태그 시장 분석",route:{href:"/market-insights",code:"market-insights"},dark:reactionsDark,light:reactionsLight},{label:"리뷰 인사이트",route:{href:"/review-insights",code:"review-insights"},dark:keywordsDark,light:keywordsLight}]},{label:"플랫폼",items:[{label:"Steam 차트",route:{href:"/charts/steam",code:"steam"},dark:steamDark,light:steamLight},{label:"YouTube 관측",route:{href:"/charts/youtube",code:"youtube"},dark:youtubeDark,light:youtubeLight}]}]:groups;
   const reportRoute = getRoute("YU-12");
+
+  function search(event: KeyboardEvent<HTMLInputElement>) {
+    if (!service || admin || event.key !== "Enter" || event.nativeEvent.isComposing
+        || event.nativeEvent.keyCode === 229) return;
+    event.preventDefault();
+    navigate("/games?" + new URLSearchParams({ q: event.currentTarget.value, page: "0" }));
+  }
 
   return (
     <div className={"app-shell"+(service?" service-shell":"")}>
@@ -122,7 +139,7 @@ export function AppShell({service=false,admin=false}:{service?:boolean;admin?:bo
         <label className="sidebar-search">
           <span className="sr-only">게임 검색</span>
           <NavigationIcon dark={searchDark} light={searchLight} />
-          <input disabled={!service||admin} placeholder="게임 검색" type="search" maxLength={200} onKeyDown={event=>{if(service&&event.key==="Enter")navigate("/games?"+new URLSearchParams({q:event.currentTarget.value,page:"0"}));}} />
+          <input disabled={!service||admin} placeholder="게임 검색" type="search" maxLength={200} onKeyDown={search} />
         </label>
 
         <nav className="sidebar-navigation">
@@ -144,6 +161,7 @@ export function AppShell({service=false,admin=false}:{service?:boolean;admin?:bo
 
         <div className="sidebar-operations">
           <span className="sidebar-group-label">운영</span>
+          {service&&admin&&<NavigationItem dark={settingsDark} light={settingsLight} href="/admin/security" label="관리자 보안"/>}
           {service&&admin&&<NavigationItem dark={projectDark} light={projectLight} href="/games" label="공개 게임 목록"/>}
           {service&&!admin&&session?.status==="authenticated"&&session.identity?.kind==="ADMIN"&&<NavigationItem dark={settingsDark} light={settingsLight} href="/admin" label="관리자 화면"/>}
           {!service&&<NavigationItem
@@ -152,10 +170,11 @@ export function AppShell({service=false,admin=false}:{service?:boolean;admin?:bo
             label="AI · 보고서"
             light={collectionLight}
           />}
-          <button aria-disabled={!service} className="sidebar-link" disabled={!service||admin} onClick={()=>navigate("/settings")} title="설정" type="button">
+          {showSettings && <NavigationItem dark={settingsDark} light={settingsLight} href="/settings" label="설정" />}
+          {!service && <button aria-disabled="true" className="sidebar-link" disabled title="설정" type="button">
             <NavigationIcon dark={settingsDark} light={settingsLight} />
             <span className="sidebar-label">설정</span>
-          </button>
+          </button>}
         </div>
       </aside>
       <main className="app-main" id="main-content" tabIndex={-1}>

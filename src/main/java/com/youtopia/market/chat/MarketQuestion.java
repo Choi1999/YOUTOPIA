@@ -1,5 +1,7 @@
 package com.youtopia.market.chat;
 
+import com.youtopia.chat.PromptSafety;
+
 public enum MarketQuestion {
     SUMMARY("선택한 태그의 관측 규모와 분포를 설명해 주세요."),
     GROWTH("같은 게임군과 대응 관측 시점의 이전 기간 비교를 설명해 주세요."),
@@ -13,6 +15,7 @@ public enum MarketQuestion {
         if(value==null||value.isBlank()||value.codePointCount(0,value.length())>400
             ||value.codePoints().anyMatch(c->c>=0xD800&&c<=0xDFFF||Character.isISOControl(c)&&c!='\n'&&c!='\t'))
             throw new IllegalArgumentException("Invalid market question");
+        PromptSafety.checkQuestion(value);
         return value;
     }
 }

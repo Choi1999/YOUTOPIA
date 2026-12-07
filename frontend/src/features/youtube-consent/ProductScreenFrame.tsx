@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import type { ReactNode } from "react";
 
 import { ThemeSelector } from "../../theme/ThemeSelector";
@@ -16,13 +16,22 @@ export function ProductScreenFrame({
   actions?:ReactNode;
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { resolvedTheme:theme } = useTheme();
+
+  function goBack() {
+    if (!service || Number(window.history.state?.idx) > 0) {
+      navigate(-1);
+      return;
+    }
+    navigate(location.pathname.startsWith("/admin") ? "/admin" : "/games", { replace: true });
+  }
 
   return (
     <div className={"product-screen"+(service?" service-screen":"")}>
       <header className="product-toolbar">
-        <button className="back-button" onClick={() => navigate(-1)} type="button">
-          ← 이전 단계
+        <button className="back-button" onClick={goBack} type="button">
+          {service ? "← 뒤로" : "← 이전 단계"}
         </button>
         <div className="toolbar-actions">
           <ThemeSelector />

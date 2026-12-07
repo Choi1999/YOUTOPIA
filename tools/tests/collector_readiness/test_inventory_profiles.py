@@ -3,11 +3,12 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from tools.collector_readiness.inventory import (
-    CONFIG_FIELDS,IMAGE_CONFIG_READER,config_projection,execution_projection,
+    CONFIG_FIELDS,IMAGE_CONFIG_READER,collect,config_projection,execution_projection,
     image_config_report,literal_assignments,safe_shell_tokens,
 )
 from tools.collector_readiness.readiness import assess
@@ -84,6 +85,23 @@ class ContainerIsolationTests(unittest.TestCase):
 
 
 class ShellStructureTests(unittest.TestCase):
+    def test_actual_inventory_collects_utc_time_and_static_cron_without_external_execution(self):
+        with tempfile.TemporaryDirectory() as directory:
+            wrapper=Path(directory)/'collector-run.sh'
+            wrapper.write_text('#!/bin/sh\nCONFIG=/app/config\n')
+            cron=Path(directory)/'cron'
+            cron.write_text('0 * * * * root '+str(wrapper)+' steam-ccu\n')
+            args=SimpleNamespace(expected_host=None,wrapper=str(wrapper),cron=str(cron),
+                image=None,config_path=None,config_root=None,inspect_image_configs=False,
+                include_db=False,deep_ccu_audit=False)
+            with patch('tools.collector_readiness.inventory.run',side_effect=AssertionError('NO_EXTERNAL_EXECUTION')):
+                result=collect(args)
+            self.assertTrue(result['as_of_utc'].endswith('+00:00'))
+            self.assertEqual(result['production_changes'],0)
+            self.assertEqual(result['collector_executions'],0)
+            self.assertEqual(result['cron']['jobs'][0]['recognized_job_tokens'],['steam-ccu'])
+            self.assertIn('host_timezone_file',result['cron'])
+
     def test_branches_references_and_continuation_survive_without_shell_execution(self):
         text='case "$JOB" in\nhourly-normal)\nRUN_CMD="steam-ccu --config ${CONFIG}/rc5_production_current.json"\ndocker run \\\n --env-file "$ENV_FILE" \\\n --mount "type=bind,source=${DATA_DIR},target=/data"\nesac\n'
         result=safe_shell_tokens(text)

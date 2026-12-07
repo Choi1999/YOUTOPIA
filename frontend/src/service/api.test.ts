@@ -7,6 +7,30 @@ const response = (body: unknown, status = 200) =>
   });
 afterEach(() => vi.useRealTimers());
 describe("same-origin session API contract", () => {
+  it.each(["/api/v1/auth/password", "/api/v1/admin/auth/password"])("preserves an authenticated session after a wrong current password at %s", async path => {
+    const changed = vi.fn();
+    window.addEventListener("youtopia-session-changed", changed);
+    try {
+      const fetcher = vi.fn<typeof fetch>().mockImplementation(async url => url === "/api/v1/auth/csrf"
+        ? response({ token: "synthetic-csrf", headerName: "X-CSRF-TOKEN" })
+        : response({ code: "INVALID_CREDENTIALS" }, 401));
+      await expect(new ServiceApi(fetcher).request(path, { method: "POST", account: "synthetic-admin", body: {} }))
+        .rejects.toMatchObject({ status: 401, code: "INVALID_CREDENTIALS" });
+      expect(changed).not.toHaveBeenCalled();
+      expect(fetcher.mock.calls[1][1]?.headers).toMatchObject({ "X-CSRF-TOKEN": "synthetic-csrf", "X-Youtopia-Account": "synthetic-admin" });
+    } finally { window.removeEventListener("youtopia-session-changed", changed); }
+  });
+  it.each(["/api/v1/auth/password", "/api/v1/admin/auth/password", "/api/v1/me/settings"])("invalidates expired sessions after a genuine401 at %s", async path => {
+    const changed = vi.fn();
+    window.addEventListener("youtopia-session-changed", changed);
+    try {
+      const fetcher = vi.fn<typeof fetch>().mockImplementation(async url => url === "/api/v1/auth/csrf"
+        ? response({ token: "synthetic-csrf", headerName: "X-CSRF-TOKEN" })
+        : response({ code: "AUTHENTICATION_REQUIRED" }, 401));
+      await expect(new ServiceApi(fetcher).request(path, { method: "POST", body: {} })).rejects.toMatchObject({ status: 401 });
+      expect(changed).toHaveBeenCalledTimes(1);
+    } finally { window.removeEventListener("youtopia-session-changed", changed); }
+  });
   it("fetches current session CSRF before each write without using bearer tokens", async () => {
     const fetcher = vi
       .fn<typeof fetch>()

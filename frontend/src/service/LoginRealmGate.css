@@ -1,0 +1,35 @@
+.realm-gate {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg-app);
+  color: var(--text-primary);
+}
+.realm-gate-card {
+  box-sizing: border-box;
+  width: min(100%, 560px);
+  padding: clamp(24px, 5vw, 40px);
+  border: 1px solid var(--border-default);
+  border-radius: 16px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+}
+.realm-gate-card h1 { margin: 0 0 20px; font-size: 1.6rem; line-height: 1.4; }
+.realm-gate-card p { color: var(--text-secondary); line-height: 1.7; overflow-wrap: anywhere; }
+.realm-gate-card [role="alert"] { color: var(--status-error); }
+.realm-gate-card > a { display: inline-block; margin-top: 20px; color: var(--text-link); }
+.realm-gate-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.realm-gate-actions button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.realm-gate-actions button:first-child { background: var(--accent-primary); color: var(--accent-on); }
+.realm-gate-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.realm-gate-card :is(button, a):focus-visible { outline: 3px solid var(--accent-primary); outline-offset: 3px; }

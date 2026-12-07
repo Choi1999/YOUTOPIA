@@ -56,4 +56,28 @@ class SourceContractIntegrationTest {
             }finally{query.execute("REVOKE CREATE ON SCHEMA service FROM ytp_test_source_reader");}
         }
     }
+
+    @Test void optionalVideoViewsAllowOnlyTheApprovedSixAndFourColumns() throws Exception {
+        try (var owner = DriverManager.getConnection(IsolatedTestServices.url("youtopia_source_test"), "postgres", "");
+             var query = owner.createStatement()) {
+            query.execute("CREATE VIEW service.v_game_published_video AS SELECT 1::bigint app_id,'synthetic01'::text video_id,'Synthetic title'::text title,now() published_at,now() first_observed_at,now() last_observed_at,'forbidden'::text hidden_source");
+            try {
+                query.execute("CREATE VIEW service.v_game_video_association AS SELECT app_id,video_id,first_observed_at,last_observed_at,hidden_source FROM service.v_game_published_video");
+                query.execute("GRANT SELECT(app_id,video_id,title,published_at,first_observed_at,last_observed_at) ON service.v_game_published_video TO ytp_test_source_reader");
+                query.execute("GRANT SELECT(app_id,video_id,first_observed_at,last_observed_at) ON service.v_game_video_association TO ytp_test_source_reader");
+                try (var connection = reader()) {
+                    assertThat(new SourceReadinessVerifier().verify(connection, "youtopia_source_test", "ytp_test_source_reader").ready()).isTrue();
+                }
+                query.execute("GRANT SELECT(hidden_source) ON service.v_game_video_association TO ytp_test_source_reader");
+                try (var connection = reader()) {
+                    var result = new SourceReadinessVerifier().verify(connection, "youtopia_source_test", "ytp_test_source_reader");
+                    assertThat(result.ready()).isFalse();
+                    assertThat(result.probes()).anyMatch(p -> p.name().equals("all_other_source_member_security_columns") && p.status().equals("UNEXPECTED_ACCESS"));
+                }
+            } finally {
+                query.execute("DROP VIEW IF EXISTS service.v_game_video_association");
+                query.execute("DROP VIEW service.v_game_published_video");
+            }
+        }
+    }
 }

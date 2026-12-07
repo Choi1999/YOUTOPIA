@@ -2,6 +2,7 @@ package com.youtopia.insights.chat;
 
 import com.fasterxml.jackson.databind.*;
 import com.youtopia.chat.ChatFailure;
+import com.youtopia.chat.PromptSafety;
 import com.youtopia.insights.InsightContext.SourceFact;
 import com.youtopia.insights.InsightObservationService;
 import com.youtopia.insights.ReviewInsights.View;
@@ -129,6 +130,8 @@ public class OpenAiInsightChatProvider implements InsightChatProvider {
             ||context.view()==null||context.prepared()==null||!context.prepared().answerable()
             ||context.metrics()==null||context.metrics().isEmpty()||context.metrics().size()>64||context.evidence()==null||context.evidence().size()>6)
             throw new ChatFailure("INSIGHT_CONTEXT_INVALID");
+        try{PromptSafety.checkQuestion(context.questionText());}
+        catch(IllegalArgumentException error){throw new ChatFailure("INSIGHT_CONTEXT_INVALID");}
         var prepared=context.prepared();var view=context.view();
         boolean activity=activityMode(context);
         if(activity){
@@ -145,7 +148,8 @@ public class OpenAiInsightChatProvider implements InsightChatProvider {
             ||!prepared.questionText().equals(context.questionText())||!prepared.answerContextDigest().matches("[0-9a-f]{64}")
             ||prepared.retrievalPolicy().isBlank()||prepared.retrievalMode().isBlank()||prepared.sources().size()>8)
             throw new ChatFailure("INSIGHT_CONTEXT_INVALID");
-        var ids=new HashSet<String>();for(var evidence:context.evidence())if(evidence.id()==null||!ids.add(evidence.id())||evidence.quote()==null||evidence.quote().isBlank()||evidence.quote().codePointCount(0,evidence.quote().length())>800)throw new ChatFailure("INSIGHT_CONTEXT_INVALID");
+        var ids=new HashSet<String>();for(var evidence:context.evidence())if(evidence.id()==null||!ids.add(evidence.id())||evidence.quote()==null||evidence.quote().isBlank()||evidence.quote().codePointCount(0,evidence.quote().length())>800
+            ||PromptSafety.isSuspiciousSource(evidence.quote()))throw new ChatFailure("INSIGHT_CONTEXT_INVALID");
         ids.clear();for(var metric:context.metrics())if(metric.id()==null||metric.id().startsWith("aspect.")||!ids.add(metric.id())||metric.value()<0||metric.denominator()<0)throw new ChatFailure("INSIGHT_CONTEXT_INVALID");
         for(var source:prepared.sources())if(!ids.containsAll(source.metricIds()))throw new ChatFailure("INSIGHT_CONTEXT_INVALID");
     }
@@ -188,6 +192,7 @@ public class OpenAiInsightChatProvider implements InsightChatProvider {
             ||DIRECT_CLAIM.matcher(text).find()||generatedQuotation(text)
             ||PLAYTIME_SKILL_CLAIM.matcher(text).find()||OBJECTIVE_DIFFICULTY_CLAIM.matcher(text).find()
             ||CONTINUOUS_CCU_CLAIM.matcher(text).find())throw new ChatFailure("PROVIDER_RESPONSE");
+        PromptSafety.checkAnswer(text);
     }
     private static boolean generatedQuotation(String text){
         if(GENERATED_QUOTATION.matcher(text).find())return true;
@@ -204,7 +209,8 @@ public class OpenAiInsightChatProvider implements InsightChatProvider {
         var names=new HashSet<String>();node.fieldNames().forEachRemaining(names::add);if(!node.isObject()||!names.equals(fields))throw new ChatFailure("PROVIDER_RESPONSE");
     }
     static Map<String,Object> input(Context context){
-        var view=context.view();var input=new LinkedHashMap<String,Object>();input.put("question",context.questionText());input.put("game",Map.of("appId",view.appId(),"name",view.gameName()));
+        var view=context.view();var input=new LinkedHashMap<String,Object>();input.put("question",context.questionText());input.put("game",Map.of("appId",view.appId(),"name","선택 게임"));
+        input.put("promptSafetyPolicy",PromptSafety.POLICY_ID);
         input.put("snapshotId",view.snapshotId());input.put("days",view.days());input.put("window",Map.of("from",view.window().from().toString(),"to",view.window().to().toString()));input.put("snapshotGeneratedAt",view.asOf().toString());
         input.put("periodBasis","the selected period ends at the immutable snapshot observation cutoff; not necessarily the current date");
         input.put("qualityStatus",view.qualityStatus());input.put("modelVersion",view.modelVersion());input.put("taxonomyVersion",view.taxonomyVersion());

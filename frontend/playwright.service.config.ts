@@ -16,6 +16,9 @@ export default defineConfig({
   timeout: 45000,
   use: {
     baseURL: "http://127.0.0.1:" + webPort,
+    launchOptions: process.env.YOUTOPIA_TEST_CHROME_PATH
+      ? { executablePath: process.env.YOUTOPIA_TEST_CHROME_PATH }
+      : {},
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
     video: "off",
@@ -26,6 +29,11 @@ export default defineConfig({
     reuseExistingServer: false,
   },
   projects: [
+    {
+      name: "connected-sources-real",
+      testMatch: "connected-sources.spec.ts",
+      use: { ...devices["Desktop Chrome"], viewport: {width:1280,height:900}, colorScheme:"light" },
+    },
     {
       name: "market-insights-real",
       testMatch: "market-insights-real.spec.ts",

@@ -4,6 +4,7 @@ SQL is generated into a new private directory. Database writes require --execute
 The fixed Docker/psql transport never receives passwords or arbitrary shell text.
 """
 import argparse
+import base64
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -219,6 +220,10 @@ def write_new(path, value):
 def sql_literal(value):
     if not isinstance(value, str) or '\x00' in value:
         raise ValueError('VALID_SQL_TEXT_LITERAL_REQUIRED')
+    if '\r' in value or '\n' in value:
+        # Text-file readers normalize line endings; carry exact UTF-8 through SQL.
+        encoded = base64.b64encode(value.encode('utf-8')).decode('ascii')
+        return "convert_from(decode('" + encoded + "','base64'),'UTF8')"
     return "'" + value.replace("'", "''") + "'"
 
 

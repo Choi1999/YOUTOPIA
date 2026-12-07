@@ -1,9 +1,10 @@
-import { useContext, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import { ThemeSelector } from "../../theme/ThemeSelector";
 import { ServiceSessionContext } from "../../service/SessionProvider";
 import { errorText, serviceApi } from "../../service/api";
+import "../../service/AccountControls.css";
 
 type LoginMode = "email" | "sso";
 type DialogMode = "signup" | "reset" | null;
@@ -70,6 +71,8 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
   const session=useContext(ServiceSessionContext),location=useLocation();
   const rememberKey=service&&admin?"youtopia-admin-login":"youtopia-login-email";
   const recoveryRequestKey=useRef(crypto.randomUUID());
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const submitting = useRef(false);
   const [busy,setBusy]=useState(false);
   const [mode, setMode] = useState<LoginMode>("email");
   const [showPassword, setShowPassword] = useState(false);
@@ -86,7 +89,20 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
   const dialogRef = useRef<HTMLElement | null>(null);
   const dialogTriggerRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  // Initialize the realm before the form becomes interactive, so autofill or
+  // immediate input cannot be overwritten by a delayed mount effect.
+  useLayoutEffect(() => {
+    formRef.current?.reset();
+    setMode("email");
+    setShowPassword(false);
+    setMessage("");
+    setMessageTone("info");
+    setDialogMessage("");
+    setDialog(service && signup ? "signup" : null);
+    recoveryRequestKey.current = crypto.randomUUID();
+  }, [service, admin, signup]);
+
+  useLayoutEffect(() => {
     try {
       const savedEmail = localStorage.getItem(rememberKey) ?? "";
       setRememberEmail(savedEmail);
@@ -113,7 +129,7 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
     const formData = new FormData(event.currentTarget);
     const email = String(formData.get("email") ?? "").trim();
     const password = String(formData.get("password") ?? "");
-    if(service){if(busy||mode!=="email")return;setBusy(true);setMessage("");try{await session!.login(email,password,admin);try{if(remember)localStorage.setItem(rememberKey,email);else localStorage.removeItem(rememberKey);}catch{/* Remembering an email is optional. */}}catch(error){setMessage(errorText(error));setMessageTone("error");}finally{setBusy(false);}return;}
+    if(service){if(submitting.current||mode!=="email")return;submitting.current=true;setBusy(true);setMessage("");try{await session!.login(email,password,admin);try{if(remember)localStorage.setItem(rememberKey,email);else localStorage.removeItem(rememberKey);}catch{/* Remembering an email is optional. */}}catch(error){setMessage(errorText(error));setMessageTone("error");}finally{submitting.current=false;setBusy(false);}return;}
     const account = accounts.find(
       (candidate) =>
         candidate.email.toLowerCase() === email.toLowerCase() &&
@@ -331,10 +347,22 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
               <span className="mini-play">▶</span>
               <span>YOUTOPIA에 오신 것을</span>
             </div>
-            <h2 id="welcome-title">환영합니다.</h2>
+            <h2 id="welcome-title">{service ? admin ? "관리자 로그인" : "일반 회원 로그인" : "환영합니다."}</h2>
           </header>
 
-          <div className="login-tabs" role="tablist" aria-label="로그인 방식">
+          {service && <>
+            <nav className="service-login-realms" aria-label="로그인 계정 선택">
+              <Link to="/login" state={location.state} aria-current={!admin ? "page" : undefined}
+                aria-disabled={busy} onClick={event => { if (busy) event.preventDefault(); }}>일반 회원 로그인</Link>
+              <Link to="/admin/login" state={location.state} aria-current={admin ? "page" : undefined}
+                aria-disabled={busy} onClick={event => { if (busy) event.preventDefault(); }}>관리자 전용 로그인</Link>
+            </nav>
+            <p className="service-login-hint">{admin
+              ? "관리자 계정으로 서비스 관리와 인사이트 챗봇을 이용합니다."
+              : "일반 회원 계정으로 로그인합니다. 게임과 관측 지표는 로그인 없이도 볼 수 있습니다."}</p>
+          </>}
+
+          <div className={service ? "login-tabs service-login-tabs" : "login-tabs"} role="tablist" aria-label="로그인 방식">
             <button
               aria-selected={mode === "email"}
               aria-controls="login-method-panel"
@@ -346,7 +374,7 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
             >
               {service&&admin?"관리자 ID 로그인":"이메일 로그인"}
             </button>
-            <button
+            {!service && <button
               aria-selected={mode === "sso"}
               aria-controls="login-method-panel"
               className={mode === "sso" ? "login-tab active" : "login-tab"}
@@ -357,7 +385,7 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
               type="button"
             >
               SSO 로그인
-            </button>
+            </button>}
           </div>
 
           <form
@@ -365,6 +393,8 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
             className="auth-form"
             id="login-method-panel"
             onSubmit={handleSubmit}
+            ref={formRef}
+            key={service ? admin ? "admin" : "member" : "demo"}
             role="tabpanel"
           >
             <label htmlFor="email">{service&&admin?"관리자 로그인명":mode === "sso" ? "회사 이메일 주소" : "이메일 주소"}</label>
@@ -418,7 +448,7 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
                 />
                 <span>{service&&admin?"관리자 ID 기억하기":service||mode === "sso" ? "이메일 기억하기" : "로그인 상태 유지"}</span>
               </label>
-              {mode === "email" && (
+              {mode === "email" && !(service && admin) && (
                 <button
                   className="forgot-button"
                   onClick={() => openDialog("reset")}
@@ -435,7 +465,7 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
             <p aria-live="polite" className={`form-message ${messageTone}`}>{message}</p>
           </form>
 
-          {mode === "email" && (
+          {!service && mode === "email" && (
             <>
               <div className="divider"><span>또는</span></div>
               <button
@@ -475,7 +505,7 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
           )}
         </div>
       </section>
-      {service && <p className="signup-prompt"><Link to="/games">로그인 없이 둘러보기 · 게임 목록으로</Link>{!admin && <> · <Link to="/admin/login" state={location.state}>관리자 전용 로그인</Link> · <Link to="/signup" onClick={()=>setDialog("signup")}>회원가입</Link></>}{admin&&<> · <Link to="/login" state={location.state}>일반 회원 로그인</Link></>}</p>}
+      {service && <p className="signup-prompt"><Link to="/games">로그인 없이 둘러보기 · 게임 목록으로</Link>{!admin && <> · <Link to="/signup" onClick={()=>setDialog("signup")}>회원가입</Link></>}</p>}
       {dialog && (
         <div
           className="dialog-backdrop"

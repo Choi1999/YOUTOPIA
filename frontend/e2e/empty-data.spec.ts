@@ -46,6 +46,11 @@ async function contracts(page: Page, options: FixtureOptions = {}) {
     if (path === "/api/v1/me/settings") return route.fulfill({ json: { version: 0, values: { theme: "light" } } });
     if (path === "/api/v1/auth/activity" || path === "/api/v1/events") return route.fulfill({ status: 204 });
     if (path === "/api/v1/chat/status") return route.fulfill({ json: { available: false, state: "NOT_CONFIGURED", message: "합성 소개 챗봇 미연결" } });
+    if (path === "/api/v1/review-activity/games/570") return route.fulfill({ json: {
+      state: "NOT_CONFIGURED", appId: 570, days: Number(url.searchParams.get("days")), asOf,
+      lastCollectedAt: null, timeBasis: "REVIEW_CREATED_AT", timezone: "Asia/Seoul",
+      periods: [], daily: [], limitations: ["합성 리뷰 수 지표 미연결"],
+    } });
     if (path === "/api/v1/games" || path === "/api/v1/games/search") {
       if (options.gamesFailure) return route.fulfill({ status: 503, json: { code: "DATA_SOURCE_ERROR", status: 503, traceId: "synthetic-source-error" } });
       return route.fulfill({ json: { content: [], page: { number: Number(url.searchParams.get("page") ?? 0), size: 20, totalElements: 0, totalPages: 0 }, asOf, dataStatus: "EMPTY", freshness: "UNASSESSED" } });
@@ -73,6 +78,17 @@ async function contracts(page: Page, options: FixtureOptions = {}) {
       recent: [{ appId: 570, availability: "UNAVAILABLE", reason: "INSUFFICIENT_OBSERVATIONS", previousSlot: null, currentSlot: null, previous: null, current: null, difference: null, percent: null, elapsedSeconds: null }],
       exact24Hours: { requested: 1, comparable: 0, up: 0, down: 0, same: 0, excluded: 1,
         comparisons: [{ appId: 570, availability: "UNAVAILABLE", reason: "NO_OBSERVATION", previousSlot: null, currentSlot: null, previous: null, current: null, difference: null, percent: null, elapsedSeconds: null }] },
+    } });
+    if (path === "/api/v1/review-insights/games/570/keywords") return route.fulfill({ json: {
+      state: "NO_DATA", appId: 570, days: Number(url.searchParams.get("days")), snapshotId: null, contextDigest: null,
+      asOf: null, window: null, availableWindow: null, sourceCoverage: "UNAVAILABLE", method: "review-eojeol-incidence-v1",
+      stopwordPolicy: "fixed-korean-general-words-v1", modelIndependent: true, totalReviews: 0, currentReviews: 0,
+      currentWindowCovered: false, previousWindow: null, previousWindowCovered: false, previousReviews: null,
+      comparisonState: "BASELINE_UNAVAILABLE", terms: [], selectedTerm: null, daily: [], limitations: [], message: "합성 어절 원천 미제공",
+    } });
+    if (path === "/api/v1/games/steam:570/events") return route.fulfill({ json: {
+      state: "NO_SNAPSHOT", appId: 570, gameId: "steam:570", days: Number(url.searchParams.get("days")),
+      asOf: null, window: null, sourceCoverage: null, events: null, method: null, limitations: [], message: "합성 공지 원천 미제공",
     } });
     if (path === "/api/v1/review-insights/games") return route.fulfill({ json: {
       state: options.reviewState ?? "NO_DATA", games: [], genres: [], message: "합성 리뷰 분석 자료 없음. 수집·분석 완료를 뜻하지 않습니다.",
@@ -163,18 +179,19 @@ test("synthetic HTTP: empty or unconfigured market catalogs ignore stale current
   await f.healthy();
 });
 
-test("synthetic HTTP: known-game unavailable analyses keep navigation and preserve an actual observed zero", async ({ page }) => {
+test("synthetic HTTP: real analysis routes keep missing source states and an actual observed zero distinct", async ({ page }) => {
   const f = await contracts(page);
   await page.goto("/games/steam:570/reactions?days=7");
-  await expect(page.getByRole("heading", { name: "반응 상세 · 데이터 없음", exact: true })).toBeVisible();
-  await expect(page.getByText(/반응 0건으로 판정한 결과는 아닙니다/)).toBeVisible();
-  await page.getByRole("combobox", { name: "관측 기간", exact: true }).selectOption("30");
+  await expect(page).toHaveURL(/review-insights\?appId=570&days=7/);
+  await expect(page.getByRole("heading", { name: "선택한 기간의 공개 분석 자료가 없습니다.", exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "리뷰 분석 기간", exact: true }).selectOption("30");
+  await page.getByRole("link", { name: "이 게임 관측 정보", exact: true }).click();
   await page.getByRole("link", { name: "키워드 분석 →", exact: true }).click();
   await expect(page).toHaveURL(/keywords\?days=30/);
-  await expect(page.getByRole("heading", { name: "키워드 상세 · 데이터 없음", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "게임 이벤트 →", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "이벤트 상세 · 데이터 없음", exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "이벤트 유형", exact: true })).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "어절 집계 데이터 없음", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Steam 공지 →", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "게임 공지 미제공", exact: true })).toBeVisible();
+  await expect(page.getByText("확인되지 않은 공지를 0개로 표시하지 않습니다.", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "← 게임 상세", exact: true }).click();
   await expect(page.getByRole("heading", { name: game.name, exact: true })).toBeVisible();
   await expect(page.locator(".insight-metric-card").filter({ hasText: "마지막 관측 CCU" }).first().locator("strong")).toHaveText("0");
