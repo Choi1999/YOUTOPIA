@@ -45,6 +45,10 @@ async function contracts(page: Page, options: Options) {
         : route.fulfill({ status: 401, json: { code: "AUTHENTICATION_REQUIRED" } });
     }
     if (path === "/api/v1/auth/csrf") return route.fulfill({ json: { token: "synthetic-csrf", headerName: "X-CSRF-TOKEN" } });
+    if (path === "/api/v1/admin/auth/login") {
+      options.identity = admin;
+      return route.fulfill({ json: admin });
+    }
     if (path === "/api/v1/auth/logout") {
       if (options.logoutGate) await options.logoutGate;
       if (options.logoutFails) return route.fulfill({ status: 503, json: { code: "SERVICE_UNAVAILABLE" } });
@@ -164,6 +168,52 @@ test("a failed logout keeps the current route and exposes an account error", asy
   expect(f.count("/api/v1/auth/logout")).toBe(1);
   await sameDocument(page);
   await page.screenshot({ path: info.outputPath("account-switch-error-built-ui.png"), fullPage: true });
+  await f.healthy();
+});
+
+test("an inline admin entry from a member game page preserves the game, period and list return", async ({ page }, info) => {
+  const gate = deferred();
+  const f = await contracts(page, { identity: user, logoutGate: gate.promise });
+  await page.goto(listPath);
+  await loadedList(page);
+  await page.getByRole("link", { name: game(16).name, exact: true }).click();
+  await expect(page.getByRole("heading", { name: game(16).name, exact: true })).toBeVisible();
+  const origin = new URL(page.url()).pathname + new URL(page.url()).search;
+  await markDocument(page);
+  await page.getByRole("button", { name: "Youtopia 분석 도우미 열기" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "관리자 로그인", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "관리자 로그인으로 전환", exact: true })).toBeVisible();
+  expect(f.count("/api/v1/auth/logout")).toBe(0);
+  await page.getByRole("button", { name: "로그아웃 후 관리자 로그인", exact: true }).click();
+  await expect.poll(() => f.count("/api/v1/auth/logout")).toBe(1);
+  await expect(page.getByLabel("관리자 로그인명", { exact: true })).toHaveCount(0);
+  gate.release();
+  await page.getByLabel("관리자 로그인명", { exact: true }).fill("synthetic-operator");
+  await page.getByLabel("비밀번호", { exact: true }).fill("synthetic browser admin password");
+  await page.getByRole("button", { name: "로그인", exact: true }).click();
+  await expect(page.getByRole("heading", { name: game(16).name, exact: true })).toBeVisible();
+  expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(origin);
+  await expect(page.getByRole("link", { name: "← 게임 목록", exact: true })).toHaveAttribute("href", listPath);
+  await page.screenshot({ path: info.outputPath("inline-login-game-return.png"), fullPage: true });
+  await sameDocument(page);
+  expect(f.count("/api/v1/admin/auth/login")).toBe(1);
+  expect(f.count("/api/v1/chat/answers")).toBe(0);
+  await f.healthy();
+});
+
+test("an opposite-realm login keeps the target form hidden after a failed logout", async ({ page }, info) => {
+  const f = await contracts(page, { identity: user, logoutFails: true });
+  await page.goto("/admin/login");
+  await expect(page.getByRole("heading", { name: "관리자 로그인으로 전환", exact: true })).toBeVisible();
+  expect(f.count("/api/v1/auth/logout")).toBe(0);
+  await page.getByRole("button", { name: "로그아웃 후 관리자 로그인", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("세션을 다시 확인");
+  await expect(page.getByLabel("관리자 로그인명", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("비밀번호", { exact: true })).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe("/admin/login");
+  await expect(page.getByRole("button", { name: "현재 계정으로 계속하기", exact: true })).toBeEnabled();
+  await page.screenshot({ path: info.outputPath("realm-switch-failure.png"), fullPage: true });
+  expect(f.count("/api/v1/admin/auth/login")).toBe(0);
   await f.healthy();
 });
 

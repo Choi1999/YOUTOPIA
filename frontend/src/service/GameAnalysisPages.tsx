@@ -3,6 +3,7 @@ import { serviceApi } from "./api";
 import { EmptyState, Frame, StatePanel, Unavailable, useResource } from "./components";
 import { periodDays, periodSearch } from "./queryState";
 import { usePageView } from "./Activity";
+import { reviewHref } from "./insightNavigation";
 
 const analyses = [
   ["steam", "Steam 분석 →"], ["youtube", "YouTube 관측 →"],
@@ -13,7 +14,7 @@ export function GameAnalysisLinks({ gameId, days }: { gameId: string; days: 7 | 
   const location = useLocation();
   const appId = /^steam:([1-9][0-9]{0,9})$/.exec(gameId)?.[1];
   return <nav className="game-pagination" aria-label="선택 게임 분석">
-    {appId && <Link className="primary-action" to={"/review-insights?"+new URLSearchParams({appId,days:String(days)})}>리뷰 인사이트 →</Link>}
+    {appId && <Link className="primary-action" state={location.state} to={reviewHref(Number(appId), days, location.state)}>리뷰 인사이트 →</Link>}
     {analyses.map(([path, title]) => <NavLink key={path} className="primary-action" state={location.state} to={"/games/" + gameId + "/" + path + periodSearch(location.search, days)}>{title}</NavLink>)}
   </nav>;
 }

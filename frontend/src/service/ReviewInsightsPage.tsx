@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ApiError, errorText } from "./api";
 import { EmptyState, Frame, number, StatePanel, time, useResource } from "./components";
 import { useSession } from "./SessionProvider";
+import { listNavigationState, marketReturnHref, navigationState, reviewNavigationState } from "./insightNavigation";
 import {
   reviewInsightsApi,
   uuid,
@@ -206,6 +207,7 @@ type Turn = {
 };
 
 function InsightChat({ view }: { view: ReviewInsightView }) {
+  const location = useLocation();
   const session = useSession();
   const admin = session.status === "authenticated" && session.identity?.kind === "ADMIN";
   // Source-only reviews and a verified observed-zero count remain useful even
@@ -310,7 +312,7 @@ function InsightChat({ view }: { view: ReviewInsightView }) {
     <h2 id="review-chat-title">리뷰 인사이트 도우미</h2>
     <p>질문마다 같은 게임·기간의 원문을 다시 고르고 기록된 관측 자료를 연결합니다. 원인 후보는 확인된 인과관계가 아닙니다.</p>
     <p className="chart-caption">먼저 무료로 자료를 준비합니다. 작성 수는 기록된 관측 자료로 설명하며 외부 API를 호출하지 않습니다. 원문 해석은 유료 호출이 가능한 상태일 때 답변을 한 번 요청합니다. 모델이 항목을 예측하지 못한 원문도 검색하며 대화 이력은 전송하지 않습니다.</p>
-    {!admin ? <p role="status">질문은 관리자 시연 계정에서 이용할 수 있습니다. <Link to="/admin/login" state={{ from: "/review-insights?" + new URLSearchParams({ appId: String(view.appId), days: String(view.days), ...(view.snapshotId ? { snapshotId: view.snapshotId } : {}) }) }}>관리자 로그인</Link></p> : <>
+    {!admin ? <p role="status">질문은 관리자 시연 계정에서 이용할 수 있습니다. <Link to="/admin/login" state={{ from: location.pathname + location.search, loginReturnState: navigationState(location.state) }}>관리자 로그인</Link></p> : <>
       <p role="status">{status.loading ? "유료 호출 가능 상태 확인 중 · 무료 자료 준비는 이용할 수 있습니다." : status.error ? insightError(status.error) : status.data?.message ?? "유료 호출 상태 미확인"}</p>
       {(!status.data?.available || status.error) && <button className="back-button" disabled={status.loading || busy} onClick={status.retry}>호출 상태 다시 확인</button>}
     </>}
@@ -449,19 +451,25 @@ function InsightDetails({ view }: { view: ReviewInsightView }) {
 }
 
 export function ReviewInsightsPage() {
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const appParam = params.get("appId") ?? "";
   const appId = /^[1-9][0-9]{0,9}$/.test(appParam) && Number(appParam) <= 4294967295 ? Number(appParam) : null;
-  const days = params.get("days") === "7" ? 7 : 30;
+  const daysParam = params.get("days");
+  const invalidDays = daysParam !== null && daysParam !== "7" && daysParam !== "30";
+  const days = daysParam === "7" ? 7 : 30;
+  const routeState = navigationState(location.state);
+  const marketReturn = marketReturnHref(routeState, appId);
   const genre = params.get("genre") ?? "ALL";
   const snapshot = params.get("snapshotId") ?? undefined;
   const invalidSnapshot = snapshot !== undefined && !uuid(snapshot);
+  const observationState = appId ? reviewNavigationState(routeState, appId, snapshot) : routeState;
   const games = useResource("review-insight-games", signal => reviewInsightsApi.games(signal));
   // Do not query details while a missing/unconfigured catalog is still loading.
   // An explicit archived snapshot or a source-only NOT_ANALYZED scope can still
   // be inspected even when it is absent from the currently analyzed game list.
   const catalogReady = Boolean(games.data && ["READY", "PARTIAL", "NOT_ANALYZED"].includes(games.data.state));
-  const canQueryView = Boolean(appId && !invalidSnapshot && games.data && (catalogReady || snapshot && games.data.state === "NO_DATA"));
+  const canQueryView = Boolean(appId && !invalidDays && !invalidSnapshot && games.data && (catalogReady || snapshot && games.data.state === "NO_DATA"));
   const view = useResource("review-view:" + canQueryView + ":" + appId + ":" + days + ":" + (snapshot ?? "") + ":" + invalidSnapshot,
     signal => canQueryView ? reviewInsightsApi.view(appId!, days, snapshot, signal) : Promise.resolve(null));
   const options = (games.data?.games ?? []).filter(game =>
@@ -470,19 +478,29 @@ export function ReviewInsightsPage() {
   function change(key: string, value: string) {
     const nextParams = new URLSearchParams(params);
     nextParams.set(key, value);
-    if (key !== "snapshotId") nextParams.delete("snapshotId");
+    if (key === "appId" || key === "genre") nextParams.delete("snapshotId");
     if (key === "genre") nextParams.delete("appId");
-    setParams(nextParams);
+    setParams(nextParams, { state: key === "appId" || key === "genre" ? listNavigationState(routeState) : routeState });
   }
   function latest() {
     const nextParams = new URLSearchParams(params);
     nextParams.delete("snapshotId");
-    setParams(nextParams);
+    setParams(nextParams, { state: appId ? reviewNavigationState(routeState, appId) : listNavigationState(routeState) });
     if (!snapshot) view.retry();
   }
 
   return <Frame title="리뷰 인사이트">
     <p className="chart-caption">공개된 실제 분석 자료가 있는 게임만 목록에 표시합니다. Steam 순위·태그·영상 관측과 별도의 리뷰 분석 자료입니다.</p>
+    <nav className="game-pagination" aria-label="관련 게임 자료">
+      <Link to={routeState.returnTo ?? "/games"} state={listNavigationState(routeState)}>게임 목록으로</Link>
+      {appId && !invalidDays && <>
+        <Link to={"/games/steam:" + appId + "?days=" + days} state={observationState}>이 게임 관측 정보</Link>
+        <Link to={"/games/steam:" + appId + "/steam?days=" + days} state={observationState}>Steam 관측</Link>
+        <Link to={"/games/steam:" + appId + "/youtube?days=" + days} state={observationState}>YouTube 관측</Link>
+      </>}
+      <Link to={marketReturn ?? "/market-insights"} state={routeState}>{marketReturn ? "이전 태그 집계로 돌아가기" : "태그별 CCU 집계 살펴보기"}</Link>
+    </nav>
+    {marketReturn && <p className="chart-caption">태그 CCU 집계와 리뷰는 별도의 자료입니다. 각 화면의 기간과 관측 기준 시각을 확인해 주세요.</p>}
     <form className="game-filters review-insight-filters" onSubmit={event => event.preventDefault()}>
       <label>공식 장르
         <select value={genre} onChange={event => change("genre", event.target.value)} disabled={games.loading || !games.data?.games.length}>
@@ -500,7 +518,8 @@ export function ReviewInsightsPage() {
         </select>
       </label>
       <label>리뷰 분석 기간
-        <select value={days} onChange={event => change("days", event.target.value)}>
+        <select value={invalidDays ? "" : days} onChange={event => change("days", event.target.value)}>
+          {invalidDays && <option value="">7일 또는 30일 선택</option>}
           <option value="7">최근 7일</option><option value="30">최근 30일</option>
         </select>
       </label>
@@ -522,6 +541,7 @@ export function ReviewInsightsPage() {
       <button className="back-button" onClick={games.retry}>목록 다시 확인</button>
     </EmptyState>}
     {appParam && !appId && <p role="alert">유효한 Steam 앱 ID를 선택해 주세요.</p>}
+    {invalidDays && <p role="alert">리뷰 분석은 7일 또는 30일을 지원합니다. 기간을 선택하면 해당 범위를 조회합니다.</p>}
     {invalidSnapshot && <p role="alert">분석 묶음 주소가 올바르지 않습니다. <button onClick={latest}>최신 분석 자료 보기</button></p>}
     {canQueryView && <>
       <StatePanel loading={view.loading} />

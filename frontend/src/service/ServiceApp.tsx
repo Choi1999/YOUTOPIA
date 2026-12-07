@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BrowserRouter,
   Link,
@@ -26,6 +26,8 @@ import { GameAnalysisPage } from "./GameAnalysisPages";
 import { ReviewInsightsPage } from "./ReviewInsightsPage";
 import { MarketInsightsPage } from "./MarketInsightsPage";
 import { RouteScroll } from "./RouteScroll";
+import { navigationState } from "./insightNavigation";
+import "./LoginRealmGate.css";
 function loginDestination(kind: Identity["kind"], from: unknown) {
   const home = kind === "ADMIN" ? "/admin" : "/dashboard";
   if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//") || /[\\\u0000-\u0020\u007f]/.test(from)) return home;
@@ -49,13 +51,88 @@ function Login({
   const session = useSession(),
     navigate = useNavigate(),
     location = useLocation();
+  const target = admin ? "ADMIN" : "USER";
+  const opposite = !signup && session.status === "authenticated" && session.identity !== null && session.identity.kind !== target;
+  const [gateKind, setGateKind] = useState<Identity["kind"] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState(false);
+  const pending = useRef(false), operation = useRef(0), formOpened = useRef(false);
+  useEffect(() => () => { ++operation.current; }, []);
   useEffect(() => {
-    if (session.status === "authenticated" && session.identity) {
+    if (opposite && session.identity) {
+      setGateKind(session.identity.kind);
+      return;
+    }
+    if (session.status === "guest" && !busy) {
+      setGateKind(null); setFailure(false);
+    }
+    if (session.status === "authenticated" && session.identity && !busy) {
       navigate(loginDestination(session.identity.kind, location.state?.from), {
         replace: true,
+        state: navigationState(location.state?.loginReturnState),
       });
     }
-  }, [session.status, session.identity?.id, session.identity?.kind, location.state, navigate]);
+  }, [opposite, busy, session.status, session.identity?.id, session.identity?.kind, location.state, navigate]);
+  async function switchRealm() {
+    if (pending.current || !opposite || !session.identity) return;
+    pending.current = true;
+    const request = ++operation.current;
+    setGateKind(session.identity.kind);
+    setBusy(true); setFailure(false);
+    try {
+      await session.logout();
+    } catch {
+      if (request !== operation.current) return;
+      setFailure(true);
+      // A failed logout response is ambiguous; confirm cookies before showing a form.
+      await session.refresh();
+    } finally {
+      if (request === operation.current) {
+        pending.current = false; setBusy(false);
+      }
+    }
+  }
+  async function recheck() {
+    if (pending.current) return;
+    pending.current = true;
+    const request = ++operation.current;
+    setBusy(true);
+    try { await session.refresh(); }
+    finally {
+      if (request === operation.current) {
+        pending.current = false; setBusy(false);
+      }
+    }
+  }
+  const showGate = busy || opposite || (gateKind !== null && session.status !== "guest");
+  if (showGate) {
+    const currentKind = session.identity?.kind ?? gateKind;
+    return <main className="realm-gate">
+      <section className="realm-gate-card" aria-labelledby="realm-login-title" aria-busy={busy}>
+        <h1 id="realm-login-title">{admin ? "관리자 로그인으로 전환" : "일반 회원 로그인으로 전환"}</h1>
+        <p>현재 {currentKind === "ADMIN" ? "관리자" : "일반 회원"} 계정으로 로그인되어 있습니다.</p>
+        <p>기존 세션을 종료한 뒤 새 계정 정보를 입력해 주세요.</p>
+        {(failure || session.status === "unavailable") && <p role="alert">로그아웃 또는 세션 확인을 완료하지 못했습니다. 세션을 다시 확인해 주세요.</p>}
+        {busy && <p role="status">로그아웃과 세션 상태를 확인하고 있습니다.</p>}
+        <div className="realm-gate-actions"><button type="button" disabled={busy || !opposite} onClick={() => { void switchRealm(); }}>
+          {admin ? "로그아웃 후 관리자 로그인" : "로그아웃 후 일반 회원 로그인"}
+        </button>
+        {(failure || session.status === "unavailable") && <button type="button" disabled={busy} onClick={() => { void recheck(); }}>세션 다시 확인</button>}
+        <button type="button" disabled={busy} onClick={() => { navigate(currentKind === "ADMIN" ? "/admin" : "/dashboard", { replace: true }); }}>현재 계정으로 계속하기</button></div>
+        <Link to="/games">로그인 없이 게임 목록 보기</Link>
+      </section>
+    </main>;
+  }
+  if (session.status === "authenticated" || session.status === "checking" && !formOpened.current) return <StatePanel loading />;
+  if (session.status === "unavailable" && !formOpened.current) return <main className="realm-gate">
+    <section className="realm-gate-card" aria-labelledby="session-check-title">
+      <h1 id="session-check-title">로그인 상태 확인</h1>
+      <p role="alert">로그인 상태를 확인하지 못했습니다. 서버 연결을 확인한 뒤 다시 시도해 주세요.</p>
+      <div className="realm-gate-actions"><button type="button" onClick={() => { void session.refresh(); }}>세션 다시 확인</button></div>
+      <Link to="/games">로그인 없이 게임 목록 보기</Link>
+    </section>
+  </main>;
+  formOpened.current = true;
   return (
     <>
       <LoginPage key={admin ? "admin" : signup ? "signup" : "user"} service admin={admin} signup={signup} />
@@ -75,12 +152,12 @@ function Guard() {
   if (session.status === "checking") return <StatePanel loading />;
   if (session.status === "unavailable")
     return (
-      <StatePanel
+      <><StatePanel
         error={new ApiError(503, "SERVICE_UNAVAILABLE")}
         retry={() => {
           void session.refresh();
         }}
-      />
+      /><p><Link to="/games">게임 목록으로 돌아가기</Link></p></>
     );
   if (session.status === "guest")
     return (
@@ -106,12 +183,12 @@ function AdminGuard() {
   if (session.status === "guest") return <Navigate to="/admin/login" replace state={{from:location.pathname+location.search}} />;
   if (session.status === "unavailable")
     return (
-      <StatePanel
+      <><StatePanel
         error={new ApiError(503, "SERVICE_UNAVAILABLE")}
         retry={() => {
           void session.refresh();
         }}
-      />
+      /><p><Link to="/games">게임 목록으로 돌아가기</Link></p></>
     );
   if (session.identity?.kind !== "ADMIN")
     return (
@@ -131,9 +208,9 @@ export function ServiceApp() {
           <UserActivity />
           <RouteScroll />
           <Routes>
-            <Route path="/login" element={<Login />} />
-            <Route path="/signup" element={<Login signup />} />
-            <Route path="/admin/login" element={<Login admin />} />
+            <Route path="/login" element={<Login key="user" />} />
+            <Route path="/signup" element={<Login key="signup" signup />} />
+            <Route path="/admin/login" element={<Login key="admin" admin />} />
               <Route element={<PublicShell />}>
                 <Route index element={<Navigate to="/dashboard" replace />} />
                 <Route path="/dashboard" element={<GameListPage dashboard />} />

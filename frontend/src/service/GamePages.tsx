@@ -15,6 +15,7 @@ import { InsightMetricGrid } from "../features/project-insights/InsightMetricGri
 import { serviceApi, errorText, type Listing } from "./api";
 import { usePageView, useInteractionEvents } from "./Activity";
 import { useSession } from "./SessionProvider";
+import { reviewHref } from "./insightNavigation";
 import {
   Frame,
   StatePanel,
@@ -524,7 +525,7 @@ export function GameDetailPage() {
           />
           <GameAnalysisLinks gameId={gameId} days={periodDays(new URLSearchParams(location.search))} />
           <ReviewActivityPanel appId={data.game.steamAppId} days={periodDays(new URLSearchParams(location.search))} />
-          <section className="trend-chart-panel"><h2>리뷰 인사이트</h2><p>공개된 분석 자료가 있으면 세부 평가 집계와 원문 발췌를 확인할 수 있습니다. 분석 자료가 없는 게임은 준비 상태를 표시합니다.</p><Link className="back-button" to={"/review-insights?"+new URLSearchParams({appId:String(data.game.steamAppId),days:String(periodDays(new URLSearchParams(location.search)))})}>이 게임의 리뷰 인사이트 보기</Link></section>
+          <section className="trend-chart-panel"><h2>리뷰 인사이트</h2><p>공개된 분석 자료가 있으면 세부 평가 집계와 원문 발췌를 확인할 수 있습니다. 분석 자료가 없는 게임은 준비 상태를 표시합니다.</p><Link className="back-button" state={location.state} to={reviewHref(data.game.steamAppId, periodDays(new URLSearchParams(location.search)), location.state)}>이 게임의 리뷰 인사이트 보기</Link></section>
           <GamePublications gameId={gameId} />
           <Unavailable
             title="관련 이벤트"
@@ -603,10 +604,12 @@ export function SteamGamePage() {
           resource.retry();
         }}
       />
-      {context.data && <ReviewActivityPanel appId={context.data.game.steamAppId} days={days} />}
+      {context.data && <>
+        <GameAnalysisLinks gameId={gameId} days={days} />
+        <ReviewActivityPanel appId={context.data.game.steamAppId} days={days} />
+      </>}
       {resource.data && (
         <>
-          <GameAnalysisLinks gameId={gameId} days={days} />
           {context.data && <SteamObservationSummary game={context.data.game} />}
           <p className="chart-caption">
             마지막 관측 {time(resource.data.lastObservedAt)} · 신선도{" "}
@@ -621,13 +624,13 @@ export function SteamGamePage() {
               value: p.playerCount,
             }))}
           />
-          <section className="trend-chart-panel"><h2>Steam 리뷰 분석</h2><p>{context.data?.game.reviewAvailability === "AVAILABLE"
-            ? "공개된 분석 묶음이 있습니다. 선택 기간의 항목별 모델 예측, 분모와 원문 발췌는 리뷰 인사이트에서 확인할 수 있습니다."
-            : "공개 리뷰 분석 자료의 준비 상태를 리뷰 인사이트에서 확인할 수 있습니다. CCU 관측이 있다는 사실만으로 리뷰 분석을 제공하지는 않습니다."}</p>
-            <Link className="back-button" to={"/review-insights?"+new URLSearchParams({appId:String(context.data?.game.steamAppId??gameId.slice(6)),days:String(days)})}>Steam 리뷰 인사이트 보기</Link>
-          </section>
         </>
       )}
+      {context.data && <section className="trend-chart-panel"><h2>Steam 리뷰 분석</h2><p>{context.data.game.reviewAvailability === "AVAILABLE"
+        ? "공개된 분석 묶음이 있습니다. 선택 기간의 항목별 모델 예측, 분모와 원문 발췌는 리뷰 인사이트에서 확인할 수 있습니다."
+        : "공개 리뷰 분석 자료의 준비 상태를 리뷰 인사이트에서 확인할 수 있습니다. CCU 관측이 있다는 사실만으로 리뷰 분석을 제공하지는 않습니다."}</p>
+        <Link className="back-button" state={location.state} to={reviewHref(context.data.game.steamAppId, days, location.state)}>Steam 리뷰 인사이트 보기</Link>
+      </section>}
     </Frame>
   );
 }

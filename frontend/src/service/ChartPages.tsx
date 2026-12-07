@@ -578,7 +578,7 @@ function NativeYoutubePage() {
     <Link className="back-button" to={returnTo} state={location.state?.publicationReturnState}>← 게시 영상 목록</Link>
     <p className="chart-caption"><Link to="/games">게임 목록에서 게임을 선택해 일별 게시 영상 확인 →</Link></p>
     {!params.has("videoId") && !applied && <EmptyState title="영상 관측 · 데이터 없음" message="게임의 게시 영상 목록에서 영상을 선택하거나 아래 도구에 영상 ID를 입력해 주세요. 영상 선택 전에는 통계 관측을 요청하지 않습니다." />}
-    <details open={Boolean(applied)}><summary>보조 도구 · 영상별 통계 관측</summary>
+    <details open={params.has("videoId")}><summary>보조 도구 · 영상별 통계 관측</summary>
       <form className="game-filters" onSubmit={submit}>
         <label>영상 ID<input aria-label="YouTube 영상 ID" value={id} onChange={event => setId(event.target.value)} pattern="[A-Za-z0-9_-]{11}" minLength={11} maxLength={11} required /></label>
         <label>관측 기간<select value={days} onChange={event => {

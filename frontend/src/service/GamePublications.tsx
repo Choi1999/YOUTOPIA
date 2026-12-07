@@ -19,11 +19,15 @@ export function GamePublications({ gameId, trackView = false }: { gameId: string
   if (date) params.set("date", date);
   const resource = useResource(gameId + ":" + params, signal => serviceApi.publications(gameId, params, signal));
   const data = resource.data, videos = data?.videos;
-  const scopeMismatch = Boolean(data && ["AVAILABLE", "EMPTY"].includes(data.dataStatus) && scope === "period" && data.videoScope !== "period");
+  const expectedAppId = /^steam:([1-9][0-9]{0,9})$/.exec(gameId)?.[1];
+  const responseMismatch = Boolean(data && (data.appId !== Number(expectedAppId) || data.days !== days));
+  const scopeMismatch = Boolean(data && ["AVAILABLE", "EMPTY"].includes(data.dataStatus)
+    && (scope === "period" ? data.videoScope !== "period" : data.videoScope === "period"));
   const missingVideoPage = Boolean(data?.dataStatus === "AVAILABLE" && !videos);
+  const invalidResponse = responseMismatch || scopeMismatch || missingVideoPage;
   const interaction = useInteractionEvents();
   const pendingPeriod = useRef<{ from: number; to: number } | null>(null);
-  const ready = Boolean(data && !scopeMismatch && !missingVideoPage && ["AVAILABLE", "EMPTY"].includes(data.dataStatus));
+  const ready = Boolean(data && !invalidResponse && ["AVAILABLE", "EMPTY"].includes(data.dataStatus));
   usePageView("analysis.youtube", trackView && ready, data?.appId, "YOUTUBE");
   useEffect(() => {
     const change = pendingPeriod.current;
@@ -50,9 +54,9 @@ export function GamePublications({ gameId, trackView = false }: { gameId: string
       }}><option value="7">최근 7일</option><option value="30">최근 30일</option></select></label>
       <label>게시 영상 범위<select value={scope} onChange={e => select({ videoScope: e.target.value, videoDate: null, videoPage: null })}><option value="date">선택 날짜</option><option value="period">선택 기간 전체</option></select></label>
     </div>
-    <StatePanel loading={resource.loading} error={resource.error || (scopeMismatch || missingVideoPage ? new ApiError(0, "INVALID_RESPONSE") : undefined)} retry={resource.retry} />
-    {data && !scopeMismatch && !missingVideoPage && <YoutubeObservationSummary data={data} days={days} />}
-    {data && !["AVAILABLE", "EMPTY"].includes(data.dataStatus) && <div><p role="status">게시 영상 상태 미확인 · {data.dataStatus === "PENDING_CONTRACT" ? "게임-검색어-검색 결과의 승인된 조회 연결 준비가 필요합니다." : "조회 권한과 연결 상태 확인이 필요합니다."} 영상 0개를 뜻하지 않습니다.</p><button onClick={resource.retry}>게시 영상 다시 확인</button></div>}
+    <StatePanel loading={resource.loading} error={resource.error || (invalidResponse ? new ApiError(0, "INVALID_RESPONSE") : undefined)} retry={resource.retry} />
+    {data && !invalidResponse && <YoutubeObservationSummary data={data} days={days} />}
+    {data && !invalidResponse && !["AVAILABLE", "EMPTY"].includes(data.dataStatus) && <div><p role="status">게시 영상 상태 미확인 · {data.dataStatus === "PENDING_CONTRACT" ? "게임-검색어-검색 결과의 승인된 조회 연결 준비가 필요합니다." : "조회 권한과 연결 상태 확인이 필요합니다."} 영상 0개를 뜻하지 않습니다.</p><button onClick={resource.retry}>게시 영상 다시 확인</button></div>}
     {data && videos && ready && <>
       <p className="chart-caption">기준 {time(data.asOf)} · 전체 연결 이력 중 게시 시각 누락 {number(data.missingPublishedAt)}개(날짜 집계 제외) · 수집 범위 완전성 미확인</p>
       {data.points.length > 0 ? <div className="publication-days" role="group" aria-label="게시일별 영상 수 차트">

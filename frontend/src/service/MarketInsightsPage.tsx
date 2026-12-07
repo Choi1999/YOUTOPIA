@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ApiError, errorText } from "./api";
 import { EmptyState, Frame, number, StatePanel, time, useResource } from "./components";
 import { useSession } from "./SessionProvider";
+import { listNavigationState, marketNavigationState, navigationState } from "./insightNavigation";
 import {
   marketInsightsApi,
   marketNumber,
@@ -51,6 +52,7 @@ const changedContext = (error: unknown) =>
   error instanceof ApiError && error.code !== "CHAT_REQUEST_IN_PROGRESS" &&
   (error.code === "MARKET_CONTEXT_CHANGED" || error.status === 409 || error.status === 404);
 export function marketError(error: unknown) {
+  if (error instanceof ApiError && error.code === "MARKET_BENCHMARK_NOT_FOUND") return "선택한 게임은 이 고정 집계의 비교 게임군에 없습니다. 같은 집계의 게임군 전체를 확인해 주세요.";
   if (changedContext(error)) return "선택한 집계 또는 질문의 자료가 달라졌습니다. 자료를 다시 선택해 주세요.";
   if (error instanceof ApiError && error.code === "INVALID_RESPONSE") return "서버 응답의 범위·수치·근거 연결을 확인할 수 없어 표시하지 않습니다.";
   if (error instanceof ApiError && error.code === "MARKET_FACTS_NOT_READY") return "질문에 필요한 실제 통계가 준비되지 않았습니다.";
@@ -110,6 +112,7 @@ function Points({ title, points, answer }: { title: string; points: MarketPoint[
   </section> : null;
 }
 function MarketChat({ view }: { view: MarketView }) {
+  const location = useLocation();
   const session = useSession();
   const admin = session.status === "authenticated" && session.identity?.kind === "ADMIN";
   const hasStatistics = view.state === "READY" && view.metrics.some(metric => metric.id === "ccu.meanTotal" && metric.state === "AVAILABLE" && metric.value !== null);
@@ -206,7 +209,7 @@ function MarketChat({ view }: { view: MarketView }) {
     <p>선택한 집계와 비교 게임의 실제 수치로 관측·해석·검토할 방향을 설명합니다. 시장 통계 질문에는 리뷰 원문이 없어도 답할 수 있습니다.</p>
     <p className="chart-caption">자료 준비는 무료입니다. 준비된 범위를 확인한 다음 유료 답변을 직접 요청합니다. 계산된 수치는 서버 자료로 표시하고, 모델이 새로운 통계나 원인을 만들어 채우지 않습니다.</p>
     {!hasStatistics && <EmptyState title="질문 근거 데이터 없음" message="선택한 범위에 답변의 근거로 사용할 시장 통계가 없습니다. 다른 태그·집계 조건을 선택해 주세요. 자료 준비와 유료 답변은 요청하지 않습니다." />}
-    {!admin ? <p role="status">질문은 관리자 시연 계정에서 이용할 수 있습니다. <Link to="/admin/login" state={{ from: "/market-insights?" + new URLSearchParams({ profile: view.profile, tagId: String(view.tagId), runId: view.runId, ...(view.selectedAppId ? { appId: String(view.selectedAppId) } : {}) }) }}>관리자 로그인</Link></p> : hasStatistics ? <>
+    {!admin ? <p role="status">질문은 관리자 시연 계정에서 이용할 수 있습니다. <Link to="/admin/login" state={{ from: "/market-insights?" + new URLSearchParams({ profile: view.profile, tagId: String(view.tagId), runId: view.runId, ...(view.selectedAppId ? { appId: String(view.selectedAppId) } : {}) }), loginReturnState: navigationState(location.state) }}>관리자 로그인</Link></p> : hasStatistics ? <>
       <p role="status">{status.loading ? "유료 호출 상태 확인 중 · 무료 자료 준비는 이용할 수 있습니다." : status.error ? marketError(status.error) : status.data?.message ?? "유료 호출 상태 미확인"}</p>
       <button className="back-button" disabled={status.loading || busy !== null} onClick={status.retry}>호출 상태 다시 확인</button>
     </> : null}
@@ -256,7 +259,9 @@ function MarketChat({ view }: { view: MarketView }) {
   </section>;
 }
 function MarketDetails({ view }: { view: MarketView }) {
+  const location = useLocation();
   const session = useSession();
+  const supportedPeriod = view.windowDays === 7 || view.windowDays === 30;
   const ownerKey = [session.status, session.identity?.id, session.identity?.authVersion, session.identity?.adminGeneration, session.generation].join(":");
   return <>
     <section className="trend-chart-panel">
@@ -290,7 +295,9 @@ function MarketDetails({ view }: { view: MarketView }) {
               return metric ? metricValue(metric) : "미제공";
             };
             return <tr key={game.appId}>
-              <th scope="row"><Link to={"/games/steam:" + game.appId}>{game.gameName}</Link>{view.selectedAppId === game.appId && <span> · 선택 게임</span>}</th>
+              <th scope="row">{supportedPeriod
+                ? <Link to={"/games/steam:" + game.appId + "?days=" + view.windowDays} state={marketNavigationState(location.state, view, game.appId)}>{game.gameName}</Link>
+                : <>{game.gameName}<br />{[7, 30].map(days => <span key={days}><Link to={"/games/steam:" + game.appId + "?days=" + days} state={marketNavigationState(location.state, view, game.appId)}>{days}일 게임 관측</Link>{" "}</span>)}</>}{view.selectedAppId === game.appId && <span> · 선택 게임</span>}</th>
               <td>{value("game.mean")}</td>
               <td>{value("game.sharePercent")}</td>
               <td>{value("game.cumulativePercentile")}</td>
@@ -302,8 +309,11 @@ function MarketDetails({ view }: { view: MarketView }) {
       {view.selectedGame && <>
         <h3>{view.selectedGame.gameName} · 선택 게임 통계</h3>
         <Metrics metrics={view.selectedGame.metrics} label="선택한 비교 게임의 실제 통계" />
-        <Link to={"/review-insights?appId=" + view.selectedGame.appId + "&days=" + (view.windowDays === 7 ? 7 : 30)}>이 게임의 별도 리뷰 분석 확인</Link>
+        {supportedPeriod
+          ? <Link to={"/review-insights?appId=" + view.selectedGame.appId + "&days=" + view.windowDays} state={marketNavigationState(location.state, view, view.selectedGame.appId)}>이 게임의 별도 리뷰 분석 확인</Link>
+          : <div className="game-pagination">{[7, 30].map(days => <Link key={days} to={"/review-insights?appId=" + view.selectedGame!.appId + "&days=" + days} state={marketNavigationState(location.state, view, view.selectedGame!.appId)}>{days}일 리뷰 분석 확인</Link>)}</div>}
       </>}
+      <p className="chart-caption">게임 관측과 리뷰 분석은 7일·30일 자료를 제공합니다.{!supportedPeriod && " 이 " + view.windowDays + "일 고정 집계와 제공 기간이 다릅니다."} 리뷰는 별도의 분석 묶음이므로 기간 길이가 같아도 시작·종료 시각이 같다는 뜻은 아닙니다.</p>
     </section>
     <MarketChat key={ownerKey + ":" + view.contextDigest} view={view} />
     <section className="trend-chart-panel">
@@ -324,6 +334,8 @@ function MarketDetails({ view }: { view: MarketView }) {
   </>;
 }
 export function MarketInsightsPage() {
+  const location = useLocation();
+  const routeState = navigationState(location.state);
   const [params, setParams] = useSearchParams();
   const catalog = useResource("market-scopes", signal => marketInsightsApi.scopes(signal));
   const scopes = catalog.data?.scopes ?? [];
@@ -357,19 +369,30 @@ export function MarketInsightsPage() {
     signal => canQueryView ? marketInsightsApi.view(selection, signal) : Promise.resolve(null));
   function changeScope(nextProfile: string, nextTag: string) {
     const next = new URLSearchParams({ profile: nextProfile, tagId: nextTag });
-    setParams(next);
+    setParams(next, { state: listNavigationState(routeState) });
   }
   function latest() {
     const next = new URLSearchParams(params);
     next.delete("runId");
-    next.delete("appId");
-    setParams(next);
+    setParams(next, { state: routeState });
     catalog.retry();
     view.retry();
+  }
+  function wholeRun() {
+    const next = new URLSearchParams(params);
+    next.set("profile", profile);
+    next.set("tagId", String(tagId));
+    if (requestedRun) next.set("runId", requestedRun);
+    next.delete("appId");
+    setParams(next, { state: routeState });
   }
   const profiles = [...new Set(scopes.map(scope => scope.profile))];
   return <Frame title="태그 시장 분석">
     <p>Steam 태그를 기준으로 관측된 게임군의 활동 규모·분포·편중·변화를 비교합니다. 저장된 집계 결과를 읽으며 화면에서 원천 전체 이력을 재계산하지 않습니다.</p>
+    <nav className="game-pagination" aria-label="관련 분석 자료">
+      <Link to={routeState.returnTo ?? "/games"} state={listNavigationState(routeState)}>게임 목록으로</Link>
+      <Link to="/review-insights" state={listNavigationState(routeState)}>리뷰 분석 게임 선택</Link>
+    </nav>
     <form className="game-filters review-insight-filters" onSubmit={event => event.preventDefault()}>
       <label>집계 조건
         <select value={profile} disabled={catalog.loading || !scopes.length} onChange={event => {
@@ -397,7 +420,7 @@ export function MarketInsightsPage() {
           if (view.data) next.set("runId", view.data.runId);
           if (event.target.value) next.set("appId", event.target.value);
           else next.delete("appId");
-          setParams(next);
+          setParams(next, { state: routeState });
         }}>
           <option value="">이번 포함 게임군 전체 보기</option>
           {selectedApp && !view.data?.benchmarks.some(game => game.appId === selectedApp) && <option value={selectedApp}>선택한 게임</option>}
@@ -413,7 +436,7 @@ export function MarketInsightsPage() {
         next.set("profile", profile);
         next.set("tagId", String(tagId));
         next.set("runId", runInput);
-        setParams(next);
+        setParams(next, { state: routeState });
       }
     }}>
       <label>고정 실행 ID
@@ -431,13 +454,15 @@ export function MarketInsightsPage() {
         <p>{catalog.data.message}</p>
         <button className="back-button" onClick={catalog.retry}>목록 다시 확인</button>
       </section>)}
-    {invalidParameters && (profileParam || tagParam || params.has("runId") || appRaw) && <p role="alert">태그·집계 조건·실행 ID·비교 게임 주소를 확인해 주세요. <button onClick={() => setParams(new URLSearchParams())}>현재 게시 목록에서 다시 선택</button></p>}
+    {invalidParameters && (profileParam || tagParam || params.has("runId") || appRaw) && <p role="alert">태그·집계 조건·실행 ID·비교 게임 주소를 확인해 주세요. <button onClick={() => setParams(new URLSearchParams(), { state: listNavigationState(routeState) })}>현재 게시 목록에서 다시 선택</button></p>}
     {canQueryView && <>
       <StatePanel loading={view.loading} />
       {view.error && <section className="trend-chart-panel" role="alert">
         <h2>태그 시장 통계를 불러오지 못했습니다.</h2>
         <p>{marketError(view.error)}</p>
-        <button className="back-button" onClick={changedContext(view.error) ? latest : view.retry}>{changedContext(view.error) ? "현재 게시 자료 다시 선택" : "자료 다시 확인"}</button>
+        {view.error instanceof ApiError && view.error.code === "MARKET_BENCHMARK_NOT_FOUND"
+          ? <button className="back-button" onClick={wholeRun}>이 고정 집계의 게임군 전체 보기</button>
+          : <button className="back-button" onClick={changedContext(view.error) ? latest : view.retry}>{changedContext(view.error) ? "현재 게시 자료 다시 선택" : "자료 다시 확인"}</button>}
       </section>}
       {view.data && <MarketDetails view={view.data} />}
     </>}
