@@ -1,0 +1,11 @@
+[Unit]
+Description=Check YOUTOPIA domain renewal separately from the IP certificate
+
+[Timer]
+OnCalendar=*-*-* 02,08,14,20:00:00
+RandomizedDelaySec=20m
+Persistent=true
+Unit=youtopia-domain-renew.service
+
+[Install]
+WantedBy=timers.target

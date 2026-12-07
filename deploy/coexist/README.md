@@ -14,6 +14,9 @@ SSH 실패 때문에 키 재생성이나 환경 재게시를 반복하지 않는
 [IP-HTTPS.md](IP-HTTPS.md), Windows→root 조회/변경·복구 검토 순서는
 [SERVER-REVIEW.md](SERVER-REVIEW.md)를 따른다.
 
+Cloudflare 도메인을 추가할 때는 [DOMAIN-HTTPS.md](DOMAIN-HTTPS.md)를 따른다.
+별도 도메인 인증서와 vhost를 준비하고, 기존 IP 접속·인증서·갱신 설정을 유지한다.
+
 ## 현재 Redis 계약
 
 `compose.yaml`이 배포 이미지의 단일 기준이다. 테스트 fixture와 ACL/메모리
