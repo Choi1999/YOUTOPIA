@@ -88,6 +88,12 @@ requests and does not exercise production DBs, models or paid providers.
 The runner owns a temporary loopback preview on port 4194 and refuses an existing
 listener. Results and screenshots are written under `frontend/test-results/`.
 
+게임별 최근 리뷰량은 별도 합성 HTTP 브라우저 검사로 확인한다. 모델 분석 자료가 없는 두 게임의 건수, 7일·30일 변경, 부분 수집·미수집·확정 0건 구분을 데스크톱·모바일에서 검사한다. 외부 원천·생성 API는 호출하지 않는다. 이 검사는 포트 4196의 임시 루프백 preview를 사용하며 운영 연결 검증이 아니다.
+
+```sh
+(cd frontend && pnpm build && pnpm exec playwright test --config=playwright.review-activity.config.ts)
+```
+
 The database integration suite performs real restricted-role queries,
 transactions, RLS/negative privilege checks and a backup/restore of synthetic
 data. It does not establish production DDL equivalence, real source quality,

@@ -32,6 +32,7 @@ public class SecurityConfiguration {
                 // Approved public observations only. Personal/admin routes and unknown writes stay protected.
                 .requestMatchers(HttpMethod.GET, "/api/v1/games", "/api/v1/games/*", "/api/v1/games/*/youtube-publications",
                     "/api/v1/review-insights/games", "/api/v1/review-insights/games/*",
+                    "/api/v1/review-activity/games/*",
                     "/api/v1/market-insights", "/api/v1/market-insights/scopes",
                     "/api/v1/charts/steam/ranking-periods", "/api/v1/charts/steam/rankings",
                     "/api/v1/charts/steam/ccu", "/api/v1/charts/steam/app-types",

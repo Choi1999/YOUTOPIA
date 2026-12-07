@@ -2,11 +2,13 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ServiceApp } from "./ServiceApp";
 import { ApiError, serviceApi, type Publications } from "./api";
+import { reviewActivityApi } from "./reviewActivityApi";
 import { trackingLabel,metric } from "./components";
 const empty={availability:"EMPTY",value:null,observedAt:null};
 const detail={game:{gameId:"steam:570",steamAppId:570,name:"Synthetic <Arena>",developers:{availability:"EMPTY",value:[]},releaseAt:{availability:"UNAVAILABLE",value:null},steamConnection:"UNAVAILABLE",youtubeConnection:"PENDING_CONTRACT",currentCcu:{availability:"AVAILABLE",value:0,observedAt:"2026-09-30T00:00:00Z"},peak24h:empty,newYoutubeVideos:{availability:"PENDING_CONTRACT",value:null,observedAt:null},freshness:"UNASSESSED"},asOf:"2026-11-02T00:00:00Z",steamPreview:{appId:570,days:30,dataStatus:"EMPTY",freshnessStatus:"UNASSESSED",lastObservedAt:null,points:[]},youtubePreviewAvailability:"UNAVAILABLE"};
 const publications:Publications={appId:570,days:30,asOf:detail.asOf,timezone:"Asia/Seoul",dataStatus:"AVAILABLE",coverage:"UNASSESSED",missingPublishedAt:1,selectedDate:"2026-11-02",points:[{date:"2026-11-01",observedVideos:1,inProgress:false},{date:"2026-11-02",observedVideos:1,inProgress:true}],videos:{content:[{videoId:"abcdefghijk",title:"<img src=x onerror=alert(1)>",publishedAt:"2026-11-02T00:00:00Z",firstObservedAt:"2026-11-02T00:01:00Z"}],page:{number:0,size:20,totalElements:1,hasNext:false}}};
 beforeEach(()=>{
+ vi.spyOn(reviewActivityApi,"view").mockImplementation(async(appId,days)=>({state:"NOT_CONFIGURED",appId,days,asOf:detail.asOf,lastCollectedAt:null,timeBasis:"REVIEW_CREATED_AT",timezone:"Asia/Seoul",periods:[],daily:[],limitations:[]}));
  vi.stubEnv("VITE_PRODUCT_EVENTS_ENABLED","false");vi.spyOn(serviceApi,"me").mockRejectedValue(new ApiError(401,"AUTHENTICATION_REQUIRED"));
  vi.spyOn(serviceApi,"detail").mockResolvedValue(detail);vi.spyOn(serviceApi,"publications").mockResolvedValue(publications);
  vi.spyOn(serviceApi,"games").mockResolvedValue({content:[],page:{number:0,size:20,totalElements:0,totalPages:0},asOf:detail.asOf,dataStatus:"EMPTY",freshness:"UNASSESSED"});

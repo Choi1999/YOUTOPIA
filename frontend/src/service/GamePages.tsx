@@ -7,6 +7,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { GamePublications } from "./GamePublications";
+import { ReviewActivityPanel } from "./ReviewActivityPanel";
 import { GameAnalysisLinks } from "./GameAnalysisPages";
 import { periodDays, periodSearch } from "./queryState";
 import { GameAvailabilityBadges, SteamObservationSummary } from "./ObservationSummary";
@@ -522,6 +523,7 @@ export function GameDetailPage() {
             }))}
           />
           <GameAnalysisLinks gameId={gameId} days={periodDays(new URLSearchParams(location.search))} />
+          <ReviewActivityPanel appId={data.game.steamAppId} days={periodDays(new URLSearchParams(location.search))} />
           <section className="trend-chart-panel"><h2>리뷰 인사이트</h2><p>공개된 분석 자료가 있으면 세부 평가 집계와 원문 발췌를 확인할 수 있습니다. 분석 자료가 없는 게임은 준비 상태를 표시합니다.</p><Link className="back-button" to={"/review-insights?"+new URLSearchParams({appId:String(data.game.steamAppId),days:String(periodDays(new URLSearchParams(location.search)))})}>이 게임의 리뷰 인사이트 보기</Link></section>
           <GamePublications gameId={gameId} />
           <Unavailable
@@ -601,6 +603,7 @@ export function SteamGamePage() {
           resource.retry();
         }}
       />
+      {context.data && <ReviewActivityPanel appId={context.data.game.steamAppId} days={days} />}
       {resource.data && (
         <>
           <GameAnalysisLinks gameId={gameId} days={days} />

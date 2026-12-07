@@ -52,6 +52,8 @@ server:
         same-site: lax
 
 youtopia:
+  review-activity:
+    enabled: ${YOUTOPIA_REVIEW_ACTIVITY_ENABLED:false}
   eda:
     enabled: ${YOUTOPIA_EDA_ENABLED:false}
     chat:

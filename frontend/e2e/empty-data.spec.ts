@@ -46,6 +46,11 @@ async function contracts(page: Page, options: FixtureOptions = {}) {
     if (path === "/api/v1/me/settings") return route.fulfill({ json: { version: 0, values: { theme: "light" } } });
     if (path === "/api/v1/auth/activity" || path === "/api/v1/events") return route.fulfill({ status: 204 });
     if (path === "/api/v1/chat/status") return route.fulfill({ json: { available: false, state: "NOT_CONFIGURED", message: "합성 소개 챗봇 미연결" } });
+    if (path === "/api/v1/review-activity/games/570") return route.fulfill({ json: {
+      state: "NOT_CONFIGURED", appId: 570, days: Number(url.searchParams.get("days")), asOf,
+      lastCollectedAt: null, timeBasis: "REVIEW_CREATED_AT", timezone: "Asia/Seoul",
+      periods: [], daily: [], limitations: ["합성 리뷰 수 지표 미연결"],
+    } });
     if (path === "/api/v1/games" || path === "/api/v1/games/search") {
       if (options.gamesFailure) return route.fulfill({ status: 503, json: { code: "DATA_SOURCE_ERROR", status: 503, traceId: "synthetic-source-error" } });
       return route.fulfill({ json: { content: [], page: { number: Number(url.searchParams.get("page") ?? 0), size: 20, totalElements: 0, totalPages: 0 }, asOf, dataStatus: "EMPTY", freshness: "UNASSESSED" } });
