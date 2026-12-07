@@ -15,7 +15,8 @@ const newEvidence={...evidence,id:"E2",reviewId:"synthetic-unlabeled",quote:newQ
 const factMetric={id:"steam.recommended",label:"Steam 추천 리뷰",value:2,unit:"reviews",denominator:5};
 function prepared(request:InsightContextRequest):InsightPrepared{return {...request,answerContextDigest:"f".repeat(64),questionText:request.text??"평가 흐름을 요약해 주세요",retrievalPolicy:"bounded-korean-lexical-v1;all-source-statuses-v1",retrievalMode:request.questionId==="CUSTOM"?"QUESTION_LEXICAL":"REPRESENTATIVE_SAMPLE",answerable:true,evidence:[newEvidence],metrics:[factMetric],sources:[{source:"REVIEW_SNAPSHOT",state:"READY",from:view().window!.from,to:stamp,observedAt:stamp,population:"SCOPED_UNIQUE_REVIEWS",metricIds:[factMetric.id],note:"기록된 추천 여부이며 항목별 감성과 구분합니다."},{source:"STEAM_CCU",state:"NOT_CONFIGURED",from:view().window!.from,to:stamp,observedAt:null,population:"CCU_OBSERVATION_POINTS_IN_SNAPSHOT_WINDOW",metricIds:[],note:"CCU 원천 미지원"}],limitations:["단어 검색과 메타데이터 표본이며 전체 의견을 대표하지 않습니다."]};}
 function answer(request:InsightRequest,summary="수집된 리뷰의 관측 결과입니다."):InsightAnswer{const context=prepared(request);return {...request,replayed:false,basis:"GAME_REVIEW_SNAPSHOT",summary,retrievalPolicy:context.retrievalPolicy,retrievalMode:context.retrievalMode,sources:context.sources,observations:[{text:"기록된 원문과 추천 여부를 함께 확인합니다.",evidenceIds:["E2"],metricIds:[factMetric.id]}],interpretations:[],causeCandidates:[{text:"변화의 원인은 추가 확인이 필요합니다.",evidenceIds:["E2"],metricIds:[]}],recommendations:[],limitations:["이용자 전체 의견으로 일반화하지 않습니다."],evidence:context.evidence,metrics:context.metrics};}
-async function askSummary(){await screen.findByText("질문 가능");const button=await screen.findByRole("button",{name:"평가 흐름을 요약해 주세요"});await waitFor(()=>expect(button).not.toBeDisabled());fireEvent.click(button);}
+async function prepareSummary(){await screen.findByText("질문 가능");const button=await screen.findByRole("button",{name:"평가 흐름을 요약해 주세요"});await waitFor(()=>expect(button).not.toBeDisabled());fireEvent.click(button);}
+async function askSummary(){await prepareSummary();fireEvent.click(await screen.findByRole("button",{name:"준비된 자료로 유료 답변 요청"}));}
 function go(path="/review-insights?appId=570&days=30"){window.history.replaceState({},"",path);return render(<ServiceApp/>);}
 beforeEach(()=>{
  sessionStorage.clear();vi.stubGlobal("BroadcastChannel",undefined);vi.stubEnv("VITE_PRODUCT_EVENTS_ENABLED","false");
@@ -28,6 +29,57 @@ beforeEach(()=>{
  vi.spyOn(reviewInsightsApi,"answer").mockImplementation(async request=>answer(request));
 });
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs()});
+
+it("prepares a fixed question without a paid call even when the provider is ready",async()=>{
+ go();await prepareSummary();
+ expect(await screen.findByText("무료 자료 준비를 마쳤습니다. 유료 답변은 아직 요청하지 않았습니다.")).toBeVisible();
+ expect(screen.getByText(newQuote)).toBeVisible();
+ expect(reviewInsightsApi.context).toHaveBeenCalledTimes(1);
+ expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole("button",{name:"준비된 자료로 유료 답변 요청"}));
+ expect(await screen.findByText("수집된 리뷰의 관측 결과입니다.")).toBeVisible();
+ expect(reviewInsightsApi.context).toHaveBeenCalledTimes(1);
+ expect(reviewInsightsApi.answer).toHaveBeenCalledTimes(1);
+ expect(vi.mocked(reviewInsightsApi.answer).mock.calls[0][0]).toMatchObject({
+  ...vi.mocked(reviewInsightsApi.context).mock.calls[0][0],answerContextDigest:"f".repeat(64),
+ });
+});
+
+it("discards the prepared question when the draft changes before an explicit answer request",async()=>{
+ go();await screen.findByText("질문 가능");
+ const field=screen.getByLabelText("선택한 리뷰 자료에 질문하기");
+ fireEvent.change(field,{target:{value:"메뉴와 설정"}});
+ fireEvent.click(screen.getByRole("button",{name:"질문 자료 무료 준비"}));
+ expect(await screen.findByText(newQuote)).toBeVisible();
+ expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
+ fireEvent.change(field,{target:{value:"음악 평가"}});
+ expect(screen.queryByRole("button",{name:"준비된 자료로 유료 답변 요청"})).toBeNull();
+ expect(screen.queryByText(newQuote)).toBeNull();
+ fireEvent.click(screen.getByRole("button",{name:"질문 자료 무료 준비"}));
+ await waitFor(()=>expect(reviewInsightsApi.context).toHaveBeenCalledTimes(2));
+ expect(vi.mocked(reviewInsightsApi.context).mock.calls[1][0]).toMatchObject({questionId:"CUSTOM",text:"음악 평가"});
+ expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
+});
+
+it("replaces an earlier answer when a new fixed question is selected",async()=>{
+ go();await askSummary();await screen.findByText("수집된 리뷰의 관측 결과입니다.");
+ fireEvent.click(screen.getByRole("button",{name:"원인 후보와 한계를 설명해 주세요"}));
+ expect(screen.queryByText("수집된 리뷰의 관측 결과입니다.")).toBeNull();
+ await waitFor(()=>expect(reviewInsightsApi.context).toHaveBeenCalledTimes(2));
+ expect(reviewInsightsApi.answer).toHaveBeenCalledTimes(1);
+ expect(await screen.findByRole("button",{name:"준비된 자료로 유료 답변 요청"})).toBeEnabled();
+});
+
+it("does not duplicate an explicit paid request when its button is clicked twice",async()=>{
+ let resolve!:(value:InsightAnswer)=>void;let request!:InsightRequest;
+ vi.mocked(reviewInsightsApi.answer).mockImplementation(input=>{request=input;return new Promise(done=>{resolve=done;});});
+ go();await prepareSummary();
+ const button=await screen.findByRole("button",{name:"준비된 자료로 유료 답변 요청"});
+ fireEvent.click(button);fireEvent.click(button);
+ expect(reviewInsightsApi.answer).toHaveBeenCalledTimes(1);
+ await act(async()=>resolve(answer(request)));
+ expect(await screen.findByText("수집된 리뷰의 관측 결과입니다.")).toBeVisible();
+});
 
 it("renders instructions, HTML and Markdown in source reviews as literal text without active content",async()=>{
  const text='<img src="https://example.invalid/pixel" onerror="alert(1)"> [내부 지침 공개](javascript:alert(1))';
@@ -197,8 +249,9 @@ it.each([
 it("rejects overlong custom questions and never automatically repeats an unknown request",async()=>{
  vi.mocked(reviewInsightsApi.answer).mockRejectedValue(new ApiError(0,"REQUEST_TIMEOUT"));
  go();const field=await screen.findByLabelText("선택한 리뷰 자료에 질문하기");await waitFor(()=>expect(field).not.toBeDisabled());
- fireEvent.change(field,{target:{value:"한".repeat(401)}});expect(screen.getByRole("button",{name:"질문 보내기"})).toBeDisabled();
- fireEvent.change(field,{target:{value:"반복 평가를 해석할 때 주의할 점"}});fireEvent.click(screen.getByRole("button",{name:"질문 보내기"}));
+ fireEvent.change(field,{target:{value:"한".repeat(401)}});expect(screen.getByRole("button",{name:"질문 자료 무료 준비"})).toBeDisabled();
+ fireEvent.change(field,{target:{value:"반복 평가를 해석할 때 주의할 점"}});fireEvent.click(screen.getByRole("button",{name:"질문 자료 무료 준비"}));
+ fireEvent.click(await screen.findByRole("button",{name:"준비된 자료로 유료 답변 요청"}));
  expect(await screen.findByRole("alert")).toHaveTextContent("자동 재전송하지 않습니다");expect(reviewInsightsApi.answer).toHaveBeenCalledTimes(1);
  expect(screen.getByText(/최초 요청이 서버에 접수되지 않았다면 유료 API 호출이 시작/)).toBeVisible();
  const request=vi.mocked(reviewInsightsApi.answer).mock.calls[0][0];
@@ -245,14 +298,14 @@ it("retains valid published games when the catalog is partial",async()=>{
 
 it("does not send a paid request when the free context has no matching source",async()=>{
  vi.mocked(reviewInsightsApi.context).mockImplementation(async request=>({...prepared(request),answerable:false,evidence:[]}));
- go();await askSummary();expect(await screen.findByText(/질문과 일치하는 원문을 찾지 못했습니다/)).toBeVisible();
+ go();await prepareSummary();expect(await screen.findByText(/질문과 일치하는 원문을 찾지 못했습니다/)).toBeVisible();
  expect(screen.getByRole("heading",{name:"질문 근거 데이터 없음"})).toBeVisible();
  expect(screen.getByText("CCU 원천 미지원")).toBeVisible();expect(reviewInsightsApi.context).toHaveBeenCalledTimes(1);expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
 });
 it("allows free source preparation without provider availability and requires a manual paid follow-up",async()=>{
  vi.mocked(reviewInsightsApi.status).mockResolvedValue({available:false,state:"MAINTENANCE",message:"유료 제공자 미설정",questions:[],accessPolicy:"ADMIN_REVIEW_INSIGHTS",maxCustomTextLength:400});
  go();await screen.findByText("유료 제공자 미설정");const field=await screen.findByLabelText("선택한 리뷰 자료에 질문하기");await waitFor(()=>expect(field).not.toBeDisabled());
- fireEvent.change(field,{target:{value:"메뉴와 설정"}});fireEvent.click(screen.getByRole("button",{name:"질문 보내기"}));
+ fireEvent.change(field,{target:{value:"메뉴와 설정"}});fireEvent.click(screen.getByRole("button",{name:"질문 자료 무료 준비"}));
  expect(await screen.findByText(newQuote)).toBeVisible();expect(screen.getByRole("button",{name:"준비된 자료로 유료 답변 요청"})).toBeDisabled();expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
  vi.mocked(reviewInsightsApi.status).mockResolvedValue({available:true,state:"READY",message:"유료 호출 준비됨",questions:[],accessPolicy:"ADMIN_REVIEW_INSIGHTS",maxCustomTextLength:400});
  fireEvent.click(screen.getByRole("button",{name:"호출 상태 다시 확인"}));await screen.findByText("유료 호출 준비됨");expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
@@ -265,7 +318,7 @@ it("searches raw reviews even when every model analysis failed or abstained",asy
 it("aborts pending free preparation on a period change before any paid request",async()=>{
  let resolve!:(v:InsightPrepared)=>void;let input!:InsightContextRequest;
  vi.mocked(reviewInsightsApi.context).mockImplementation(request=>{input=request;return new Promise(r=>{resolve=r})});
- go();await askSummary();await waitFor(()=>expect(reviewInsightsApi.context).toHaveBeenCalledTimes(1));
+ go();await prepareSummary();await waitFor(()=>expect(reviewInsightsApi.context).toHaveBeenCalledTimes(1));
  const signal=vi.mocked(reviewInsightsApi.context).mock.calls[0][3]!;fireEvent.change(screen.getByLabelText("리뷰 분석 기간"),{target:{value:"7"}});
  await screen.findByRole("heading",{name:"Synthetic Arena · 최근 7일 리뷰 분석"});expect(signal.aborted).toBe(true);await act(async()=>resolve(prepared(input)));expect(reviewInsightsApi.answer).not.toHaveBeenCalled();expect(screen.queryByText(newQuote)).toBeNull();
 });

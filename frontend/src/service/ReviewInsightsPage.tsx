@@ -258,7 +258,7 @@ function InsightChat({ view }: { view: ReviewInsightView }) {
       prepared: prior?.prepared,
       request: prior?.request,
     };
-    setTurns(old => [...old.filter(item => item.id !== turn.id), turn].slice(-8));
+    setTurns(old => prior ? old.map(item => item.id === turn.id ? turn : item) : [turn]);
     const isCurrent = () => version === epoch.current && !cancel.signal.aborted;
     const publish = (result: Turn) => {
       if (isCurrent()) setTurns(old => old.map(item => item.id === turn.id ? result : item));
@@ -276,6 +276,12 @@ function InsightChat({ view }: { view: ReviewInsightView }) {
         return;
       }
       const activityAnswer = isActivityAnswer(prepared);
+      if (!prior) {
+        publish({ ...turn, state: "prepared", message: activityAnswer
+          ? "작성 수 자료 준비 완료 · 답변은 아직 요청하지 않았습니다. 준비된 관측 자료로 답변을 확인할 수 있습니다."
+          : "무료 자료 준비를 마쳤습니다. 유료 답변은 아직 요청하지 않았습니다." });
+        return;
+      }
       if (!(activityAnswer ? activityReady.current : paidReady.current)) {
         publish({ ...turn, state: prior?.state === "unknown" ? "unknown" : "prepared", message: activityAnswer
           ? "작성 수의 관측 자료를 준비했습니다. 현재 작성 수 답변 기능을 사용할 수 없습니다. 기능 상태를 확인한 뒤 요청해 주세요."
@@ -311,7 +317,7 @@ function InsightChat({ view }: { view: ReviewInsightView }) {
   return <section className="trend-chart-panel review-chat" aria-labelledby="review-chat-title">
     <h2 id="review-chat-title">리뷰 인사이트 도우미</h2>
     <p>질문마다 같은 게임·기간의 원문을 다시 고르고 기록된 관측 자료를 연결합니다. 원인 후보는 확인된 인과관계가 아닙니다.</p>
-    <p className="chart-caption">먼저 무료로 자료를 준비합니다. 작성 수는 기록된 관측 자료로 설명하며 외부 API를 호출하지 않습니다. 원문 해석은 유료 호출이 가능한 상태일 때 답변을 한 번 요청합니다. 모델이 항목을 예측하지 못한 원문도 검색하며 대화 이력은 전송하지 않습니다.</p>
+    <p className="chart-caption">먼저 무료로 자료를 준비합니다. 작성 수는 기록된 관측 자료로 설명하며 외부 API를 호출하지 않습니다. 원문 해석은 준비된 근거를 확인한 뒤 유료 답변 버튼을 눌러 요청합니다. 모델이 항목을 예측하지 못한 원문도 검색하며 대화 이력은 전송하지 않습니다.</p>
     {!admin ? <p role="status">질문은 관리자 시연 계정에서 이용할 수 있습니다. <Link to="/admin/login" state={{ from: location.pathname + location.search, loginReturnState: navigationState(location.state) }}>관리자 로그인</Link></p> : <>
       <p role="status">{status.loading ? "유료 호출 가능 상태 확인 중 · 무료 자료 준비는 이용할 수 있습니다." : status.error ? insightError(status.error) : status.data?.message ?? "유료 호출 상태 미확인"}</p>
       {(!status.data?.available || status.error) && <button className="back-button" disabled={status.loading || busy} onClick={status.retry}>호출 상태 다시 확인</button>}
@@ -321,10 +327,10 @@ function InsightChat({ view }: { view: ReviewInsightView }) {
     </div>
     <form onSubmit={event => { event.preventDefault(); void ask("CUSTOM", custom.trim()); }}>
       <label htmlFor="review-custom-question">선택한 리뷰 자료에 질문하기</label>
-      <textarea id="review-custom-question" value={custom} onChange={event => setCustom(event.target.value)} rows={3} maxLength={800} disabled={!canPrepare || !rawAvailable || busy || blocked} placeholder="예: 로딩에 관한 원문과 관측 자료로 어떤 점을 확인할 수 있나요?" />
+      <textarea id="review-custom-question" value={custom} onChange={event => { setCustom(event.target.value); setTurns([]); }} rows={3} maxLength={800} disabled={!canPrepare || !rawAvailable || busy || blocked} placeholder="예: 로딩에 관한 원문과 관측 자료로 어떤 점을 확인할 수 있나요?" />
       <div className="review-question-footer">
         <small>{Array.from(custom).length}/400자 · 자료 준비는 무료입니다.</small>
-        <button className="primary-action" disabled={!canPrepare || !rawAvailable || busy || blocked || !custom.trim() || Array.from(custom.trim()).length > 400}>질문 보내기</button>
+        <button className="primary-action" disabled={!canPrepare || !rawAvailable || busy || blocked || !custom.trim() || Array.from(custom.trim()).length > 400}>질문 자료 무료 준비</button>
       </div>
     </form>
     <div className="review-turns" aria-live="polite" aria-busy={busy}>

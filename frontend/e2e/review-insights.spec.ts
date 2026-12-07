@@ -80,6 +80,9 @@ test("synthetic HTTP: official genres, real contract counts and account-bound co
  await expect(page.getByText("질문 가능",{exact:true})).toBeVisible();
  const ask=page.getByRole("button",{name:"평가 흐름을 요약해 주세요",exact:true});
  await expect(ask).toBeEnabled();await ask.click();
+ await expect(page.getByText("무료 자료 준비를 마쳤습니다. 유료 답변은 아직 요청하지 않았습니다.")).toBeVisible();
+ expect(calls.contexts).toHaveLength(1);expect(calls.requests).toHaveLength(0);
+ await page.getByRole("button",{name:"준비된 자료로 유료 답변 요청",exact:true}).click();
  await expect(page.getByText("관측된 리뷰를 요약한 합성 응답입니다.")).toBeVisible();
  await expect(page.getByRole("heading",{name:"원인 후보 · 미확정 가설"})).toBeVisible();
  await expect(page.getByText(freshQuote,{exact:true})).toBeVisible();
@@ -118,6 +121,7 @@ test("synthetic HTTP: late responses cannot survive a game or period change",asy
  await page.goto("/review-insights?appId=570&days=30");
  await expect(page.getByText("질문 가능",{exact:true})).toBeVisible();
  await page.getByRole("button",{name:"평가 흐름을 요약해 주세요",exact:true}).click();
+ await page.getByRole("button",{name:"준비된 자료로 유료 답변 요청",exact:true}).click();
  await expect.poll(()=>calls.requests.length).toBe(1);
  await page.getByRole("combobox",{name:"리뷰 분석 기간"}).selectOption("7");
  await expect(page.getByRole("heading",{name:"Synthetic Arena · 최근 7일 리뷰 분석"})).toBeVisible();
@@ -133,7 +137,7 @@ test("synthetic HTTP: missing configuration and anonymous access expose no inven
  await expect(page.getByRole("heading",{name:"리뷰 분석 자료가 아직 연결되지 않았습니다."}).first()).toBeVisible();
  await expect(page.getByText("리뷰 분석 데이터 없음. 자료가 준비되면 현재 화면에서 다시 확인할 수 있습니다.")).toBeVisible();
  await expect(page.getByRole("table")).toHaveCount(0);
- await expect(page.getByRole("button",{name:"질문 보내기"})).toHaveCount(0);
+ await expect(page.getByRole("button",{name:"질문 자료 무료 준비"})).toHaveCount(0);
  expect(calls.requests).toHaveLength(0);
 });
 
@@ -144,6 +148,7 @@ test("synthetic HTTP: unsafe prose stays text and source links are restricted",a
  await expect(page.locator('a[href^="javascript:"]')).toHaveCount(0);
  await expect(page.getByText("질문 가능",{exact:true})).toBeVisible();
  await page.getByRole("button",{name:"평가 흐름을 요약해 주세요",exact:true}).click();
+ await page.getByRole("button",{name:"준비된 자료로 유료 답변 요청",exact:true}).click();
  await expect(page.getByText("<img src=x onerror=alert('synthetic')>",{exact:true})).toBeVisible();
  await expect(page.locator(".review-answer-summary img")).toHaveCount(0);expect(dialogs).toBe(0);
 });
@@ -152,6 +157,7 @@ test("synthetic HTTP: mismatched answer context is rejected without automatic re
  const calls=await fixtures(page,{tamperAnswer:true});await page.goto("/review-insights?appId=570&days=30");
  await expect(page.getByText("질문 가능",{exact:true})).toBeVisible();
  await page.getByRole("button",{name:"평가 흐름을 요약해 주세요",exact:true}).click();
+ await page.getByRole("button",{name:"준비된 자료로 유료 답변 요청",exact:true}).click();
  await expect(page.getByRole("alert")).toContainText("검증되지 않은 자료는 표시하지 않습니다");
  await expect(page.getByText(/최초 요청이 서버에 접수되지 않았다면 유료 API 호출이 시작/)).toBeVisible();
  await expect(page.getByRole("button",{name:"동일 요청으로 다시 확인"})).toBeEnabled();
@@ -163,7 +169,7 @@ test("synthetic HTTP: mismatched answer context is rejected without automatic re
 test("synthetic HTTP v2: no matching original evidence skips the paid endpoint",async({page})=>{
  const calls=await fixtures(page,{noMatch:true});await page.goto("/review-insights?appId=570&days=30");
  await page.getByLabel("선택한 리뷰 자료에 질문하기").fill("합성 무일치 질문");
- await page.getByRole("button",{name:"질문 보내기",exact:true}).click();
+ await page.getByRole("button",{name:"질문 자료 무료 준비",exact:true}).click();
  await expect.poll(()=>calls.contexts.length).toBe(1);
  await expect(page.getByText(/관련 원문.*없|일치.*원문.*없|찾지 못/).first()).toBeVisible();
  expect(calls.requests).toHaveLength(0);
@@ -197,8 +203,10 @@ test("synthetic HTTP v2: source reviews remain searchable when the classifier pr
  const calls=await fixtures(page,{noModelLabels:true});await page.goto("/review-insights?appId=570&days=30");
  await expect(page.getByText("질문 가능",{exact:true})).toBeVisible();
  await page.getByLabel("선택한 리뷰 자료에 질문하기").fill("메뉴 설정은 어떤가요?");
- await page.getByRole("button",{name:"질문 보내기",exact:true}).click();
+ await page.getByRole("button",{name:"질문 자료 무료 준비",exact:true}).click();
  await expect(page.getByText(freshQuote,{exact:true})).toBeVisible();
+ expect(calls.requests).toHaveLength(0);
+ await page.getByRole("button",{name:"준비된 자료로 유료 답변 요청",exact:true}).click();
  await expect(page.getByText("관측된 리뷰를 요약한 합성 응답입니다.")).toBeVisible();
  expect(calls.contexts).toHaveLength(1);expect(calls.requests).toHaveLength(1);
  expect(calls.contexts[0].body.questionId).toBe("CUSTOM");

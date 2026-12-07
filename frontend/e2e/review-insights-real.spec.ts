@@ -47,7 +47,7 @@ test("administrator prepares actual Spring source context without a paid key or 
   await page.goto("/review-insights?appId=570&days=7");
   await page.getByLabel("선택한 리뷰 자료에 질문하기").fill("음악");
   const preparation=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/review-insights/chat/context");
-  await page.getByRole("button",{name:"질문 보내기",exact:true}).click();
+  await page.getByRole("button",{name:"질문 자료 무료 준비",exact:true}).click();
   const response=await preparation;expect(response.status()).toBe(200);
   const context=await response.json();
   expect(context.answerable).toBe(true);
@@ -64,7 +64,7 @@ test("administrator prepares actual Spring source context without a paid key or 
   await expect(page.getByText(/무료 자료 준비를 마쳤습니다/)).toBeVisible();
   expect(paidRequests).toBe(0);
   await page.getByLabel("선택한 리뷰 자료에 질문하기").fill("quantumxyzunmatchedtopic");
-  await page.getByRole("button",{name:"질문 보내기",exact:true}).click();
+  await page.getByRole("button",{name:"질문 자료 무료 준비",exact:true}).click();
   await expect(page.getByText(/질문과 일치하는 원문을 찾지 못했습니다/)).toBeVisible();
   expect(paidRequests).toBe(0);
 });
