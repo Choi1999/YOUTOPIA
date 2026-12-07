@@ -38,7 +38,8 @@ class OperatorBoundaryTests(unittest.TestCase):
         result=self.render();self.assertEqual(result.returncode,0)
         self.assertNotIn('synthetic-never-real-key',result.stdout+result.stderr)
     def test_insight_settings_default_when_legacy_input_omits_only_new_fields(self):
-        for name in ('YOUTOPIA_INSIGHTS_DIRECTORY','YOUTOPIA_INSIGHT_CHAT_ENABLED','YOUTOPIA_INSIGHT_CHAT_MODEL'):
+        for name in ('YOUTOPIA_INSIGHTS_STORAGE','YOUTOPIA_INSIGHTS_DIRECTORY','YOUTOPIA_INSIGHT_CHAT_ENABLED',
+                'YOUTOPIA_INSIGHT_CHAT_MODEL','YOUTOPIA_REVIEW_ACTIVITY_ENABLED'):
             del self.config[name]
         result=self.render();self.assertEqual(result.returncode,0)
         output=self.output.read_text()
@@ -46,6 +47,7 @@ class OperatorBoundaryTests(unittest.TestCase):
         self.assertIn('YOUTOPIA_INSIGHTS_DIRECTORY=""',output)
         self.assertIn('YOUTOPIA_INSIGHT_CHAT_ENABLED="false"',output)
         self.assertIn('YOUTOPIA_INSIGHT_CHAT_MODEL="gpt-6-luna"',output)
+        self.assertIn('YOUTOPIA_REVIEW_ACTIVITY_ENABLED="false"',output)
         self.output.unlink();del self.config['YOUTOPIA_CHAT_ENABLED']
         self.assertNotEqual(self.render().returncode,0)
     def test_legacy_inputs_default_new_market_features_to_disabled(self):
@@ -119,6 +121,23 @@ class OperatorBoundaryTests(unittest.TestCase):
             self.assertFalse(self.output.exists())
         self.config['YOUTOPIA_INSIGHTS_STORAGE']='file'
         self.assertEqual(self.render().returncode,0)
+    def test_source_review_counts_can_be_enabled_with_jdbc_without_enabling_paid_chat(self):
+        self.config.update(YOUTOPIA_INSIGHTS_STORAGE='jdbc',YOUTOPIA_REVIEW_ACTIVITY_ENABLED='true')
+        self.assertEqual(self.config['YOUTOPIA_INSIGHTS_DIRECTORY'],'')
+        self.assertEqual(self.config['YOUTOPIA_CHAT_OPENAI_API_KEY'],'')
+        result=self.render();self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        output=self.output.read_text()
+        self.assertIn('YOUTOPIA_INSIGHTS_STORAGE="jdbc"',output)
+        self.assertIn('YOUTOPIA_REVIEW_ACTIVITY_ENABLED="true"',output)
+        self.assertIn('YOUTOPIA_CHAT_ENABLED="false"',output)
+        self.assertIn('YOUTOPIA_INSIGHT_CHAT_ENABLED="false"',output)
+        self.assertIn('YOUTOPIA_EDA_CHAT_ENABLED="false"',output)
+    def test_source_review_count_flag_requires_an_explicit_boolean_string(self):
+        for value in ('', 'yes', 'TRUE', '0', True, None):
+            self.config['YOUTOPIA_REVIEW_ACTIVITY_ENABLED']=value
+            result=self.render();self.assertNotEqual(result.returncode,0,repr(value))
+            self.assertFalse(self.output.exists())
+            self.assertNotIn('synthetic-operational-test-password',result.stdout+result.stderr)
     def test_insight_directory_is_optional_but_nonempty_paths_are_canonical_and_private(self):
         self.assertEqual(self.render().returncode,0);self.output.unlink()
         for invalid in ('relative/exports','/','//var/lib/reviews','/var/lib/reviews/','/var/lib/../reviews',

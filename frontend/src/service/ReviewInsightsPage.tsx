@@ -27,12 +27,18 @@ const fallbackQuestions = [
 const stateNames: Record<string, string> = {
   PARTIAL: "확인된 게임의 리뷰 분석 자료만 표시합니다.",
   NOT_CONFIGURED: "리뷰 분석 자료가 아직 연결되지 않았습니다.",
+  PENDING_CONTRACT: "리뷰 분석 자료의 조회 연결을 준비하고 있습니다.",
+  PERMISSION_UNCONFIRMED: "리뷰 분석 자료의 조회 권한을 확인하지 못했습니다.",
   NO_DATA: "선택한 기간의 공개 분석 자료가 없습니다.",
   NOT_ANALYZED: "수집한 리뷰의 모델 분석이 아직 완료되지 않았습니다.",
   SNAPSHOT_INVALID: "분석 자료의 무결성을 확인하지 못했습니다.",
   SOURCE_UNAVAILABLE: "분석 자료를 조회할 수 없습니다.",
 };
 const emptyStates = new Set(["NOT_CONFIGURED", "NO_DATA", "NOT_ANALYZED"]);
+const sourceHelp: Record<string, string> = {
+  PENDING_CONTRACT: "분석 자료의 연결이 준비되면 다시 확인할 수 있습니다. 리뷰 0건이나 평가 없음으로 판정한 상태는 아닙니다.",
+  PERMISSION_UNCONFIRMED: "서비스의 자료 조회 권한을 확인해야 합니다. 운영자에게 문의하거나 권한 확인 후 다시 조회해 주세요.",
+};
 const contextError = (error: unknown) =>
   error instanceof ApiError &&
   error.code !== "CHAT_REQUEST_IN_PROGRESS" &&
@@ -362,6 +368,39 @@ function InsightChat({ view }: { view: ReviewInsightView }) {
   </section>;
 }
 
+function AspectPredictions({ view }: { view: ReviewInsightView }) {
+  const [requestedScope, setRequestedScope] = useState<"parent" | "leaf">("parent");
+  const hasParents = view.parentAspects !== undefined;
+  const scope = hasParents ? requestedScope : "leaf";
+  const hasRows = scope === "parent" ? Boolean(view.parentAspects?.length) : view.aspects.length > 0;
+  return <section className="trend-chart-panel review-model-candidates">
+    <h2>실험 모델의 항목 예측 후보</h2>
+    <p>아래 수치는 모델의 검수되지 않은 출력입니다. 실제 이용자 의견 분포나 정확도·긍정 비율을 뜻하지 않으며, 답변의 관측 사실 근거로 전달하지 않습니다.</p>
+    <p className="chart-caption">모델 분석 완료 {number(view.counts.analyzed)}개 고유 리뷰 기준입니다. 여러 항목을 평가한 리뷰는 각 항목에 포함됩니다.</p>
+    <label className="game-filters">평가 집계 수준
+      <select value={scope} onChange={event => setRequestedScope(event.target.value === "leaf" ? "leaf" : "parent")}>
+        <option value="parent" disabled={!hasParents}>상위 분야{hasParents ? "" : " · 집계 미제공"}</option>
+        <option value="leaf">세부 항목</option>
+      </select>
+    </label>
+    {!hasParents && <p className="chart-caption" role="status">상위 집계 미제공 · 현재 자료에는 세부 항목 집계만 있어 이를 표시합니다. 세부 건수를 더해 상위 분야 건수로 대체하지 않습니다.</p>}
+    {scope === "parent" && <p className="chart-caption">같은 리뷰의 세부 예측을 상위 분야별로 한 번씩 묶은 서버 집계입니다. 같은 분야의 다른 세부 항목에서 긍정·부정이 함께 나오면 양면으로 표시합니다.</p>}
+    {hasRows ? <div className="review-table-scroll" tabIndex={0} role="region" aria-label="리뷰 항목별 집계 가로 스크롤">
+      <table>
+        <caption className="sr-only">{scope === "parent" ? "상위 분야" : "세부 항목"}의 긍정·부정·양면 예측</caption>
+        <thead><tr><th>{scope === "parent" ? "상위 분야" : "분류 / 평가 항목"}</th><th>긍정만</th><th>부정만</th><th>양면</th><th>{scope === "parent" ? "해당 분야 고유 리뷰" : "해당 항목 고유 리뷰"}</th></tr></thead>
+        <tbody>{scope === "parent" ? view.parentAspects!.map(aspect => <tr key={aspect.parentId}>
+          <th scope="row">{aspect.label}</th>
+          <td>{number(aspect.positiveOnly)}</td><td>{number(aspect.negativeOnly)}</td><td>{number(aspect.mixed)}</td><td>{number(aspect.uniqueReviews)}</td>
+        </tr>) : view.aspects.map(aspect => <tr key={aspect.leafId}>
+          <th scope="row"><small>{aspect.category}</small>{" "}{aspect.label}</th>
+          <td>{number(aspect.positiveOnly)}</td><td>{number(aspect.negativeOnly)}</td><td>{number(aspect.mixed)}</td><td>{number(aspect.uniqueReviews)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div> : <EmptyState title={scope === "parent" ? "상위 분야 예측 데이터 없음" : "항목 예측 데이터 없음"} message={`표시할 ${scope === "parent" ? "상위 분야" : "세부 항목"} 예측이 없습니다. 원문 작성 건수와 모델의 항목 예측 결과는 구분합니다.`} />}
+  </section>;
+}
+
 function InsightDetails({ view }: { view: ReviewInsightView }) {
   const session = useSession();
   const ownerKey = session.status + ":" + (session.identity?.id ?? "") + ":" + (session.identity?.authVersion ?? "") + ":" +
@@ -392,24 +431,7 @@ function InsightDetails({ view }: { view: ReviewInsightView }) {
       </details>
     </section>
     <RecentReviewActivity view={view} />
-    <section className="trend-chart-panel review-model-candidates">
-      <h2>실험 모델의 항목 예측 후보</h2>
-      <p>아래 수치는 모델의 검수되지 않은 출력입니다. 실제 이용자 의견 분포나 정확도·긍정 비율을 뜻하지 않으며, 답변의 관측 사실 근거로 전달하지 않습니다.</p>
-      <p className="chart-caption">모델 분석 완료 {number(view.counts.analyzed)}개 고유 리뷰 기준입니다. 여러 항목을 평가한 리뷰는 각 항목에 포함됩니다.</p>
-      {view.aspects.length ? <div className="review-table-scroll" tabIndex={0} role="region" aria-label="리뷰 항목별 집계 가로 스크롤">
-        <table>
-          <caption className="sr-only">세부 항목의 긍정·부정·양면 예측</caption>
-          <thead><tr><th>분류 / 평가 항목</th><th>긍정만</th><th>부정만</th><th>양면</th><th>해당 항목 고유 리뷰</th></tr></thead>
-          <tbody>{view.aspects.map(aspect => <tr key={aspect.leafId}>
-            <th scope="row"><small>{aspect.category}</small>{" "}{aspect.label}</th>
-            <td>{number(aspect.positiveOnly)}</td>
-            <td>{number(aspect.negativeOnly)}</td>
-            <td>{number(aspect.mixed)}</td>
-            <td>{number(aspect.uniqueReviews)}</td>
-          </tr>)}</tbody>
-        </table>
-      </div> : <EmptyState title="항목 예측 데이터 없음" message="표시할 세부 항목 예측이 없습니다. 원문 작성 건수와 모델의 항목 예측 결과는 구분합니다." />}
-    </section>
+    <AspectPredictions view={view} />
     <section className="review-limitations trend-chart-panel">
       <h2>해석할 때 확인할 점</h2>
       <ul>
@@ -490,9 +512,10 @@ export function ReviewInsightsPage() {
         <p>{games.data.message}</p>
         <button className="back-button" onClick={games.retry}>목록 다시 확인</button>
       </EmptyState>
-      : <section className="trend-chart-panel" role={games.data.state === "PARTIAL" ? "status" : "alert"}>
+      : <section className="trend-chart-panel" role={["PARTIAL", "PENDING_CONTRACT"].includes(games.data.state) ? "status" : "alert"}>
         <h2>{stateNames[games.data.state] ?? "리뷰 분석 자료를 확인해 주세요."}</h2>
         <p>{games.data.message}</p>
+        {sourceHelp[games.data.state] && <p>{sourceHelp[games.data.state]}</p>}
         <button className="back-button" onClick={games.retry}>목록 다시 확인</button>
       </section>)}
     {games.data?.games.length === 0 && games.data.state === "READY" && !appId && <EmptyState message="공개된 리뷰 분석 게임이 없습니다. 관측 목록의 게임이 모두 분석됐다는 뜻은 아닙니다.">
@@ -517,9 +540,10 @@ export function ReviewInsightsPage() {
           <p>{view.data.message}</p>
           {snapshot && <button className="back-button" onClick={latest}>최신 분석 자료 보기</button>}
         </EmptyState>
-        : <section className="trend-chart-panel" role="alert">
+        : <section className="trend-chart-panel" role={view.data.state === "PENDING_CONTRACT" ? "status" : "alert"}>
           <h2>{stateNames[view.data.state] ?? "리뷰 분석 상태 미확인"}</h2>
           <p>{view.data.message}</p>
+          {sourceHelp[view.data.state] && <p>{sourceHelp[view.data.state]}</p>}
           <button className="back-button" onClick={latest}>자료 다시 확인</button>
         </section>)}
     </>}

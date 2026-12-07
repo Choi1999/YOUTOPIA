@@ -29,6 +29,74 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs()});
 
+function parentView():ReviewInsightView{
+ const current=view();
+ return {...current,aspects:[...current.aspects,{leafId:"SOUND.SFX",label:"효과음",category:"사운드",positiveOnly:1,negativeOnly:1,mixed:0,uniqueReviews:2}],
+  parentAspects:[{parentId:"SOUND",label:"사운드",positiveOnly:0,negativeOnly:0,mixed:2,uniqueReviews:2}]};
+}
+it("shows server parent unions by default and preserves the detailed leaf predictions on demand",async()=>{
+ vi.mocked(reviewInsightsApi.view).mockResolvedValue(parentView());
+ go();await screen.findByRole("heading",{name:"Synthetic Arena · 최근 30일 리뷰 분석"});
+ const scope=screen.getByLabelText("평가 집계 수준");expect(scope).toHaveValue("parent");
+ expect(screen.getByRole("table")).toHaveAccessibleName("상위 분야의 긍정·부정·양면 예측");
+ expect(within(screen.getByRole("table")).getByRole("row",{name:"사운드 0 0 2 2"})).toBeVisible();
+ expect(within(screen.getByRole("table")).queryByText("음악·BGM")).toBeNull();
+ fireEvent.change(scope,{target:{value:"leaf"}});
+ expect(screen.getByRole("table")).toHaveAccessibleName("세부 항목의 긍정·부정·양면 예측");
+ expect(within(screen.getByRole("table")).getByRole("row",{name:"사운드 음악·BGM 1 0 1 2"})).toBeVisible();
+ expect(within(screen.getByRole("table")).getByRole("row",{name:"사운드 효과음 1 1 0 2"})).toBeVisible();
+ fireEvent.change(scope,{target:{value:"parent"}});
+ expect(within(screen.getByRole("table")).getByRole("row",{name:"사운드 0 0 2 2"})).toBeVisible();
+});
+it("keeps legacy leaf results visible while explicitly marking parent aggregates unavailable",async()=>{
+ go();await screen.findByRole("heading",{name:"Synthetic Arena · 최근 30일 리뷰 분석"});
+ expect(screen.getByText(/상위 집계 미제공/)).toBeVisible();
+ expect(screen.getByLabelText("평가 집계 수준")).toHaveValue("leaf");
+ expect(screen.getByRole("option",{name:"상위 분야 · 집계 미제공"})).toBeDisabled();
+ expect(within(screen.getByRole("table")).getByText("음악·BGM")).toBeVisible();
+});
+it("validates parent aggregate identity, deduplication bounds and missing-vs-empty contracts",()=>{
+ const current=parentView();expect(validateInsightView(current,570,30)).toBe(current);
+ const legacy=view();expect(validateInsightView(legacy,570,30)).toBe(legacy);
+ const changes:((value:ReviewInsightView)=>void)[]=[
+  value=>{value.parentAspects=null as unknown as typeof value.parentAspects;},
+  value=>{value.parentAspects!.push({...value.parentAspects![0]});},
+  value=>{value.parentAspects![0].parentId="UNKNOWN";},
+  value=>{value.parentAspects![0].label="";},
+  value=>{value.parentAspects![0].mixed=-1;},
+  value=>{value.parentAspects![0].mixed=Number.NaN;},
+  value=>{value.parentAspects![0].mixed=Number.POSITIVE_INFINITY;},
+  value=>{value.parentAspects![0].uniqueReviews=Number.MAX_SAFE_INTEGER+1;},
+  value=>{value.parentAspects![0].uniqueReviews=4;value.parentAspects![0].mixed=4;},
+  value=>{value.parentAspects![0].uniqueReviews=1;value.parentAspects![0].mixed=1;},
+  value=>{value.parentAspects![0].positiveOnly=2;value.parentAspects![0].mixed=0;},
+  value=>{value.parentAspects=[];},
+ ];
+ for(const change of changes){const value=parentView();change(value);expect(()=>validateInsightView(value,570,30)).toThrow(ApiError);}
+ const empty={...view(),counts:{collected:1,analyzed:1,labeled:0,noAspectPredicted:1,failed:0,abstained:0},aspects:[],parentAspects:[]};
+ expect(validateInsightView(empty,570,30)).toBe(empty);
+});
+it.each(["PENDING_CONTRACT","PERMISSION_UNCONFIRMED"])("keeps %s as an explicit catalog source state without detail or paid requests",async state=>{
+ const catalog={state,games:[],genres:[],message:"합성 분석 자료 조회 상태"};
+ expect(validateInsightGames(catalog)).toBe(catalog);
+ vi.mocked(reviewInsightsApi.games).mockResolvedValue(catalog);
+ go();
+ const heading=state==="PENDING_CONTRACT"?"리뷰 분석 자료의 조회 연결을 준비하고 있습니다.":"리뷰 분석 자료의 조회 권한을 확인하지 못했습니다.";
+ expect(await screen.findByRole("heading",{name:heading})).toBeVisible();
+ expect(screen.queryByText(/서버 응답을 확인할 수 없습니다/)).toBeNull();
+ expect(screen.queryByRole("table")).toBeNull();expect(reviewInsightsApi.view).not.toHaveBeenCalled();
+ expect(reviewInsightsApi.context).not.toHaveBeenCalled();expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
+});
+it.each(["PENDING_CONTRACT","PERMISSION_UNCONFIRMED"])("preserves %s on a requested game without fabricated prediction counts",async state=>{
+ const unavailable={...view(),state,parentAspects:[],aspects:[],metrics:[],evidence:[]};
+ expect(validateInsightView(unavailable,570,30)).toBe(unavailable);
+ vi.mocked(reviewInsightsApi.view).mockResolvedValue(unavailable);go();
+ const heading=state==="PENDING_CONTRACT"?"리뷰 분석 자료의 조회 연결을 준비하고 있습니다.":"리뷰 분석 자료의 조회 권한을 확인하지 못했습니다.";
+ expect(await screen.findByRole("heading",{name:heading})).toBeVisible();
+ expect(screen.queryByRole("table")).toBeNull();expect(screen.queryByText("기간 내 수집 리뷰")).toBeNull();
+ expect(reviewInsightsApi.context).not.toHaveBeenCalled();expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
+});
+
 it("shows real snapshot counts, mixed reviews, experimental status and bounded source excerpts",async()=>{
  go();expect(await screen.findByRole("heading",{name:"Synthetic Arena · 최근 30일 리뷰 분석"})).toBeVisible();
  expect(screen.getByText("실험 모델 예측 · 품질 검토 중")).toBeVisible();

@@ -24,9 +24,9 @@ function prepared(request:QuestionRequest,options:{noMatch?:boolean;unsafe?:bool
   limitations:["합성 질문별 원문 검색 결과입니다. 의미 검색이나 전체 원문의 완전성을 보장하지 않습니다."]};
 }
 type Prepared=ReturnType<typeof prepared>;
-function view(appId=570,days=30):ReviewInsightView{return {state:"READY",appId,gameName:appId===570?"Synthetic Arena":"Synthetic Workshop",snapshotId:snapshot,contextDigest:(days===7?"b":"a").repeat(64),days,asOf:stamp,window:{from:"2026-11-01T01:00:00Z",to:stamp},genres:appId===570?[{id:"2",name:"전략"}]:[],language:"korean",qualityStatus:"EXPERIMENTAL",modelVersion:"d".repeat(64),taxonomyVersion:"v0.6",counts:{collected:5,analyzed:3,labeled:2,noAspectPredicted:1,failed:1,abstained:1},aspects:[{leafId:"SOUND.MUSIC_BGM",label:"음악·BGM",category:"사운드",positiveOnly:1,negativeOnly:0,mixed:1,uniqueReviews:2}],metrics:[metric],evidence:[evidence],limitations:["합성 브라우저 검증 자료입니다."],message:""};}
+function view(appId=570,days=30):ReviewInsightView{return {state:"READY",appId,gameName:appId===570?"Synthetic Arena":"Synthetic Workshop",snapshotId:snapshot,contextDigest:(days===7?"b":"a").repeat(64),days,asOf:stamp,window:{from:"2026-11-01T01:00:00Z",to:stamp},genres:appId===570?[{id:"2",name:"전략"}]:[],language:"korean",qualityStatus:"EXPERIMENTAL",modelVersion:"d".repeat(64),taxonomyVersion:"v0.6",counts:{collected:5,analyzed:3,labeled:2,noAspectPredicted:1,failed:1,abstained:1},aspects:[{leafId:"SOUND.MUSIC_BGM",label:"음악·BGM",category:"사운드",positiveOnly:1,negativeOnly:0,mixed:1,uniqueReviews:2}],parentAspects:[{parentId:"SOUND",label:"사운드",positiveOnly:1,negativeOnly:0,mixed:1,uniqueReviews:2}],metrics:[metric],evidence:[evidence],limitations:["합성 브라우저 검증 자료입니다."],message:""};}
 function answer(request:PaidRequest,current:Prepared,summary="관측된 리뷰를 요약한 합성 응답입니다."){return {...request,replayed:false,basis:"GAME_REVIEW_SNAPSHOT",summary,retrievalPolicy:current.retrievalPolicy,retrievalMode:current.retrievalMode,sources:current.sources,observations:[{text:"리뷰 원문과 추천 기록을 함께 확인합니다.",metricIds:[factMetric.id],evidenceIds:["E2"]}],interpretations:[],causeCandidates:[{text:"평가 변화의 원인은 추가 확인이 필요합니다.",metricIds:[],evidenceIds:["E2"]}],recommendations:[],limitations:["원인 후보는 확인된 인과관계가 아닙니다."],evidence:current.evidence,metrics:current.metrics};}
-type Options={admin?:boolean;notConfigured?:boolean;unsafe?:boolean;tamperAnswer?:boolean;tamperPrepared?:boolean;noMatch?:boolean;noModelLabels?:boolean;holdAnswer?:Promise<void>;holdContext?:Promise<void>};
+type Options={admin?:boolean;notConfigured?:boolean;sourceState?:"PENDING_CONTRACT"|"PERMISSION_UNCONFIRMED";legacyParent?:boolean;unsafe?:boolean;tamperAnswer?:boolean;tamperPrepared?:boolean;noMatch?:boolean;noModelLabels?:boolean;holdAnswer?:Promise<void>;holdContext?:Promise<void>};
 async function fixtures(page:Page,options:Options={}){
  const requests:{body:PaidRequest;headers:Record<string,string>}[]=[],contexts:{body:QuestionRequest;headers:Record<string,string>}[]=[];
  const unknown:string[]=[];
@@ -36,11 +36,13 @@ async function fixtures(page:Page,options:Options={}){
   if(path==="/api/v1/auth/csrf")return route.fulfill({json:{token:"synthetic-csrf",headerName:"X-CSRF-TOKEN"}});
   if(path==="/api/v1/auth/activity"||path==="/api/v1/events")return route.fulfill({status:204});
   if(path==="/api/v1/chat/status")return route.fulfill({json:{available:false,state:"NOT_CONFIGURED",message:"별도 소개 챗봇"}});
+  if(path==="/api/v1/review-insights/games"&&options.sourceState)return route.fulfill({json:{state:options.sourceState,games:[],genres:[],message:"합성 자료 조회 상태"}});
   if(path==="/api/v1/review-insights/games")return route.fulfill({json:options.notConfigured?{state:"NOT_CONFIGURED",games:[],genres:[],message:"분석 저장소가 연결되지 않았습니다."}:{state:"READY",games:[{appId:570,name:"Synthetic Arena",genres:[{id:"2",name:"전략"}],snapshotId:snapshot,asOf:stamp,reviewCount:5,qualityStatus:"EXPERIMENTAL"},{appId:10,name:"Synthetic Workshop",genres:[],snapshotId:snapshot,asOf:stamp,reviewCount:2,qualityStatus:"EXPERIMENTAL"}],genres:[{id:"2",name:"전략"}],message:"합성 공개 자료 목록"}});
   if(/^\/api\/v1\/review-insights\/games\/\d+$/.test(path)){
    const current=view(Number(path.split("/").pop()),Number(url.searchParams.get("days")));
+   if(options.legacyParent)delete current.parentAspects;
    if(options.unsafe)current.evidence=[{...evidence,sourceUrl:"javascript:alert('synthetic')"}];
-   if(options.noModelLabels){current.counts={...current.counts,labeled:0,noAspectPredicted:3};current.aspects=[];current.evidence=[];}
+   if(options.noModelLabels){current.counts={...current.counts,labeled:0,noAspectPredicted:3};current.aspects=[];current.parentAspects=[];current.evidence=[];}
    return route.fulfill({json:options.notConfigured?{...current,state:"NOT_CONFIGURED",message:"분석 저장소가 연결되지 않았습니다."}:current});
   }
   if(path==="/api/v1/review-insights/chat/status")return route.fulfill({json:{available:true,state:"READY",message:"질문 가능",questions:[{id:"SUMMARY",text:"평가 흐름을 요약해 주세요"},{id:"CAUSES",text:"원인 후보와 한계를 설명해 주세요"},{id:"IMPROVEMENTS",text:"검토할 개선 방향을 제안해 주세요"}],accessPolicy:"ADMIN_REVIEW_INSIGHTS",maxCustomTextLength:400}});
@@ -67,6 +69,10 @@ test("synthetic HTTP: official genres, real contract counts and account-bound co
  await page.goto("/review-insights?appId=570&days=30");
  await expect(page.getByRole("heading",{name:"Synthetic Arena · 최근 30일 리뷰 분석"})).toBeVisible();
  await expect(page.getByText("실험 모델 예측 · 품질 검토 중")).toBeVisible();
+ await expect(page.getByLabel("평가 집계 수준")).toHaveValue("parent");
+ await expect(page.getByRole("table")).toHaveAccessibleName("상위 분야의 긍정·부정·양면 예측");
+ await expect(page.getByRole("table")).toContainText("사운드");
+ await page.getByLabel("평가 집계 수준").selectOption("leaf");
  await expect(page.getByRole("table")).toContainText("음악·BGM");
  await expect(page.getByRole("columnheader",{name:"양면",exact:true})).toBeVisible();
  await expect(page.getByText(/분석 완료 3개 고유 리뷰 기준/)).toBeVisible();
@@ -125,7 +131,7 @@ test("synthetic HTTP: missing configuration and anonymous access expose no inven
  const calls=await fixtures(page,{notConfigured:true,admin:false});
  await page.goto("/review-insights?appId=570&days=30");
  await expect(page.getByRole("heading",{name:"리뷰 분석 자료가 아직 연결되지 않았습니다."}).first()).toBeVisible();
- await expect(page.getByText(/공개된 리뷰 분석 게임이 없습니다/)).toBeVisible();
+ await expect(page.getByText("리뷰 분석 데이터 없음. 자료가 준비되면 현재 화면에서 다시 확인할 수 있습니다.")).toBeVisible();
  await expect(page.getByRole("table")).toHaveCount(0);
  await expect(page.getByRole("button",{name:"질문 보내기"})).toHaveCount(0);
  expect(calls.requests).toHaveLength(0);
@@ -197,4 +203,23 @@ test("synthetic HTTP v2: source reviews remain searchable when the classifier pr
  expect(calls.contexts).toHaveLength(1);expect(calls.requests).toHaveLength(1);
  expect(calls.contexts[0].body.questionId).toBe("CUSTOM");
  expect(calls.requests[0].body.text).toBe("메뉴 설정은 어떤가요?");
+});
+
+for(const state of ["PENDING_CONTRACT","PERMISSION_UNCONFIRMED"] as const){
+ test(`synthetic HTTP: ${state} remains an explicit source state`,async({page})=>{
+  const calls=await fixtures(page,{sourceState:state});await page.goto("/review-insights?appId=570&days=30");
+  const message=state==="PENDING_CONTRACT"?"리뷰 분석 자료의 조회 연결을 준비하고 있습니다.":"리뷰 분석 자료의 조회 권한을 확인하지 못했습니다.";
+  await expect(page.getByRole("heading",{name:message})).toBeVisible();
+  await expect(page.getByText("서버 응답을 확인할 수 없습니다.")).toHaveCount(0);
+  await expect(page.getByRole("table")).toHaveCount(0);
+  expect(calls.contexts).toHaveLength(0);expect(calls.requests).toHaveLength(0);expect(calls.unknown).toEqual([]);
+ });
+}
+test("synthetic HTTP: legacy leaf data never becomes fabricated parent aggregates",async({page})=>{
+ const calls=await fixtures(page,{legacyParent:true});await page.goto("/review-insights?appId=570&days=30");
+ await expect(page.getByText(/상위 집계 미제공/)).toBeVisible();
+ await expect(page.getByLabel("평가 집계 수준")).toHaveValue("leaf");
+ await expect(page.getByRole("option",{name:"상위 분야 · 집계 미제공"})).toHaveAttribute("disabled","");
+ await expect(page.getByRole("table")).toContainText("음악·BGM");
+ expect(calls.contexts).toHaveLength(0);expect(calls.requests).toHaveLength(0);expect(calls.unknown).toEqual([]);
 });

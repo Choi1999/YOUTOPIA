@@ -20,7 +20,11 @@ class ReviewInsightControllerTest {
             .andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.games[0].appId").value(570));
         mvc.perform(get("/api/v1/review-insights/games/570").param("days", "7").param("snapshotId", id.toString()))
             .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("application/json"))
-            .andExpect(jsonPath("$.counts.collected").value(6)).andExpect(jsonPath("$.state").value("READY"));
+            .andExpect(jsonPath("$.counts.collected").value(6)).andExpect(jsonPath("$.state").value("READY"))
+            .andExpect(jsonPath("$.parentAspects[0].parentId").value("SOUND"))
+            .andExpect(jsonPath("$.parentAspects[0].uniqueReviews").value(3))
+            .andExpect(jsonPath("$.parentAspects[0].mixed").value(1))
+            .andExpect(jsonPath("$.aspects[0].leafId").value("SOUND.MUSIC_BGM"));
         mvc.perform(get("/api/v1/review-insights/games/570").param("days", "7", "30")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/review-insights/games/570").param("days", "07")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/review-insights/games/570").param("snapshotId", "../../private")).andExpect(status().isBadRequest());

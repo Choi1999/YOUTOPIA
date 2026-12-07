@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 public class ReviewInsightService {
     public static final int MAX_EVIDENCE = 6;
     public static final int MAX_QUOTE_CODEPOINTS = 800;
-    public static final String AGGREGATION_POLICY = "unique-review-created-at-half-open-v2;independent-polarities-mixed-v1;literal-excerpts-v1;publication-activity-kst-source-coverage-v1";
+    public static final String AGGREGATION_POLICY = "unique-review-created-at-half-open-v2;independent-polarities-mixed-v1;literal-excerpts-v1;publication-activity-kst-source-coverage-v1;parent-review-polarity-union-v1";
     public static final String RETRIEVAL_POLICY = "bounded-korean-lexical-v1;all-source-statuses-v1;representative-metadata-v1;literal-codepoint-clips-v1";
     private static final int MAX_QUERY_CODEPOINTS = 400, MAX_QUERY_TOKENS = 24, MAX_SEARCH_TERMS = 48;
     private static final ZoneId ACTIVITY_ZONE = ZoneId.of("Asia/Seoul");
@@ -107,6 +107,8 @@ public class ReviewInsightService {
             .filter(row -> !row.createdAt().isBefore(from) && row.createdAt().isBefore(to)).toList();
         int labeled = 0, empty = 0, failed = 0, abstained = 0, recommended = 0;
         Map<String, int[]> totals = new TreeMap<>();
+        Map<String, int[]> parentTotals = new TreeMap<>();
+        Map<String, String> parentNames = new TreeMap<>();
         for (var review : scoped) {
             if (review.votedUp()) recommended++;
             switch (review.status()) {
@@ -121,8 +123,16 @@ public class ReviewInsightService {
                 int separator = label.indexOf("::");
                 reviewLeaves.merge(label.substring(0, separator), label.endsWith("::긍정") ? 1 : 2, (a, b) -> a | b);
             }
+            Map<String, Integer> reviewParents = new TreeMap<>();
             reviewLeaves.forEach((leaf, polarities) -> {
                 int[] count = totals.computeIfAbsent(leaf, ignored -> new int[3]);
+                count[polarities == 1 ? 0 : polarities == 2 ? 1 : 2]++;
+                String parent = leaf.substring(0, leaf.indexOf('.'));
+                reviewParents.merge(parent, polarities, (a, b) -> a | b);
+                parentNames.put(parent, FileReviewSnapshotRepository.leaves().get(leaf).category());
+            });
+            reviewParents.forEach((parent, polarities) -> {
+                int[] count = parentTotals.computeIfAbsent(parent, ignored -> new int[3]);
                 count[polarities == 1 ? 0 : polarities == 2 ? 1 : 2]++;
             });
         }
@@ -135,6 +145,11 @@ public class ReviewInsightService {
                 count[0] + count[1] + count[2]));
         });
         aspects.sort(Comparator.comparingInt(ReviewInsights.Aspect::uniqueReviews).reversed().thenComparing(ReviewInsights.Aspect::leafId));
+        List<ReviewInsights.ParentAspect> parentAspects = new ArrayList<>();
+        parentTotals.forEach((id, count) -> parentAspects.add(new ReviewInsights.ParentAspect(id, parentNames.get(id),
+            count[0], count[1], count[2], count[0] + count[1] + count[2])));
+        parentAspects.sort(Comparator.comparingInt(ReviewInsights.ParentAspect::uniqueReviews).reversed()
+            .thenComparing(ReviewInsights.ParentAspect::parentId));
         List<ReviewInsights.Metric> metrics = metrics(counts, recommended, aspects);
         var activity = recentActivity(snapshot, unique, days);
         List<String> limits = new ArrayList<>(LIMITATIONS);
@@ -153,7 +168,7 @@ public class ReviewInsightService {
         return new ReviewInsights.View(state, appId, snapshot.gameName(), snapshot.id(), digest, days,
             snapshot.generatedAt(), window, snapshot.genres(), snapshot.language(), snapshot.qualityStatus(),
             snapshot.modelVersion(), snapshot.taxonomyVersion(), counts, aspects, metrics,
-            excerpts(snapshot, scoped, aspects), limits, FileReviewSnapshotRepository.message(state), activity);
+            excerpts(snapshot, scoped, aspects), limits, FileReviewSnapshotRepository.message(state), activity, parentAspects);
     }
 
     /** Question-specific literal source retrieval. No model, network, or database call. */

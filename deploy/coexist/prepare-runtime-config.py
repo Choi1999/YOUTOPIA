@@ -13,6 +13,7 @@ from control_contract import validate_connection
 
 OPTIONAL_INSIGHTS_DEFAULTS = {'YOUTOPIA_INSIGHTS_STORAGE':'file', 'YOUTOPIA_INSIGHTS_DIRECTORY':'', 'YOUTOPIA_INSIGHT_CHAT_ENABLED':'false',
                               'YOUTOPIA_INSIGHT_CHAT_MODEL':'gpt-6-luna',
+                              'YOUTOPIA_REVIEW_ACTIVITY_ENABLED':'false',
                               'YOUTOPIA_EDA_ENABLED':'false','YOUTOPIA_EDA_CHAT_ENABLED':'false',
                               'YOUTOPIA_EDA_CHAT_MODEL':'gpt-6-luna'}
 
@@ -74,6 +75,7 @@ def validate(config, expected_keys):
     require(config['YOUTOPIA_CHAT_BUDGET_FILE'] == ('/var/lib/youtopia-app-chat/'+epoch+'.json' if epoch else ''), 'Budget receipt must be in the persistent chat state directory')
     require(not config['YOUTOPIA_CHAT_OPENAI_API_KEY'] or all(32<ord(c)<127 for c in config['YOUTOPIA_CHAT_OPENAI_API_KEY']), 'Invalid chat key format')
     require(config['YOUTOPIA_INSIGHT_CHAT_ENABLED'] in ('true','false'), 'Explicit insight chat flag required')
+    require(config['YOUTOPIA_REVIEW_ACTIVITY_ENABLED'] in ('true','false'), 'Explicit review activity flag required')
     require(config['YOUTOPIA_EDA_ENABLED'] in ('true','false') and config['YOUTOPIA_EDA_CHAT_ENABLED'] in ('true','false'), 'Explicit EDA flags required')
     require(bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}',config['YOUTOPIA_EDA_CHAT_MODEL'])), 'Invalid EDA chat model')
     if config['YOUTOPIA_EDA_CHAT_ENABLED']=='true':
