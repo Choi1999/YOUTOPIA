@@ -7,6 +7,7 @@ import com.youtopia.account.AccountProblem;
 import com.youtopia.chat.ChatBudget;
 import com.youtopia.chat.ChatFailure;
 import com.youtopia.chat.ChatQuestion;
+import com.youtopia.chat.PromptSafety;
 import com.youtopia.market.MarketInsightService;
 import com.youtopia.market.MarketInsights.Metric;
 import com.youtopia.market.MarketInsights.View;
@@ -29,7 +30,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class MarketChatService {
-    private static final String POLICY = "market-insight-fixed-eda-run-v2";
+    private static final String POLICY = "market-insight-fixed-eda-run-v3";
 
     private record Selection(View view, Prepared prepared) {}
 
@@ -124,6 +125,7 @@ public class MarketChatService {
         }
         var fields = new TreeMap<String, Object>();
         fields.put("policy", POLICY);
+        fields.put("promptSafetyPolicy", PromptSafety.POLICY_ID);
         fields.put("profile", profile);
         fields.put("tagId", tagId);
         fields.put("runId", runId);

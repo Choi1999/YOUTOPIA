@@ -63,7 +63,7 @@ final class MarketChatGrounding {
 
     /** Reject a few high-impact unsupported claims; this is not a semantic-accuracy proof. */
     static void prose(String text,MarketChatProvider.Context context){
-        String remaining=withoutNames(text,context.view());
+        String remaining=text;
         if(SPELLED_NUMBER.matcher(remaining).find()||MISSING_IS_ZERO.matcher(remaining).find())throw new ChatFailure("PROVIDER_RESPONSE");
         // A caveat in one clause must not excuse an unsupported assertion in the next one.
         for(String sentence:remaining.split(CLAUSES)){
@@ -74,7 +74,7 @@ final class MarketChatGrounding {
     }
 
     static void direction(String text,List<String> ids,MarketChatProvider.Context context){
-        String remaining=withoutNames(text,context.view());
+        String remaining=text;
         boolean up=false,down=false;
         for(String clause:remaining.split(CLAUSES)){
             if(DIRECTION_UNKNOWN.matcher(clause).find())continue;
@@ -83,8 +83,7 @@ final class MarketChatGrounding {
         if(!up&&!down)return;
         // Keep each directional point about one comparison scope; the model can use separate points.
         if(up&&down||!PAIRED_SCOPE.matcher(remaining).find())throw new ChatFailure("PROVIDER_RESPONSE");
-        boolean selectedMention=text.contains("선택 게임")||text.contains("이 게임")
-            ||context.view().selectedGame()!=null&&text.contains(context.view().selectedGame().gameName());
+        boolean selectedMention=text.contains("선택 게임")||text.contains("이 게임");
         boolean groupMention=remaining.contains("게임군")||remaining.contains("태그")||remaining.contains("합산");
         var scopes=new LinkedHashSet<String>();
         for(String id:ids){
@@ -99,13 +98,5 @@ final class MarketChatGrounding {
             .orElseThrow(()->new ChatFailure("PROVIDER_RESPONSE"));
         int sign=new BigDecimal(delta.value()).signum();
         if(up&&sign<=0||down&&sign>=0)throw new ChatFailure("PROVIDER_RESPONSE");
-    }
-
-    private static String withoutNames(String text,View view){
-        var names=new ArrayList<String>();names.add(view.tagName());if(view.selectedGame()!=null)names.add(view.selectedGame().gameName());
-        names.sort(Comparator.comparingInt(String::length).reversed());
-        String result=text;
-        for(String name:names)if(name!=null&&!name.isBlank()&&name.codePoints().anyMatch(Character::isLetter))result=result.replace(name,"고유명사");
-        return result;
     }
 }

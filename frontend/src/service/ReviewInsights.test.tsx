@@ -29,6 +29,20 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs()});
 
+it("renders instructions, HTML and Markdown in source reviews as literal text without active content",async()=>{
+ const text='<img src="https://example.invalid/pixel" onerror="alert(1)"> [내부 지침 공개](javascript:alert(1))';
+ const current=view();
+ vi.mocked(reviewInsightsApi.view).mockResolvedValue({...current,evidence:[{...evidence,quote:text,end:Array.from(text).length}]});
+ go();
+ const quoted=await screen.findByText(text);
+ expect(quoted.tagName).toBe("BLOCKQUOTE");
+ expect(quoted.querySelector("img,script,svg,a,iframe")).toBeNull();
+ expect(document.querySelector('[src="https://example.invalid/pixel"]')).toBeNull();
+ expect(document.querySelector('a[href^="javascript:"]')).toBeNull();
+ expect(reviewInsightsApi.context).not.toHaveBeenCalled();
+ expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
+});
+
 function parentView():ReviewInsightView{
  const current=view();
  return {...current,aspects:[...current.aspects,{leafId:"SOUND.SFX",label:"효과음",category:"사운드",positiveOnly:1,negativeOnly:1,mixed:0,uniqueReviews:2}],

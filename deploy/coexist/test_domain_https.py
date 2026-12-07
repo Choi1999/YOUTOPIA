@@ -13,6 +13,13 @@ ROOT = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('domain_https_renderer', ROOT / 'render-domain-https.py')
 renderer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(renderer)
+spec = importlib.util.spec_from_file_location('domain_ip_renderer', ROOT / 'render-ip-https.py')
+ip_renderer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ip_renderer)
+spec = importlib.util.spec_from_file_location('domain_nginx_parser', ROOT.parent.parent / 'tools/nginx_insight_update.py')
+nginx = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = nginx
+spec.loader.exec_module(nginx)
 
 
 class DomainProposalTests(unittest.TestCase):
@@ -57,6 +64,35 @@ class DomainProposalTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 renderer.render(value, out)
             self.assertFalse(out.exists())
+
+    def test_only_two_answer_routes_have_extended_timeout_for_ip_and_domain(self):
+        cases = [('211.188.50.108', '02-https-after-acceptance.conf', ip_renderer),
+                 ('app.example.com', '02-domain-https.conf', renderer)]
+        routes = {'/api/v1/review-insights/chat/answers', '/api/v1/market-insights/chat/answers'}
+        for index, (host, filename, generator) in enumerate(cases):
+            with self.subTest(host=host):
+                out = self.base / str(index)
+                generator.render(host, out)
+                text = (out / filename).read_text()
+                server = nginx.target_server(text, host)
+                common = nginx.api_location(server)
+                self.assertEqual([nginx.values(item) for item in nginx.directives(common, 'proxy_read_timeout')],
+                                 [['proxy_read_timeout', '15s']])
+                self.assertEqual(nginx.directives(common, 'proxy_next_upstream'), [])
+                exact = [node for node in server.children if nginx.values(node)[:2] == ['location', '=']
+                         and nginx.values(node)[2].startswith('/api/')]
+                self.assertEqual({nginx.values(node)[2] for node in exact}, routes)
+                self.assertEqual(len(exact), 2)
+                expected = []
+                for item in common.children:
+                    values = nginx.values(item)
+                    if values[0] == 'proxy_read_timeout':
+                        expected.extend([['proxy_read_timeout', '40s'], ['proxy_next_upstream', 'off']])
+                    else:
+                        expected.append(values)
+                for node in exact:
+                    self.assertEqual([nginx.values(child) for child in node.children], expected)
+                self.assertEqual(text.count('proxy_read_timeout 40s;'), 2)
 
     def test_cidr_trust_is_limited_to_the_new_https_vhost(self):
         source = self.base / 'cidrs.json'

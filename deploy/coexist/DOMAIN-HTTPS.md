@@ -30,3 +30,5 @@ Cloudflare 프록시를 사용하는 최종 설정에는 `--cloudflare-cidrs VER
 `certbot-domain.sh check`는 도메인 일치와 48시간 이상 남은 유효기간을 확인한다. `renew`는 인증서가 실제 바뀌었고 검사와 `nginx -t`가 통과했을 때, 이미 실행 중인 nginx만 reload한다. 앱·DB를 재시작하거나 nginx를 새로 시작하지 않는다.
 
 기존 unit은 `SERVER_FORWARD_HEADERS_STRATEGY=framework`를 명시하므로 실제 운영 값도 확인한다. Nginx는 Host·X-Forwarded-Host·HTTPS scheme과 검증한 클라이언트 IP를 전달한다. 프론트는 같은 도메인의 상대 API 경로를 사용하고 Secure·HttpOnly·SameSite=Lax 쿠키를 유지한다. IP의 host-only 쿠키가 새 도메인으로 옮겨지지 않으므로 새 도메인에서 재로그인한다. Redis 세션이나 예산을 초기화하지 않는다. API와 index의 기존 `no-store`를 보존하고 강제 캐시 규칙을 적용하지 않는다.
+
+리뷰·시장 인사이트 생성의 공급자 요청 제한은 25초다. 공통 `/api/` 제한 15초는 유지하고, `/api/v1/review-insights/chat/answers`와 `/api/v1/market-insights/chat/answers` 두 정확한 경로에만 40초와 `proxy_next_upstream off`를 적용한다. 두 경로의 Host·HTTPS·클라이언트 IP 전달과 `no-store` 정책은 공통 API와 같다. 공유 템플릿을 사용하는 새 IP·도메인 설정에 모두 포함되며, 이미 실행 중인 IP 설정은 `tools/nginx_insight_update.py`의 별도 변경안·해시 대조·`nginx -t` 검토를 거쳐 적용한다.

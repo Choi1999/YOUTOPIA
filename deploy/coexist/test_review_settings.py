@@ -58,6 +58,70 @@ class ReviewSettingsTests(unittest.TestCase):
         self.assertIn(b'YOUTOPIA_REVIEW_ACTIVITY_ENABLED=true\r\n', new)
         self.assertNotIn(b'\n', new.replace(b'\r\n', b''))
 
+    def test_each_optional_feature_requires_its_own_explicit_opt_in(self):
+        base = b'YOUTOPIA_INSIGHTS_STORAGE=jdbc\nYOUTOPIA_REVIEW_ACTIVITY_ENABLED=true\n'
+        flags = b''.join(key + b'=false\n' for key in settings.OPTIONAL_TARGETS.values())
+        raw = base + flags
+        self.assertEqual(settings.updated(raw), (raw, []))
+        for option, key in settings.OPTIONAL_TARGETS.items():
+            with self.subTest(option=option):
+                new, changed = settings.updated(raw, **{option: True})
+                self.assertEqual(new, raw.replace(key + b'=false', key + b'=true'))
+                self.assertEqual(changed, [key.decode()])
+        self.assertEqual(settings.updated(base), (base, []))
+
+    def test_combined_opt_ins_preserve_key_model_and_shared_budget_bytes(self):
+        canary = b'YOUTOPIA_CHAT_OPENAI_API_KEY="SYNTHETIC_$#`_CANARY"\r\n'
+        canary += b'YOUTOPIA_CHAT_ENABLED=true\r\nYOUTOPIA_CHAT_MODEL=gpt-6-luna\r\n'
+        canary += b'YOUTOPIA_CHAT_BUDGET_EPOCH="synthetic-epoch"\r\n'
+        canary += b'YOUTOPIA_CHAT_BUDGET_FILE="/synthetic/private-budget.json"\r\n'
+        canary += b'YOUTOPIA_INSIGHT_CHAT_MODEL="synthetic-existing-model"\r\n'
+        base = b'YOUTOPIA_INSIGHTS_STORAGE=jdbc\r\nYOUTOPIA_REVIEW_ACTIVITY_ENABLED=true\r\n'
+        raw = self.source(canary + base + b'YOUTOPIA_EDA_ENABLED=false\r\n')
+        receipt = settings.prepare(self.existing, self.out, enable_insight_chat=True,
+                                   enable_eda=True, enable_eda_chat=True)
+        new = (self.out / 'app.env').read_bytes()
+        self.assertTrue(new.startswith(canary + base))
+        for key in settings.OPTIONAL_TARGETS.values():
+            self.assertEqual(new.count(key + b'=true\r\n'), 1)
+        self.assertEqual(receipt['changedKeys'], sorted(key.decode() for key in settings.OPTIONAL_TARGETS.values()))
+        self.assertEqual(self.existing.read_bytes(), raw)
+        self.assertEqual((self.out / 'previous-app.env').read_bytes(), raw)
+        self.assertNotIn('CANARY', json.dumps(receipt))
+        self.assertNotIn('synthetic-epoch', json.dumps(receipt))
+
+    def test_only_requested_optional_duplicates_and_multiline_values_are_rejected(self):
+        base = b'YOUTOPIA_INSIGHTS_STORAGE=jdbc\nYOUTOPIA_REVIEW_ACTIVITY_ENABLED=true\n'
+        for option, key in settings.OPTIONAL_TARGETS.items():
+            for value in (key + b'=false\n' + key + b'=true\n', key + b'="false\ncontinued"\n'):
+                raw = base + value
+                with self.subTest(option=option, raw=raw):
+                    self.assertEqual(settings.updated(raw), (raw, []))
+                    self.source(raw)
+                    with self.assertRaises(ValueError):
+                        settings.prepare(self.existing, self.out, **{option: True})
+                    self.assertFalse(self.out.exists())
+        with self.assertRaisesRegex(ValueError, 'BOOLEAN_OPT_IN_REQUIRED'):
+            settings.updated(base, enable_eda='true')
+
+    def test_isolated_cli_enables_only_requested_flags_and_rejects_repeated_opt_ins(self):
+        raw = self.source(b'YOUTOPIA_INSIGHTS_STORAGE=jdbc\nYOUTOPIA_REVIEW_ACTIVITY_ENABLED=true\n'
+                          b'YOUTOPIA_INSIGHT_CHAT_ENABLED=false\nYOUTOPIA_EDA_ENABLED=false\n'
+                          b'YOUTOPIA_EDA_CHAT_ENABLED=false\n')
+        result = subprocess.run([sys.executable, '-I', '-B', str(SOURCE), '--existing-env', str(self.existing),
+            '--out', str(self.out), '--enable-insight-chat', '--enable-eda-chat'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['changedKeys'],
+                         ['YOUTOPIA_EDA_CHAT_ENABLED', 'YOUTOPIA_INSIGHT_CHAT_ENABLED'])
+        self.assertIn(b'YOUTOPIA_EDA_ENABLED=false\n', (self.out / 'app.env').read_bytes())
+        self.assertEqual(self.existing.read_bytes(), raw)
+        duplicate = self.base / 'duplicate'
+        result = subprocess.run([sys.executable, '-I', '-B', str(SOURCE), '--existing-env', str(self.existing),
+            '--out', str(duplicate), '--enable-eda', '--enable-eda'], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('duplicate option', result.stderr)
+        self.assertFalse(duplicate.exists())
+
     def test_duplicate_target_is_rejected_without_creating_an_output(self):
         raw = self.source(b'YOUTOPIA_INSIGHTS_STORAGE=file\n  YOUTOPIA_INSIGHTS_STORAGE =jdbc\n')
         with self.assertRaisesRegex(ValueError, 'DUPLICATE_TARGET'):
