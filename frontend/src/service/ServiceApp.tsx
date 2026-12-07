@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect } from "react";
 import {
   BrowserRouter,
   Link,
@@ -25,13 +25,7 @@ import { UserActivity } from "./Activity";
 import { GameAnalysisPage } from "./GameAnalysisPages";
 import { ReviewInsightsPage } from "./ReviewInsightsPage";
 import { MarketInsightsPage } from "./MarketInsightsPage";
-function RouteScrollReset() {
-  const { pathname } = useLocation();
-  useLayoutEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
-  return null;
-}
+import { RouteScroll } from "./RouteScroll";
 function loginDestination(kind: Identity["kind"], from: unknown) {
   const home = kind === "ADMIN" ? "/admin" : "/dashboard";
   if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//") || /[\\\u0000-\u0020\u007f]/.test(from)) return home;
@@ -64,7 +58,7 @@ function Login({
   }, [session.status, session.identity?.id, session.identity?.kind, location.state, navigate]);
   return (
     <>
-      <LoginPage service admin={admin} signup={signup} />
+      <LoginPage key={admin ? "admin" : signup ? "signup" : "user"} service admin={admin} signup={signup} />
       {session.status === "unavailable" && (
         <p className="service-login-status" role="alert">
           세션 상태를 확인하지 못했습니다. 서버 연결을 확인하고 다시 시도해
@@ -135,7 +129,7 @@ export function ServiceApp() {
         <ChatHistoryProvider>
         <ThemeProvider>
           <UserActivity />
-          <RouteScrollReset />
+          <RouteScroll />
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Login signup />} />

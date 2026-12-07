@@ -88,6 +88,12 @@ requests and does not exercise production DBs, models or paid providers.
 The runner owns a temporary loopback preview on port 4194 and refuses an existing
 listener. Results and screenshots are written under `frontend/test-results/`.
 
+계정 전환과 화면 이동은 별도 브라우저 검사로 확인한다. 일반·관리자 로그인 전환, 로그아웃 성공 전 이동 차단, 실패 처리, 뒤로가기의 스크롤 복원, 동일 계정의 탭 복귀를 데스크톱·모바일에서 검사한다. 빌드된 프론트엔드와 합성 HTTP 응답만 사용하며 외부 요청은 차단한다. 포트 4197은 검사 전용이다.
+
+```sh
+(cd frontend && pnpm build && pnpm exec playwright test --config=playwright.navigation.config.ts)
+```
+
 게임별 최근 리뷰량은 별도 합성 HTTP 브라우저 검사로 확인한다. 모델 분석 자료가 없는 두 게임의 건수, 7일·30일 변경, 부분 수집·미수집·확정 0건 구분을 데스크톱·모바일에서 검사한다. 외부 원천·생성 API는 호출하지 않는다. 이 검사는 포트 4196의 임시 루프백 preview를 사용하며 운영 연결 검증이 아니다.
 
 ```sh

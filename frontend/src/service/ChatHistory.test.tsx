@@ -26,11 +26,17 @@ it("keeps previous turns through status checks, a new pending question and a fai
  fireEvent.click(screen.getByRole("button",{name:"앞으로 분석 모델과 RAG는 어떻게 연결할 예정인가요?"}));expect(screen.getByText("보존할 첫 답변")).toBeVisible();expect(screen.getByText("응답을 기다리고 있습니다.")).toBeVisible();
  await act(async()=>next.reject(new ApiError(503,"CHAT_PROVIDER_FAILURE")));expect(screen.getByText("보존할 첫 답변")).toBeVisible();expect(await screen.findByRole("alert")).toHaveTextContent("점검 중");expect(serviceApi.chatAnswer).toHaveBeenCalledTimes(2);
 });
-it("retains but hides records during checking/unavailable, then restores the same verified scope",async()=>{
+it("keeps records visible while focus verifies the same account without another answer request",async()=>{
  render(<ServiceApp/>);await answer();const check=deferred<Identity>();vi.mocked(serviceApi.me).mockReturnValueOnce(check.promise);
- act(()=>window.dispatchEvent(new Event("focus")));expect(screen.queryByText("보존할 첫 답변")).toBeNull();expect(sessionStorage.length).toBeGreaterThan(0);
+ act(()=>window.dispatchEvent(new Event("focus")));expect(screen.getByText("보존할 첫 답변")).toBeVisible();
+ await act(async()=>check.resolve({...owner}));expect(screen.getByText("보존할 첫 답변")).toBeVisible();expect(serviceApi.chatAnswer).toHaveBeenCalledTimes(1);
+});
+it("erases records if focus cannot verify the account and does not resurrect them on retry",async()=>{
+ render(<ServiceApp/>);await answer();const check=deferred<Identity>();vi.mocked(serviceApi.me).mockReturnValueOnce(check.promise);
+ act(()=>window.dispatchEvent(new Event("focus")));expect(screen.getByText("보존할 첫 답변")).toBeVisible();
  await act(async()=>check.reject(new ApiError(503,"UNAVAILABLE")));expect(screen.queryByText("보존할 첫 답변")).toBeNull();
- act(()=>window.dispatchEvent(new Event("focus")));expect(await screen.findByText("보존할 첫 답변")).toBeVisible();expect(serviceApi.chatAnswer).toHaveBeenCalledTimes(1);
+ expect(Object.keys(sessionStorage).filter(key=>key.startsWith(CHAT_STORAGE_PREFIX))).toHaveLength(0);
+ act(()=>window.dispatchEvent(new Event("focus")));await waitFor(()=>expect(screen.getByRole("button",{name:question})).toBeEnabled());expect(screen.queryByText("보존할 첫 답변")).toBeNull();expect(serviceApi.chatAnswer).toHaveBeenCalledTimes(1);
 });
 it("restores closing, public navigation and same-tab reload without any answer replay",async()=>{
  let view=render(<ServiceApp/>);await answer();close();await open();expect(screen.getByText("보존할 첫 답변")).toBeVisible();close();
@@ -39,8 +45,8 @@ it("restores closing, public navigation and same-tab reload without any answer r
  const key=Object.keys(sessionStorage).find(k=>k.startsWith(CHAT_STORAGE_PREFIX))!;const stored=JSON.parse(sessionStorage.getItem(key)!);expect(stored.scope).toBe(`ADMIN:${owner.id}:3:7`);expect(Object.keys(stored.turns[0]).sort()).toEqual(["questionId","requestId","state","text"]);
 });
 it("deletes previous records on account change, administrator generation change and logout",async()=>{
- render(<ServiceApp/>);await answer();vi.mocked(serviceApi.me).mockResolvedValue({...owner,id:"22222222-2222-4222-8222-222222222222"});act(()=>window.dispatchEvent(new Event("focus")));await waitFor(()=>expect(screen.getByRole("button",{name:question})).toBeEnabled());expect(screen.queryByText("보존할 첫 답변")).toBeNull();expect(Object.keys(sessionStorage).some(k=>k.includes(owner.id))).toBe(false);
- fireEvent.click(screen.getByRole("button",{name:question}));await screen.findByText("보존할 첫 답변");vi.mocked(serviceApi.me).mockResolvedValue({...owner,id:"22222222-2222-4222-8222-222222222222",adminGeneration:"8"});act(()=>window.dispatchEvent(new Event("focus")));await waitFor(()=>expect(screen.getByRole("button",{name:question})).toBeEnabled());expect(screen.queryByText("보존할 첫 답변")).toBeNull();
+ render(<ServiceApp/>);await answer();vi.mocked(serviceApi.me).mockResolvedValue({...owner,id:"22222222-2222-4222-8222-222222222222"});await act(async()=>{window.dispatchEvent(new Event("focus"));});await waitFor(()=>expect(screen.queryByText("보존할 첫 답변")).toBeNull());await waitFor(()=>expect(screen.getByRole("button",{name:question})).toBeEnabled());expect(Object.keys(sessionStorage).some(k=>k.includes(owner.id))).toBe(false);
+ fireEvent.click(screen.getByRole("button",{name:question}));await screen.findByText("보존할 첫 답변");vi.mocked(serviceApi.me).mockResolvedValue({...owner,id:"22222222-2222-4222-8222-222222222222",adminGeneration:"8"});await act(async()=>{window.dispatchEvent(new Event("focus"));});await waitFor(()=>expect(screen.queryByText("보존할 첫 답변")).toBeNull());await waitFor(()=>expect(screen.getByRole("button",{name:question})).toBeEnabled());
  close();fireEvent.click(screen.getByRole("button",{name:"로그아웃"}));await screen.findByRole("link",{name:"로그인"});expect(Object.keys(sessionStorage).filter(k=>k.startsWith(CHAT_STORAGE_PREFIX))).toHaveLength(0);expect(serviceApi.chatAnswer).toHaveBeenCalledTimes(2);
 });
 it("never exposes stored owner records before authentication confirms the account",async()=>{
