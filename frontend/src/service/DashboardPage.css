@@ -1,0 +1,25 @@
+.overview-dashboard { display: grid; gap: 28px; }
+.overview-dashboard h2 { margin: 0 0 16px; font-size: 1.25rem; }
+.overview-dashboard h3 { margin: 0 0 12px; font-size: 1.05rem; }
+.overview-dashboard p, .overview-dashboard small { color: var(--text-secondary); line-height: 1.7; overflow-wrap: anywhere; }
+.overview-dashboard a { color: var(--text-link); }
+.overview-dashboard a:focus-visible { outline: 3px solid var(--accent-primary); outline-offset: 4px; border-radius: 4px; }
+.overview-intro { margin: 0; }
+.overview-shortcuts, .overview-catalogs, .overview-facts, .overview-review-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.overview-shortcuts > a { display: grid; gap: 8px; padding: 20px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--surface-raised); font-weight: 700; text-decoration: none; }
+.overview-shortcuts span { font-size: .9rem; font-weight: 400; color: var(--text-secondary); line-height: 1.6; }
+.overview-catalogs > article, .overview-market, .overview-review-list > li { padding: 24px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-surface); min-width: 0; }
+.overview-catalogs > article { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.overview-catalogs > article > p { margin: 0; }
+.overview-catalogs > article > a { margin-top: auto; padding-top: 12px; }
+.overview-count { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.overview-scope-counts { margin: 4px 0; width: 100%; }
+.overview-scope-counts > div { display: flex; justify-content: space-between; gap: 12px; margin: 8px 0; }
+.overview-scope-counts dd { margin: 0; font-weight: 700; }
+.overview-facts > div { display: grid; gap: 8px; padding: 16px; background: var(--bg-subtle); border-radius: 8px; min-width: 0; }
+.overview-facts strong { font-size: 1.5rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.overview-review-list { list-style: none; padding: 0; margin: 0; }
+.overview-review-list > li { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.overview-review-list p { margin: 0; }
+.overview-review-list a { line-height: 1.6; }
+@media (max-width: 1000px) { .overview-shortcuts, .overview-catalogs, .overview-facts, .overview-review-list { grid-template-columns: 1fr; } }

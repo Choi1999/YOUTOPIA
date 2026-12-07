@@ -37,7 +37,20 @@ public final class SourceReadinessVerifier {
         for(var item:forbidden.entrySet())probes.add(probe(connection,item.getKey(),item.getValue(),true));
         try(var query=connection.createStatement()){
             query.setQueryTimeout(8);
-            String columns="SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped WHERE n.nspname IN('raw','collector','auth','service','security','telemetry') AND c.relkind IN('r','p','v','m') AND has_column_privilege(current_user,c.oid,a.attnum,'SELECT') AND NOT (n.nspname='service' AND c.relkind='v' AND c.relname IN('v_game_catalog','v_tracked_app_types','v_weekly_rank_observation') OR n.nspname='collector' AND (c.relname='v_steam_ccu_canonical' AND a.attname IN('observation_id','app_id','scheduled_at','observed_at','player_count') OR c.relname='v_youtube_stats_canonical' AND a.attname IN('stats_result_id','video_id','scheduled_at','artifact_received_at','view_count')))";
+            String columns="""
+                SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+                WHERE n.nspname IN('raw','collector','auth','service','security','telemetry')
+                  AND c.relkind IN('r','p','v','m') AND has_column_privilege(current_user,c.oid,a.attnum,'SELECT')
+                  AND NOT (
+                    n.nspname='service' AND c.relkind='v' AND (
+                      c.relname IN('v_game_catalog','v_tracked_app_types','v_weekly_rank_observation')
+                      OR c.relname='v_game_published_video' AND a.attname IN('app_id','video_id','title','published_at','first_observed_at','last_observed_at')
+                      OR c.relname='v_game_video_association' AND a.attname IN('app_id','video_id','first_observed_at','last_observed_at'))
+                    OR n.nspname='collector' AND (
+                      c.relname='v_steam_ccu_canonical' AND a.attname IN('observation_id','app_id','scheduled_at','observed_at','player_count')
+                      OR c.relname='v_youtube_stats_canonical' AND a.attname IN('stats_result_id','video_id','scheduled_at','artifact_received_at','view_count')))
+                """;
             try(var row=query.executeQuery(columns)){row.next();probes.add(new Probe("all_other_source_member_security_columns","NO_EFFECTIVE_SELECT",row.getLong(1)==0?"PASS":"UNEXPECTED_ACCESS",null));}
             String functions="SELECT count(*) FROM pg_proc f JOIN pg_namespace n ON n.oid=f.pronamespace WHERE n.nspname IN('raw','collector') AND has_schema_privilege(current_user,n.oid,'USAGE') AND has_function_privilege(current_user,f.oid,'EXECUTE')";
             try(var row=query.executeQuery(functions)){row.next();probes.add(new Probe("source_function_execution","NO_UNAPPROVED_FUNCTION_EXECUTE",row.getLong(1)==0?"PASS":"UNEXPECTED_ACCESS",null));}

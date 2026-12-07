@@ -337,7 +337,7 @@ public class ReviewInsightService {
     }
 
     /** A changed review replaces the old revision; its publication time never becomes its edit time. */
-    private static List<ReviewSnapshotRepository.Review> uniqueReviews(ReviewSnapshotRepository.Snapshot snapshot) {
+    static List<ReviewSnapshotRepository.Review> uniqueReviews(ReviewSnapshotRepository.Snapshot snapshot) {
         Map<String, ReviewSnapshotRepository.Review> result = new TreeMap<>();
         for (var review : snapshot.reviews()) {
             var previous = result.get(review.reviewId());

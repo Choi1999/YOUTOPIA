@@ -16,9 +16,11 @@ import { SessionProvider, useSession } from "./SessionProvider";
 import { ApiError, type Identity } from "./api";
 import { StatePanel } from "./components";
 import { GameListPage, GameDetailPage, SteamGamePage } from "./GamePages";
+import { DashboardPage } from "./DashboardPage";
 import { SteamChartsPage, YoutubePage } from "./ChartPages";
 import { SettingsPage } from "./SettingsPage";
 import { AdminDashboard, AdminMemberDirectory, AdminMembers, AdminMember } from "./AdminPages";
+import { AdminSecurityPage } from "./AdminSecurityPage";
 import { ChatPreparation } from "./ChatPreparation";
 import { ChatHistoryProvider } from "./ChatHistory";
 import { UserActivity } from "./Activity";
@@ -38,7 +40,7 @@ function loginDestination(kind: Identity["kind"], from: unknown) {
   // so encoded separators/dot segments cannot cross the account-realm boundary.
   const publicPage = /^\/(?:dashboard|review-insights|market-insights|games(?:\/steam:[1-9][0-9]{0,9}(?:\/(?:steam|youtube|reactions|keywords|events))?)?|charts\/(?:steam|youtube))\/?$/.test(path);
   const memberPage = kind === "USER" && /^\/settings\/?$/.test(path);
-  const adminPage = kind === "ADMIN" && /^\/admin(?:\/(?:analytics|(?:users|members)(?:\/[A-Za-z0-9_-]+)?))?\/?$/.test(path);
+  const adminPage = kind === "ADMIN" && /^\/admin(?:\/(?:analytics|security|(?:users|members)(?:\/[A-Za-z0-9_-]+)?))?\/?$/.test(path);
   return publicPage || memberPage || adminPage ? from : home;
 }
 function Login({
@@ -57,8 +59,14 @@ function Login({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(false);
   const pending = useRef(false), operation = useRef(0), formOpened = useRef(false);
+  const securityChecked = useRef(false);
   useEffect(() => () => { ++operation.current; }, []);
   useEffect(() => {
+    if (admin && location.state?.securityRecheck === true && !securityChecked.current) {
+      securityChecked.current = true;
+      void session.refresh();
+      return;
+    }
     if (opposite && session.identity) {
       setGateKind(session.identity.kind);
       return;
@@ -135,6 +143,7 @@ function Login({
   formOpened.current = true;
   return (
     <>
+      {admin && location.state?.passwordChanged === true && <p className="service-login-status" role="status">비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인해 주세요.</p>}
       <LoginPage key={admin ? "admin" : signup ? "signup" : "user"} service admin={admin} signup={signup} />
       {session.status === "unavailable" && (
         <p className="service-login-status" role="alert">
@@ -213,7 +222,7 @@ export function ServiceApp() {
             <Route path="/admin/login" element={<Login key="admin" admin />} />
               <Route element={<PublicShell />}>
                 <Route index element={<Navigate to="/dashboard" replace />} />
-                <Route path="/dashboard" element={<GameListPage dashboard />} />
+                <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/games" element={<GameListPage />} />
                 <Route path="/review-insights" element={<ReviewInsightsPage />} />
                 <Route path="/market-insights" element={<MarketInsightsPage />} />
@@ -238,6 +247,7 @@ export function ServiceApp() {
             <Route element={<AdminGuard />}>
               <Route element={<AppShell service admin />}>
                 <Route path="/admin" element={<AdminDashboard />} />
+                <Route path="/admin/security" element={<AdminSecurityPage />} />
                 {["/admin/users", "/admin/members"].map((path) => (
                   <Route key={path} path={path} element={<AdminMemberDirectory />}>
                     <Route index element={<AdminMembers />} />

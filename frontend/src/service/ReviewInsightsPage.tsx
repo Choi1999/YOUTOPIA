@@ -456,13 +456,13 @@ export function ReviewInsightsPage() {
   const appParam = params.get("appId") ?? "";
   const appId = /^[1-9][0-9]{0,9}$/.test(appParam) && Number(appParam) <= 4294967295 ? Number(appParam) : null;
   const daysParam = params.get("days");
-  const invalidDays = daysParam !== null && daysParam !== "7" && daysParam !== "30";
+  const invalidDays = params.getAll("days").length > 1 || daysParam !== null && daysParam !== "7" && daysParam !== "30";
   const days = daysParam === "7" ? 7 : 30;
   const routeState = navigationState(location.state);
   const marketReturn = marketReturnHref(routeState, appId);
   const genre = params.get("genre") ?? "ALL";
   const snapshot = params.get("snapshotId") ?? undefined;
-  const invalidSnapshot = snapshot !== undefined && !uuid(snapshot);
+  const invalidSnapshot = params.getAll("snapshotId").length > 1 || snapshot !== undefined && !uuid(snapshot);
   const observationState = appId ? reviewNavigationState(routeState, appId, snapshot) : routeState;
   const games = useResource("review-insight-games", signal => reviewInsightsApi.games(signal));
   // Do not query details while a missing/unconfigured catalog is still loading.

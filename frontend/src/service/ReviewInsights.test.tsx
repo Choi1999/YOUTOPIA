@@ -183,6 +183,17 @@ it("retains query failures and invalid snapshots as errors instead of a normal e
  expect(screen.getByRole("alert")).toHaveTextContent("분석 자료의 무결성을 확인하지 못했습니다.");
  expect(screen.queryByText(/선택한 게임·기간의 리뷰 분석 데이터 없음/)).toBeNull();expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
 });
+it.each([
+ ["days=7&days=30", "리뷰 분석은 7일 또는 30일을 지원합니다."],
+ ["days=7&snapshotId="+snapshot+"&snapshotId="+snapshot, "분석 묶음 주소가 올바르지 않습니다."],
+])("rejects ambiguous duplicate review scope parameters: %s",async(query,message)=>{
+ go("/review-insights?appId=570&"+query);
+ expect(await screen.findByRole("alert")).toHaveTextContent(message);
+ await waitFor(()=>expect(reviewInsightsApi.games).toHaveBeenCalled());
+ expect(reviewInsightsApi.view).not.toHaveBeenCalled();
+ expect(reviewInsightsApi.context).not.toHaveBeenCalled();
+ expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
+});
 it("rejects overlong custom questions and never automatically repeats an unknown request",async()=>{
  vi.mocked(reviewInsightsApi.answer).mockRejectedValue(new ApiError(0,"REQUEST_TIMEOUT"));
  go();const field=await screen.findByLabelText("선택한 리뷰 자료에 질문하기");await waitFor(()=>expect(field).not.toBeDisabled());

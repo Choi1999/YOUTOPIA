@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import { ThemeSelector } from "../../theme/ThemeSelector";
@@ -89,7 +89,9 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
   const dialogRef = useRef<HTMLElement | null>(null);
   const dialogTriggerRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  // Initialize the realm before the form becomes interactive, so autofill or
+  // immediate input cannot be overwritten by a delayed mount effect.
+  useLayoutEffect(() => {
     formRef.current?.reset();
     setMode("email");
     setShowPassword(false);
@@ -100,7 +102,7 @@ export function LoginPage({service=false,admin=false,signup=false}:{service?:boo
     recoveryRequestKey.current = crypto.randomUUID();
   }, [service, admin, signup]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     try {
       const savedEmail = localStorage.getItem(rememberKey) ?? "";
       setRememberEmail(savedEmail);

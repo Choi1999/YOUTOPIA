@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 import argparse
@@ -125,6 +126,24 @@ review_bytes = json.dumps(review_snapshot, ensure_ascii=False).encode()
 (review_directory / 'current.json').write_text(json.dumps({
     'schema': 'youtopia.review-insights.index.v1', 'games': {'570': review_snapshot_id}}))
 env.update(YOUTOPIA_INSIGHTS_DIRECTORY=str(review_directory), YOUTOPIA_INSIGHT_CHAT_ENABLED='false')
+# Invented official-feed payload in the real file-envelope contract. This is
+# independent of Steam/news availability and makes no external source request.
+news_fixture = tempfile.TemporaryDirectory(prefix='youtopia-synthetic-news-')
+news_directory = Path(news_fixture.name)
+news_item = dict(id='991001', title='합성 공식 공지',
+    url='https://store.steampowered.com/news/app/570/view/991001',
+    publishedAt='2026-11-29T00:00:00Z', summary='격리된 브라우저 검사용 합성 공지입니다.',
+    sourceFeed='steam_community_announcements')
+news_payload = json.dumps(dict(schema='youtopia.game-news.snapshot.v1', appId=570, fetchedAt=review_to,
+    window=dict(**{'from':'2026-10-31T00:00:00Z','to':review_to}),
+    collectionStatus='BOUNDED_SAMPLE', sourceCoverage='BOUNDED_FEED_SAMPLE',
+    method=dict(name='STEAM_GET_NEWS_FOR_APP',feed='steam_community_announcements',requestedCount=100,
+                maxPages=3,pagesFetched=1,returnedItems=1,acceptedItems=1,discardedItems=0,stopReason='SHORT_PAGE'),
+    items=[news_item]), ensure_ascii=False).encode('utf-8')
+(news_directory/'570.json').write_text(json.dumps(dict(schema='youtopia.game-news.envelope.v1',
+    sha256=hashlib.sha256(news_payload).hexdigest(),payloadBase64=base64.b64encode(news_payload).decode()),
+    ensure_ascii=False), encoding='utf-8')
+env['YOUTOPIA_GAME_NEWS_DIRECTORY'] = str(news_directory)
 if arguments.deployment_redis_state:
     # Only an owned, local, loopback-published test container may override Redis.
     descriptor = json.loads(arguments.deployment_redis_state.read_text())
@@ -273,6 +292,23 @@ try:
         assert insight7['evidence'][0]['quote'] in review_snapshot['reviews'][0]['text']
         assert insight7['parentAspects'] == [dict(parentId='SOUND', label='사운드',
             positiveOnly=1, negativeOnly=0, mixed=0, uniqueReviews=1)]
+        status, keywords, keyword_headers = request(FIRST_PORT,
+            '/api/v1/review-insights/games/570/keywords?days=7&term='+urllib.parse.quote('음악이'))
+        assert status == 200 and keyword_headers.get('Cache-Control') == 'no-store'
+        assert keywords['snapshotId'] == review_snapshot_id and keywords['modelIndependent'] is True
+        assert keywords['currentReviews'] == 2 and keywords['selectedTerm'] == '음악이'
+        assert next(row for row in keywords['terms'] if row['term']=='음악이')['reviewCount'] == 1
+        assert sum(row['termReviewCount'] for row in keywords['daily']) == 1
+        status, news, news_headers = request(FIRST_PORT, '/api/v1/games/steam:570/events?days=7')
+        assert status == 200 and news_headers.get('Cache-Control') == 'no-store'
+        assert news['state'] == 'READY' and news['sourceCoverage'] == 'BOUNDED_FEED_SAMPLE'
+        assert news['asOf'] == review_to and news['appId'] == 570 and news['events'] == [news_item]
+        assert news['method']['name'] == 'STEAM_GET_NEWS_FOR_APP'
+        missing_news = request(FIRST_PORT, '/api/v1/games/steam:730/events?days=7')
+        assert missing_news[0] == 200 and missing_news[1]['state'] == 'NO_SNAPSHOT' and missing_news[1]['events'] is None
+        assert request(FIRST_PORT, '/api/v1/games/steam:570/events?days=90')[0] == 400
+        result.update(review_keywords_public_literal_source_query=True, game_news_keyless_envelope_query=True,
+                      game_news_missing_snapshot_not_zero=True, live_news_source_requests_performed=False)
         status, insight30, _ = request(SECOND_PORT, '/api/v1/review-insights/games/570?days=30&snapshotId='+review_snapshot_id)
         assert status == 200 and insight30['counts']['collected'] == 3
         assert insight30['aspects'][0]['mixed'] == 1 and insight30['aspects'][0]['uniqueReviews'] == 2
@@ -421,6 +457,7 @@ try:
                         'visual-desktop-light', 'visual-mobile-light']
             if arguments.with_db_link_browser:
                 projects.append('db-publications')
+            projects.append('admin-security-real')
             for project in projects:
                 for process in list(processes):
                     stop(process)
@@ -437,12 +474,33 @@ try:
                         GRANT SELECT ON service.v_game_published_video TO ytp_test_data_ro;
                     """)
                 session_namespace = 'youtopia:p0-browser:' + project + ':' + uuid.uuid4().hex
+                project_env = browser_env.copy()
+                config = 'playwright.service.config.ts'
+                report_name = 'service-results.json'
+                if project == 'admin-security-real':
+                    # A dedicated admin is reset only after normal browser fixtures
+                    # exist. Never rotate the shared browser_operator credential.
+                    from seed_admin_security_browser import seed
+                    assert seed()['scope'] == 'OWNED_SYNTHETIC_LOOPBACK_ONLY'
+                    project_env['YOUTOPIA_REAL_ADMIN_SECURITY_E2E'] = 'true'
+                    project_env['VITE_PRODUCT_EVENTS_ENABLED'] = 'false'
+                    for _ in range(8):
+                        with socket.socket() as admin_web:
+                            admin_web.bind(('127.0.0.1', 0))
+                            admin_web_port = admin_web.getsockname()[1]
+                        if admin_web_port not in {FIRST_PORT, SECOND_PORT, WEB_PORT}:
+                            break
+                    else:
+                        raise AssertionError('A separate loopback admin browser port is required')
+                    project_env['YOUTOPIA_TEST_WEB_PORT'] = str(admin_web_port)
+                    config = 'playwright.admin-security.config.ts'
+                    report_name = 'admin-security-real-results.json'
                 start(FIRST_PORT)
                 completed = subprocess.run([str(root/'frontend/node_modules/.bin/playwright'), 'test',
-                    '--config=playwright.service.config.ts', '--project='+project],
-                    cwd=root / 'frontend', env=browser_env, timeout=240)
+                    '--config='+config, '--project='+project],
+                    cwd=root / 'frontend', env=project_env, timeout=240)
                 import shutil
-                report = root / 'frontend/test-results/service-results.json'
+                report = root / 'frontend/test-results'/report_name
                 if report.is_file():
                     shutil.copyfile(report, reports / ('browser-'+project+'.json'))
                 assert completed.returncode == 0, 'Saved browser E2E failed: '+project
@@ -452,6 +510,12 @@ try:
                     assert browser_report['stats']['skipped'] == 0
                     result['market_browser_ui_verified'] = True
                     result['market_browser_case_count'] = 2
+                if project == 'admin-security-real':
+                    browser_report = json.loads(report.read_text())
+                    assert browser_report['stats']['expected'] == 1 and browser_report['stats']['unexpected'] == 0
+                    assert browser_report['stats']['skipped'] == 0
+                    result['admin_security_browser_ui_verified'] = True
+                    result['admin_security_browser_case_count'] = 1
             result['browser_projects'] = projects
             result['saved_real_browser_e2e'] = True
             result['browser_ui_verified'] = True
@@ -481,6 +545,7 @@ finally:
     for log in logs:
         log.close()
     review_fixture.cleanup()
+    news_fixture.cleanup()
     serialized = json.dumps(result, indent=2) + '\n'
     (reports / 'result.json').write_text(serialized)
     profile = 'browser' if arguments.with_browser else 'deployment-redis' if arguments.deployment_redis_state else 'sessions'

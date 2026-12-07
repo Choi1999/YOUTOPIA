@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useLayoutEffect } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ServiceApp } from "./ServiceApp";
 import { ApiError, serviceApi, type Identity } from "./api";
+import { LoginPage } from "../pages/auth/LoginPage";
+import { ThemeProvider } from "../theme/ThemeProvider";
+import { ServiceSessionContext } from "./SessionProvider";
 
 const member: Identity = { kind: "USER", id: "11111111-1111-4111-8111-111111111111", emailVerified: false, authVersion: "1" };
 const admin: Identity = { kind: "ADMIN", id: "22222222-2222-4222-8222-222222222222", emailVerified: false, authVersion: "1", adminGeneration: "1" };
@@ -37,8 +42,13 @@ function open(path: string, from?: unknown, loginReturnState?: unknown) {
 }
 async function submit(kind: "USER" | "ADMIN") {
   const login = kind === "ADMIN" ? "synthetic-operator" : "synthetic@example.test";
-  fireEvent.change(await screen.findByLabelText(kind === "ADMIN" ? "관리자 로그인명" : "이메일 주소"), { target: { value: login } });
-  fireEvent.change(screen.getByLabelText("비밀번호", { exact: true }), { target: { value: "synthetic test password 1234" } });
+  const name = await screen.findByLabelText(kind === "ADMIN" ? "관리자 로그인명" : "이메일 주소");
+  fireEvent.change(name, { target: { value: login } });
+  expect(name).toHaveValue(login);
+  const password = screen.getByLabelText("비밀번호", { exact: true });
+  fireEvent.change(password, { target: { value: "synthetic test password 1234" } });
+  expect(password).toHaveValue("synthetic test password 1234");
+  expect(name).toHaveValue(login);
   fireEvent.click(screen.getByRole("button", { name: "로그인" }));
 }
 async function expectHome(kind: "USER" | "ADMIN") {
@@ -46,6 +56,25 @@ async function expectHome(kind: "USER" | "ADMIN") {
   expect(window.location.pathname + window.location.search).toBe(homes[kind].path);
   expect(screen.getByRole("button", { name: "로그아웃" })).toBeVisible();
 }
+
+it("keeps credentials autofilled on the first form commit instead of clearing them after paint", async () => {
+  const login = vi.fn(async () => {});
+  function AutofilledLogin() {
+    useLayoutEffect(() => {
+      fireEvent.change(screen.getByLabelText("이메일 주소"), { target: { value: "synthetic-first@example.test" } });
+      fireEvent.change(screen.getByLabelText("비밀번호", { exact: true }), { target: { value: "synthetic first password 1234" } });
+    }, []);
+    return <LoginPage service />;
+  }
+  await act(async () => {
+    render(<MemoryRouter><ServiceSessionContext.Provider value={{ status: "guest", identity: null, generation: 1,
+      login, logout: async () => {}, refresh: async () => {} }}><ThemeProvider><AutofilledLogin /></ThemeProvider></ServiceSessionContext.Provider></MemoryRouter>);
+  });
+  expect(screen.getByLabelText("이메일 주소")).toHaveValue("synthetic-first@example.test");
+  expect(screen.getByLabelText("비밀번호", { exact: true })).toHaveValue("synthetic first password 1234");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "로그인" })));
+  expect(login).toHaveBeenCalledExactlyOnceWith("synthetic-first@example.test", "synthetic first password 1234", false);
+});
 
 it.each(["USER", "ADMIN"] as const)("sends a successful %s login to its realm home when no return path exists", async kind => {
   vi.mocked(serviceApi.login).mockResolvedValue(identity(kind));

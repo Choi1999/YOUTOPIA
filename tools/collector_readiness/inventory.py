@@ -410,16 +410,16 @@ def collect(args):
                                   'recognized_job_tokens': [x for x in parts[6:] if x in JOBS],
                                   'structure':safe_shell_tokens(' '.join(shlex.quote(x) for x in parts[6:])),
                                   'full_command_exported': False})
-    timezone=None
+    host_timezone=None
     tzfile=Path('/etc/timezone')
     if tzfile.is_file() and not tzfile.is_symlink() and tzfile.stat().st_size<200:
         candidate=tzfile.read_text().strip()
-        if re.fullmatch(r'[A-Za-z0-9_+/\-]{1,80}',candidate):timezone=candidate
+        if re.fullmatch(r'[A-Za-z0-9_+/\-]{1,80}',candidate):host_timezone=candidate
     directives=[]
     if cron.is_file() and not cron.is_symlink() and cron.stat().st_size<65536:
         directives=[{'line':i,'tokens':safe_shell_tokens(line)['rows']} for i,line in enumerate(cron.read_text().splitlines(),1)
                     if re.match(r'\s*(?:CRON_TZ|TZ|SHELL)\s*=',line)]
-    result['cron'] = {'path': str(cron), 'jobs': schedules,'host_timezone_file':timezone,'environment_directives':directives}
+    result['cron'] = {'path': str(cron), 'jobs': schedules,'host_timezone_file':host_timezone,'environment_directives':directives}
     image = args.image or assignments.get('IMAGE')
     if image and SAFE_IMAGE.fullmatch(image):
         inspected = run(['docker', 'image', 'inspect', image, '--format',

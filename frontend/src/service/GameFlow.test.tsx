@@ -83,7 +83,7 @@ it.each([
   ["/games/steam:570?days=7", "이 게임의 리뷰 인사이트 보기", "7"],
   ["/games/steam:570/steam?days=30", "Steam 리뷰 인사이트 보기", "30"],
 ])("keeps flat list-return context from %s via %s", async (path, label, days) => {
-  const state = { returnTo: "/games?q=Synthetic&page=2&days=7&tagId=701", searchContextId: "synthetic-context", resultPosition: 42 };
+  const state = { returnTo: "/games?q=Synthetic&page=2&days=7&tagId=701", searchContextId: "12345678-1234-4234-8234-123456789abc", resultPosition: 42 };
   go(path, state);
   fireEvent.click(await screen.findByRole("link", { name: label }));
   await waitFor(() => expect(window.location.pathname).toBe("/review-insights"));

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.youtopia.api.PageResult;
 import com.youtopia.account.AccountProblem;
 import com.youtopia.insights.ReviewInsightService;
+import com.youtopia.games.news.FileGameNewsService;
 import com.youtopia.steam.service.*;
 import com.youtopia.steam.api.CcuResponse;
 import java.time.*;
@@ -26,9 +27,11 @@ public class GameService {
     public record Detail(Game game,Instant asOf,CcuResponse steamPreview,String youtubePreviewAvailability) {}
     private final GameRepository repository;private final Clock clock;private final CcuRequestBudget budget;private final CcuService ccu;private final ObjectMapper json;private final GameClassifications classifications;private final GameSteamTags tags;
     private final ReviewInsightService reviewInsights;
+    private final FileGameNewsService news;
     public GameService(GameRepository repository,Clock clock,CcuRequestBudget budget,CcuService ccu,ObjectMapper json,GameClassifications classifications,GameSteamTags tags){this(repository,clock,budget,ccu,json,classifications,tags,null);}
+    public GameService(GameRepository repository,Clock clock,CcuRequestBudget budget,CcuService ccu,ObjectMapper json,GameClassifications classifications,GameSteamTags tags,ReviewInsightService reviewInsights){this(repository,clock,budget,ccu,json,classifications,tags,reviewInsights,null);}
     @Autowired
-    public GameService(GameRepository repository,Clock clock,CcuRequestBudget budget,CcuService ccu,ObjectMapper json,GameClassifications classifications,GameSteamTags tags,ReviewInsightService reviewInsights){this.repository=repository;this.clock=clock;this.budget=budget;this.ccu=ccu;this.json=json;this.classifications=classifications;this.tags=tags;this.reviewInsights=reviewInsights;}
+    public GameService(GameRepository repository,Clock clock,CcuRequestBudget budget,CcuService ccu,ObjectMapper json,GameClassifications classifications,GameSteamTags tags,ReviewInsightService reviewInsights,FileGameNewsService news){this.repository=repository;this.clock=clock;this.budget=budget;this.ccu=ccu;this.json=json;this.classifications=classifications;this.tags=tags;this.reviewInsights=reviewInsights;this.news=news;}
     @Transactional(readOnly=true,timeout=8)
     public GameClassifications.Catalog classifications(){budget.acquire();return classifications.catalog(clock.instant());}
     @Transactional(readOnly=true,timeout=8)
@@ -58,7 +61,7 @@ public class GameService {
         }catch(Exception e){throw new org.springframework.dao.DataRetrievalFailureException("Invalid developer source field");}
         return new Game("steam:"+row.appId(),row.appId(),row.name(),new Field<>(developers==null?"UNAVAILABLE":developers.isEmpty()?"EMPTY":"AVAILABLE",developers),
             new Field<>(row.releaseAt()==null?"UNAVAILABLE":"AVAILABLE",row.releaseAt()),row.language(),row.metadataAt(),row.steamTracked()==null?"UNKNOWN":row.steamTracked()?"CONNECTED":"UNAVAILABLE",row.youtubeStatus().equals("AVAILABLE")?"CONNECTED":row.youtubeStatus(),
-            metric(row.currentCcu(),row.currentAt()),metric(row.peak24h(),row.peakAt()),new Metric(row.youtubeStatus().equals("AVAILABLE")?(row.youtubePeriodCount()>0?"AVAILABLE":"EMPTY"):row.youtubeStatus(),row.youtubePeriodCount(),row.youtubePeriodLast()),analyzedGames.contains(row.appId())?"AVAILABLE":"UNAVAILABLE",analyzedGames.contains(row.appId())?"AVAILABLE":"UNAVAILABLE","UNAVAILABLE","UNASSESSED",evidence(row,days));
+            metric(row.currentCcu(),row.currentAt()),metric(row.peak24h(),row.peakAt()),new Metric(row.youtubeStatus().equals("AVAILABLE")?(row.youtubePeriodCount()>0?"AVAILABLE":"EMPTY"):row.youtubeStatus(),row.youtubePeriodCount(),row.youtubePeriodLast()),analyzedGames.contains(row.appId())?"AVAILABLE":"UNAVAILABLE",analyzedGames.contains(row.appId())?"AVAILABLE":"UNAVAILABLE",news==null?"UNAVAILABLE":news.availability(row.appId(),days),"UNASSESSED",evidence(row,days));
     }
     private Evidence evidence(GameRepository.Row row,int days){
         boolean steam=row.steamPeriodCount()>0,youtube=row.youtubePeriodCount()!=null&&row.youtubePeriodCount()>0;

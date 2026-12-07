@@ -76,6 +76,22 @@ Vite port. Playwright refuses to reuse an existing server. The Vite proxy gets
 the API port from the runner; it is always a loopback destination. The
 preserved demo profile uses a separate port and disables product events.
 
+`verify_packaged_sessions.py --with-browser --with-db-link-browser`는 별도 합성
+관리자 계정을 준비해 비밀번호 변경도 실제 Spring·PostgreSQL·Redis와 확인한다.
+일반 계정의 관리자 API 접근 거부, 현재 비밀번호 오류 후 세션 유지, 변경 요청
+중복 방지, 변경 전 세션 무효화와 새 비밀번호 재로그인을 검사한다. 기존 공용
+브라우저 관리자 계정과 운영 계정은 변경하지 않는다. 전용 결과는
+`frontend/test-results/admin-security-real-results.json`에 기록한다.
+
+같은 격리 JAR 검사에 게시된 합성 공식 공지와 리뷰 어절 빈도의 공개 GET 조회를
+포함한다. 실제 Steam 수집·운영 자료의 완전성·모델 품질을 검증한 것은 아니다.
+공지 수집기의 네트워크 경계·원자 게시·이전 파일 보존은 외부 요청 없는 테스트로
+별도 확인한다.
+
+```sh
+python3 -m unittest discover -s tools/tests -p test_collect_game_news.py
+```
+
 The empty-data regression uses the built frontend and synthetic HTTP responses
 only. It covers desktop/mobile navigation, empty catalogs, missing analysis
 sources, real zero observations and a separate retryable 503. It blocks outbound

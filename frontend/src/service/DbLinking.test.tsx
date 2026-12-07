@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ServiceApp } from "./ServiceApp";
+import { reviewInsightsApi } from "./reviewInsightsApi";
+import { reviewLexicalApi } from "./reviewLexicalApi";
+import { gameNewsApi } from "./gameNewsApi";
 import { ApiError, serviceApi, type Associations, type Detail, type Listing, type Publications, type RankReport } from "./api";
 
 const stamp = "2026-11-27T02:00:00Z";
@@ -34,6 +37,18 @@ async function browserMove(path: string) {
   });
 }
 beforeEach(() => {
+  vi.spyOn(reviewInsightsApi, "games").mockResolvedValue({ state: "NO_DATA", games: [], genres: [], message: "합성 분석 자료 미제공" });
+  vi.spyOn(reviewLexicalApi, "view").mockImplementation(async scope => ({
+    state: "NO_DATA", appId: scope.appId, days: scope.days, snapshotId: null, contextDigest: null, asOf: null,
+    window: null, availableWindow: null, sourceCoverage: "UNAVAILABLE", method: "review-eojeol-incidence-v1",
+    stopwordPolicy: "fixed-korean-general-words-v1", modelIndependent: true, totalReviews: 0, currentReviews: 0,
+    currentWindowCovered: false, previousWindow: null, previousWindowCovered: false, previousReviews: null,
+    comparisonState: "BASELINE_UNAVAILABLE", terms: [], selectedTerm: null, daily: [], limitations: [], message: "합성 어절 원천 미제공",
+  }));
+  vi.spyOn(gameNewsApi, "view").mockImplementation(async (appId, days) => ({
+    state: "NO_SNAPSHOT", appId, gameId: `steam:${appId}`, days, asOf: null, window: null, sourceCoverage: null,
+    events: null, method: null, limitations: [], message: "합성 공지 원천 미제공",
+  }));
   vi.stubEnv("VITE_PRODUCT_EVENTS_ENABLED", "false");
   vi.stubGlobal("BroadcastChannel", undefined);
   vi.spyOn(serviceApi, "me").mockRejectedValue(new ApiError(401, "AUTHENTICATION_REQUIRED"));
@@ -154,14 +169,14 @@ it("keeps failed session confirmation separate from a guest and permits rechecki
   expect(serviceApi.associations).toHaveBeenCalled();
 });
 
-it.each(["reactions", "keywords", "events"])("opens the existing game context for %s without fabricating analysis", async kind => {
+it.each(["keywords", "events"])("opens the existing game context for %s without fabricating analysis", async kind => {
   go("/games/steam:570/" + kind + "?days=7", { returnTo: "/games?q=Arena" });
   await screen.findByText(/선택 게임 · Synthetic Arena/);
   expect(screen.getByLabelText("관측 기간")).toHaveValue("7");
   expect(screen.queryByText(/DEMO|PERF-001|12,842/)).toBeNull();
   expect(serviceApi.publications).not.toHaveBeenCalled();
-  if (kind === "events") expect(screen.getByLabelText("이벤트 유형")).toBeDisabled();
-  if (kind === "reactions") expect(screen.getByRole("complementary", { name: "반응 상세" })).toHaveTextContent("현재 표시할 반응 분석 자료가 없습니다");
+  if (kind === "events") expect(screen.getByRole("status", { name: "게임 공지 미제공" })).toBeVisible();
+  if (kind === "keywords") expect(screen.getByRole("status", { name: "어절 집계 데이터 없음" })).toBeVisible();
   fireEvent.change(screen.getByLabelText("관측 기간"), { target: { value: "30" } });
   expect(new URLSearchParams(window.location.search).get("days")).toBe("30");
   fireEvent.click(screen.getByRole("link", { name: "← 게임 상세" }));
@@ -187,12 +202,13 @@ it.each([400, 403, 404, 429])("does not fetch publications after the game detail
 
 it.each([404, 503])("does not show unavailability as successful game context for HTTP %s", async status => {
   vi.mocked(serviceApi.detail).mockRejectedValue(new ApiError(status, "GAME_UNAVAILABLE"));
-  go("/games/steam:570/reactions");
+  go("/games/steam:570/keywords");
   expect(await screen.findByRole("alert")).toHaveTextContent(status === 404 ? "데이터를 찾을 수 없습니다" : "데이터를 불러오지 못했습니다");
-  expect(screen.queryByRole("complementary", { name: "반응 상세" })).toBeNull();
+  expect(await screen.findByRole("status", { name: "어절 집계 데이터 없음" })).toBeVisible();
+  expect(reviewLexicalApi.view).toHaveBeenCalled();
 });
 it.each([
-  ["reactions", "analysis.reaction", "REACTION"], ["keywords", "analysis.keyword", "KEYWORD"], ["events", "analysis.event", "EVENT"],
+  ["keywords", "analysis.keyword", "KEYWORD"], ["events", "analysis.event", "EVENT"],
 ])("records %s screen visits with unavailable sources without claiming an analysis run", async (kind, routeKey, analysisType) => {
   vi.stubEnv("VITE_PRODUCT_EVENTS_ENABLED", "true");
   go("/games/steam:570/" + kind + "?days=7");
@@ -244,7 +260,7 @@ it("uses the server's 100-code-point limit for game searches", async () => {
 it("resets all game filters and ignores results of the discarded search", async () => {
   let finish!: (data: Listing) => void;
   vi.mocked(serviceApi.search).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-  go("/dashboard?days=7&q=old");
+  go("/games?days=7&q=old");
   fireEvent.change(await screen.findByLabelText("게임명 검색"), { target: { value: "pending" } });
   fireEvent.click(screen.getByRole("button", { name: "검색" }));
   await waitFor(() => expect(serviceApi.search).toHaveBeenCalled());
@@ -252,7 +268,7 @@ it("resets all game filters and ignores results of the discarded search", async 
   fireEvent.click(screen.getByRole("button", { name: "전체 조건 초기화" }));
   await act(async () => finish(listing));
   expect(signal?.aborted).toBe(true);
-  expect(window.location.pathname + window.location.search).toBe("/dashboard");
+  expect(window.location.pathname + window.location.search).toBe("/games");
   expect(screen.getByLabelText("게임명 검색")).toHaveValue("");
   expect(screen.getByLabelText("데이터 판정 기간")).toHaveValue("30");
   expect(vi.mocked(serviceApi.games).mock.lastCall?.[0].toString()).toBe("");

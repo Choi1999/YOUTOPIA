@@ -161,6 +161,7 @@ export function AppShell({service=false,admin=false}:{service?:boolean;admin?:bo
 
         <div className="sidebar-operations">
           <span className="sidebar-group-label">운영</span>
+          {service&&admin&&<NavigationItem dark={settingsDark} light={settingsLight} href="/admin/security" label="관리자 보안"/>}
           {service&&admin&&<NavigationItem dark={projectDark} light={projectLight} href="/games" label="공개 게임 목록"/>}
           {service&&!admin&&session?.status==="authenticated"&&session.identity?.kind==="ADMIN"&&<NavigationItem dark={settingsDark} light={settingsLight} href="/admin" label="관리자 화면"/>}
           {!service&&<NavigationItem

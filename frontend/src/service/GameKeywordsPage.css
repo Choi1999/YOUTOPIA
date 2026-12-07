@@ -1,0 +1,15 @@
+.keyword-panel { display: grid; gap: 20px; min-width: 0; }
+.keyword-panel > h2, .keyword-panel > p { margin: 0; }
+.keyword-panel p, .keyword-panel li { line-height: 1.7; color: var(--text-secondary); overflow-wrap: anywhere; }
+.keyword-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.keyword-counts dd { margin: 8px 0 0; font-size: 1.4rem; font-weight: 700; }
+.keyword-table-wrap { overflow-x: auto; }
+.keyword-table-wrap table { min-width: 640px; width: 100%; }
+.keyword-table-wrap caption { text-align: left; margin-bottom: 12px; color: var(--text-secondary); }
+.keyword-panel button[aria-pressed="true"] { border-color: var(--accent-primary); background: var(--interaction-selected-background); }
+.keyword-panel button:focus-visible { outline: 3px solid var(--accent-primary); outline-offset: 3px; }
+.keyword-chart { margin: 20px 0; }
+.keyword-chart svg { width: 100%; height: auto; display: block; }
+.keyword-chart svg text { fill: var(--text-secondary); font-size: 13px; }
+.keyword-chart figcaption { line-height: 1.7; }
+@media (max-width: 700px) { .keyword-counts { grid-template-columns: 1fr; } }

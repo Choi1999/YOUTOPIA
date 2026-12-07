@@ -339,8 +339,11 @@ export class ServiceApi {
           if (controller.signal.aborted) throw error;
           /* Never render arbitrary proxy/server text. */
         }
+        // A rejected current password does not mean the authenticated session expired.
+        const currentPasswordRejected = code === "INVALID_CREDENTIALS" &&
+          (path === "/api/v1/auth/password" || path === "/api/v1/admin/auth/password");
         if (
-          (response.status === 401 &&
+          (response.status === 401 && !currentPasswordRejected &&
             !new Set([
               "/api/v1/auth/me",
               "/api/v1/admin/auth/me",

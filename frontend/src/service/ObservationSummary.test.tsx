@@ -45,7 +45,7 @@ describe("dashboard availability", () => {
     const badges = screen.getByLabelText("추가 관측 가용성");
     expect(badges).toHaveTextContent("리뷰 항목 분석: 조회 권한 미확인");
     expect(badges).toHaveTextContent("Steam 리뷰: 데이터 미지원");
-    expect(badges).toHaveTextContent("최근 게임 이벤트: 상태 미확인");
+    expect(badges).toHaveTextContent("Steam 공지 표본: 상태 미확인");
     expect(badges).not.toHaveTextContent(/0개|0건/);
   });
 });
