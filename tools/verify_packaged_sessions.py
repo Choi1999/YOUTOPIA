@@ -271,14 +271,19 @@ try:
         assert insight7['counts'] == dict(collected=2, analyzed=2, labeled=1, noAspectPredicted=1, failed=0, abstained=0)
         assert insight7['snapshotId'] == review_snapshot_id and insight7['qualityStatus'] == 'EXPERIMENTAL'
         assert insight7['evidence'][0]['quote'] in review_snapshot['reviews'][0]['text']
+        assert insight7['parentAspects'] == [dict(parentId='SOUND', label='사운드',
+            positiveOnly=1, negativeOnly=0, mixed=0, uniqueReviews=1)]
         status, insight30, _ = request(SECOND_PORT, '/api/v1/review-insights/games/570?days=30&snapshotId='+review_snapshot_id)
         assert status == 200 and insight30['counts']['collected'] == 3
         assert insight30['aspects'][0]['mixed'] == 1 and insight30['aspects'][0]['uniqueReviews'] == 2
+        assert insight30['parentAspects'] == [dict(parentId='SOUND', label='사운드',
+            positiveOnly=1, negativeOnly=0, mixed=1, uniqueReviews=2)]
         assert insight7['contextDigest'] != insight30['contextDigest']
         assert request(FIRST_PORT, '/api/v1/review-insights/games/570?days=7&days=30')[0] == 400
         assert request(FIRST_PORT, '/api/v1/review-insights/games/730?days=7')[1]['state'] == 'NO_DATA'
         result.update(review_snapshot_public_read=True, review_exact_period_and_unique_counts=True,
-                      review_literal_unicode_excerpts=True, review_snapshot_context_bound=True)
+                      review_literal_unicode_excerpts=True, review_snapshot_context_bound=True,
+                      review_parent_unique_polarity_counts=True)
         fake = {'email': 'packaged@example.invalid', 'password': 'fake packaged test password 1234'}
         post(FIRST_PORT, '/api/v1/auth/signup', fake, 201)
         identity, headers = post(FIRST_PORT, '/api/v1/auth/login', {'login': fake['email'], 'password': fake['password']}, 200)
@@ -343,7 +348,16 @@ try:
             assert prepared['contextDigest'] == insight7['contextDigest']
             assert len(prepared['answerContextDigest']) == 64 and prepared['evidence']
             assert not any(m['id'].startswith('aspect.') for m in prepared['metrics'])
-            assert {s['source'] for s in prepared['sources']} == {'STEAM_REVIEW_SNAPSHOT', 'STEAM_CCU', 'YOUTUBE_PUBLISHED_VIDEO'}
+            sources = {source['source']: source for source in prepared['sources']}
+            assert len(sources) == len(prepared['sources']) == 4
+            assert set(sources) == {'STEAM_REVIEW_SNAPSHOT', 'STEAM_REVIEW_PUBLICATION', 'STEAM_CCU', 'YOUTUBE_PUBLISHED_VIDEO'}
+            publication = sources['STEAM_REVIEW_PUBLICATION']
+            assert publication['state'] == 'PARTIAL' and publication.get('observedAt') is None
+            assert publication['population'] == 'SNAPSHOT_SCOPED_DISTINCT_REVIEW_PUBLICATIONS_BY_CREATED_AT'
+            assert publication['metricIds'] == ['reviews.published.currentWindow']
+            publication_metrics = [metric for metric in prepared['metrics'] if metric['id'] == 'reviews.published.currentWindow']
+            assert len(publication_metrics) == 1
+            assert publication_metrics[0]['value'] == publication_metrics[0]['denominator'] == insight7['counts']['collected'] == 2
             assert all(s['from'] == insight7['window']['from'] and s['to'] == insight7['window']['to'] for s in prepared['sources'])
             no_match, _ = post(FIRST_PORT, '/api/v1/review-insights/chat/context',
                                {**context_body, 'questionId':'CUSTOM', 'text':'quantumxyzunmatchedtopic'}, 200)
@@ -355,7 +369,8 @@ try:
             post(FIRST_PORT, '/api/v1/review-insights/chat/answers', chat_body, 503)
             result.update(review_chat_admin_and_csrf_required=True, review_chat_without_key_fails_closed=True,
                           review_source_context_without_key=True, review_model_aspect_counts_excluded_from_llm_facts=True,
-                          review_unmatched_question_has_no_paid_request=True, live_review_llm_call_performed=False)
+                          review_unmatched_question_has_no_paid_request=True, review_publication_count_context_bound=True,
+                          live_review_llm_call_performed=False)
             status, market_chat_status, _ = request(FIRST_PORT, '/api/v1/market-insights/chat/status', cookie=cookie)
             assert status == 200 and market_chat_status['state'] == 'MAINTENANCE' and market_chat_status['available'] is False
             # Game 730 deliberately has no review snapshot; prepared EDA facts
@@ -391,6 +406,8 @@ try:
             result['admin_api_login_directory_refresh_logout_stale_cookie_denied'] = True
             result['member_admin_api_denied'] = True
             browser_env = env.copy()
+            if os.environ.get('YOUTOPIA_TEST_CHROME_PATH'):
+                browser_env['YOUTOPIA_TEST_CHROME_PATH'] = os.environ['YOUTOPIA_TEST_CHROME_PATH']
             browser_env['YOUTOPIA_REAL_E2E'] = 'true'
             browser_env['YOUTOPIA_TEST_HTTP_PORT'] = str(FIRST_PORT)
             browser_env['YOUTOPIA_TEST_WEB_PORT'] = str(WEB_PORT)

@@ -107,6 +107,21 @@ omits `category` while the response retains JSON `null`.
 
 ## Read-only production evidence
 
+GPU DB 동기화는 운영 서버와 분리해서 다음과 같이 검사한다.
+
+```sh
+python3 -B tools/test_review_sync_store.py
+python3 -B tools/test_review_sync_gateway.py
+python3 -B tools/test_review_sync_gpu.py
+python3 -B tools/test_review_sync_main.py
+```
+
+`test_services.py start`로 이 체크아웃의 소유권이 확인된 PostgreSQL을 준비한 뒤,
+store·main 검증에 `--integration`을 붙이면 실제 PostgreSQL로 검증한다.
+main 검증은 같은 격리 컨테이너 안의 별도 DB 두 개로 전달·점유·결과 수신·게시를 확인한다.
+SSH 전송과 모델 출력은 합성 경계로 대체하며 실제 서버 통신·GPU 판독 성공으로 해석하지 않는다.
+테스트가 끝나면 `test_services.py stop`으로 이 체크아웃의 자원만 정리한다.
+
 Synthetic success does not replace actual-login checks. Use each configured
 application identity directly for its approved SELECT allow/deny checks; do not
 substitute an owner or `SET ROLE`. Keep operational SQL and captured database

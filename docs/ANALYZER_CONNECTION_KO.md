@@ -8,9 +8,9 @@
 2. 수집기의 검증된 원문 전달물에서 작성일·수정일·수집 시각·수집 범위·원문 해시를 보존한다. 학습·검증·최종시험 자료를 새 서비스 원문으로 재사용하지 않는다.
 3. 메인 DB의 별도 `youtopia_review` 스키마를 준비하고 원문을 반입한다. 기존 수집·회원·EDA 객체를 바꾸지 않는다. `tools/review_db_pipeline.py prepare-schema`와 `ingest-corpus`의 계획을 확인한 뒤 승인된 운영 계정으로 적용한다.
 4. GPU 서버에서 실제 학습 완료 Qwen QLoRA의 `READY.json`, training·evaluation 보고서, 선택 어댑터, 기본 모델과 토크나이저, 고정 런타임 코드를 확인하고 `run_review_analysis_job.py --stage profile --family QWEN_QLORA`로 프로필을 만든다. 이 과정에서 새 학습을 시작하지 않는다.
-5. 프로필을 메인으로 전달하고 `review_db_pipeline.py export-job`으로 DB 작업 UUID·입력 수정본·기간을 고정한다. 파일 전용 작업을 DB에 등록된 작업처럼 수신하지 않는다.
-6. 같은 작업을 GPU로 전달해 `--stage check` 후 `--stage run`으로 판독한다. 진행 중 학습 잠금을 빼앗거나 외부 생성 API로 대체하지 않는다.
-7. 결과의 완료 마커·파일 SHA·작업·원문·모델·분류 기준을 대조한 후 메인에서 `import-results`, `publish-job`을 실행한다. 실패·보류·빈 예측을 정상 평가 라벨로 바꾸지 않는다.
+5. [DB 동기화 프로그램](REVIEW_DB_SYNC_KO.md)이 GPU DB에 등록된 모델 식별 정보를 조회하고 메인의 `export-job`으로 DB 작업 UUID·입력 수정본·기간을 고정한다. 모델 가중치는 GPU에 그대로 둔다. 파일 전용 작업을 DB에 등록된 작업처럼 수신하지 않는다.
+6. 동기화 프로그램이 같은 작업을 GPU DB 작업함으로 전달한다. GPU 작업기가 검증 후 기존 로컬 판독기를 실행하고 결과함에 저장한다. 진행 중 학습 잠금을 빼앗거나 외부 생성 API로 대체하지 않는다.
+7. 메인 동기화 프로그램이 결과함을 조회해 완료 마커·파일 SHA·작업·원문·모델·분류 기준을 대조한 후 `import-results`, `publish-job`을 실행한다. 실패·보류·빈 예측을 정상 평가 라벨로 바꾸지 않는다.
 8. 새 앱에서 `YOUTOPIA_INSIGHTS_STORAGE=jdbc`를 사용해 게시 결과를 조회한다. Qwen의 `GENERATION_LABELS`·`threshold:null`은 DB 소비 계약이다. 기존 sigmoid 전용 파일 저장소에 같은 JSON을 복사하거나 가짜 임곗값을 채우지 않는다.
 9. 검증된 릴리스를 기존 배포 절차로 반영하고 실제 여러 게임의 목록·상세·7일/30일·고정 스냅샷·원문 근거·수집 범위와 모델 버전을 확인한다. 기존 회원·인증·Redis·제어 설정은 보존한다.
 
