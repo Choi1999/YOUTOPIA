@@ -114,11 +114,15 @@ python3 -B tools/test_review_sync_store.py
 python3 -B tools/test_review_sync_gateway.py
 python3 -B tools/test_review_sync_gpu.py
 python3 -B tools/test_review_sync_main.py
+python3 -B tools/test_repair_review_crlf.py
+python3 -B tools/test_retry_review_sync.py
 ```
 
 `test_services.py start`로 이 체크아웃의 소유권이 확인된 PostgreSQL을 준비한 뒤,
-store·main 검증에 `--integration`을 붙이면 실제 PostgreSQL로 검증한다.
+store·main·repair·retry 검증에 `--integration`을 붙이면 실제 PostgreSQL로 검증한다.
 main 검증은 같은 격리 컨테이너 안의 별도 DB 두 개로 전달·점유·결과 수신·게시를 확인한다.
+줄바꿈 복구 검증은 CRLF·LF가 섞인 합성 원문의 바이트 보존과 트리거 복원,
+미등록 손상 거부, 후반 UPDATE 실패 시 전체 롤백을 확인한다.
 SSH 전송과 모델 출력은 합성 경계로 대체하며 실제 서버 통신·GPU 판독 성공으로 해석하지 않는다.
 테스트가 끝나면 `test_services.py stop`으로 이 체크아웃의 자원만 정리한다.
 

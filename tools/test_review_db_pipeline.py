@@ -11,6 +11,7 @@ import unittest
 
 import collect_steam_review_corpus as collector
 import review_db_pipeline as p
+import run_review_analysis_job as worker
 
 NOW = datetime(2026, 11, 25, tzinfo=timezone.utc)
 INTEGRATION = '--integration' in sys.argv
@@ -127,10 +128,22 @@ class PipelineContracts(unittest.TestCase):
         root=make_corpus(self.root);calls=[]
         receipt=p.ingest_corpus(root,self.root/'plan',executor=lambda sql:calls.append(sql))
         self.assertFalse(receipt['databaseExecuted']);self.assertEqual(calls,[])
-        sql=(self.root/'plan/ingest.sql').read_text();self.assertIn("''); DROP SCHEMA collector;",sql)
+        sql=(self.root/'plan/ingest.sql').read_text()
+        self.assertIn(p.sql_literal("  '); DROP SCHEMA collector; -- $review_date_guard$ 한글 😀\n  "),sql)
         self.assertIn('EXCLUDED.source_updated_at,EXCLUDED.fetched_at',sql)
         self.assertEqual((self.root/'plan/ingest.sql').stat().st_mode&0o777,0o600)
         with self.assertRaises(ValueError):p.new_directory(p.HERE.parent/'forbidden-private-output')
+
+    def test_sql_text_keeps_simple_quoting_and_rejects_nul(self):
+        self.assertEqual(p.sql_literal("한글 ' 원문"), "'한글 '' 원문'")
+        for invalid in (None, 3, '합성\x00원문', '합성\r\n\x00원문'):
+            with self.subTest(value=repr(invalid)):
+                with self.assertRaisesRegex(ValueError, 'VALID_SQL_TEXT_LITERAL_REQUIRED'):
+                    p.sql_literal(invalid)
+        for text in ('합성\r\n원문', '합성\r원문', '합성\n원문'):
+            expression = p.sql_literal(text)
+            self.assertNotIn('\r', expression)
+            self.assertNotIn('\n', expression)
 
     def test_model_granularity_threshold_and_real_profile_identity(self):
         self.assertEqual(len(p.validate_model(model())),64)
@@ -217,6 +230,37 @@ class OwnedPostgresPipeline(unittest.TestCase):
         result=self.services.run(self.argv,input=sql,timeout=60,check=False)
         if result.returncode:raise ValueError('SYNTHETIC_PG_SQL_FAILED '+result.stderr[:1500])
         return result.stdout
+
+    def test_line_endings_survive_ingest_export_and_original_worker(self):
+        temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup);root=Path(temp.name)
+        self.execute('DROP SCHEMA IF EXISTS youtopia_review CASCADE;')
+        self.addCleanup(self.execute,'DROP SCHEMA IF EXISTS youtopia_review CASCADE;')
+        self.execute(p.schema_sql())
+        text="  합성 '따옴표'\r\nCRLF 다음\r단독 CR 다음\nLF 다음 😀  "
+        # Control: ingest reads its generated SQL with universal-newline decoding.
+        legacy="'"+text.replace("'", "''")+"'"
+        p.write_new(root/'legacy.sql','SELECT json_build_object(\'text\','+legacy+');')
+        changed=json.loads(self.execute((root/'legacy.sql').read_text()))['text']
+        self.assertNotEqual(p.digest(changed),p.digest(text))
+        collector.prepare(root/'collector',[570],utc_clock=lambda:NOW)
+        pages={(570,'*'):{'success':1,'reviews':[source_item(body=text)],'cursor':'b'},
+               (570,'b'):{'success':1,'reviews':[],'cursor':'c'}}
+        with redirect_stdout(io.StringIO()):
+            collector.collect(root/'collector',FakeClient(pages),utc_clock=lambda:NOW+timedelta(seconds=2))
+        collector.export(root/'collector',root/'corpus')
+        source=json.loads((root/'corpus/reviews.jsonl').read_text().splitlines()[0])
+        self.assertEqual(source['text'],text)
+        p.ingest_corpus(root/'corpus',root/'ingest',True,self.execute)
+        job=p.export_job([570],'2026-09-26T00:00:00Z','2026-11-25T00:00:00Z',model(),root/'job',True,self.execute)
+        saved=p._job_db(job['jobId'],self.execute)
+        manifest,rows=worker.validate_job(root/'job')
+        self.assertEqual(manifest['count'],1)
+        self.assertEqual(rows,saved['rows'])
+        for row in rows:
+            self.assertEqual(row['text'],text)
+            self.assertEqual(row['textSha256'],p.digest(text))
+            self.assertEqual(row['revisionSha256'],source['revisionSha256'])
+            self.assertEqual(row['revisionSha256'],p.revision_hash({**row,**row['source']}))
 
     def test_complete_source_to_gpu_result_to_immutable_publication(self):
         temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup);root=Path(temp.name)
