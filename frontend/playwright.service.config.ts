@@ -30,6 +30,11 @@ export default defineConfig({
   },
   projects: [
     {
+      name: "connected-sources-real",
+      testMatch: "connected-sources.spec.ts",
+      use: { ...devices["Desktop Chrome"], viewport: {width:1280,height:900}, colorScheme:"light" },
+    },
+    {
       name: "market-insights-real",
       testMatch: "market-insights-real.spec.ts",
       use: { ...devices["Desktop Chrome"], viewport: {width:1280,height:900}, colorScheme:"light" },

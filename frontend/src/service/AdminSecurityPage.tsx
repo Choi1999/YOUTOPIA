@@ -5,8 +5,9 @@ import { Frame, StatePanel } from "./components";
 import { useSession } from "./SessionProvider";
 
 type Outcome = { operationId: string; recoverUntil: null; replay: boolean };
-const uuid = (value: unknown): value is string => typeof value === "string" &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+// Java's deterministic operation UUID preserves hash bits, including version/variant bits.
+const operationId = (value: unknown): value is string => typeof value === "string" && value.length === 36 &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 export function AdminSecurityPage() {
   const session = useSession();
@@ -69,7 +70,7 @@ function AdminPasswordForm({ owner }: { owner: string }) {
         body: { requestKey: requestKey.current, currentPassword, newPassword },
       });
       if (!current()) return;
-      if (!outcome || !uuid(outcome.operationId) || outcome.recoverUntil !== null || typeof outcome.replay !== "boolean") throw new ApiError(0, "INVALID_RESPONSE");
+      if (!outcome || !operationId(outcome.operationId) || outcome.recoverUntil !== null || typeof outcome.replay !== "boolean") throw new ApiError(0, "INVALID_RESPONSE");
       form.current?.reset();
       reauthenticate(true);
     } catch (error) {

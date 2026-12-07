@@ -71,7 +71,7 @@ it("requires matching confirmation before sending any change", async () => {
   expect(passwordCalls()).toHaveLength(0);
 });
 
-it("sends one exact account-scoped mutation and clears authentication only after confirmed success", async () => {
+it.each([outcome.operationId, "d3133f61-5e24-4175-5d6d-382fc1e60476"])("accepts Java operation UUID %s and clears authentication only after confirmed success", async operationId => {
   const result = deferred<unknown>(); respond = () => result.promise;
   await open(); fill("🎮".repeat(15)); submit(); submit();
   expect(passwordCalls()).toHaveLength(1);
@@ -83,7 +83,7 @@ it("sends one exact account-scoped mutation and clears authentication only after
   expect(screen.getByRole("button", { name: "관리자 비밀번호 변경" })).toBeDisabled();
   expect(serviceApi.me).toHaveBeenCalledTimes(1);
   vi.mocked(serviceApi.me).mockRejectedValue(new ApiError(401, "AUTHENTICATION_REQUIRED"));
-  await act(async () => result.resolve(outcome));
+  await act(async () => result.resolve({ ...outcome, operationId }));
   await screen.findByText("비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인해 주세요.");
   expect(window.location.pathname).toBe("/admin/login");
   expect(screen.getByLabelText("비밀번호", { exact: true })).toHaveValue("");

@@ -453,7 +453,7 @@ try:
             # Give each browser project its own real session/limiter namespace.
             # Keep the production-default request threshold; aggregate UI projects
             # must not consume each other's per-minute budget or require disabling it.
-            projects = ['market-insights-real', 'review-insights-real', 'real-service', 'service-panels', 'collection-filters', 'visual-desktop-dark', 'visual-mobile-dark',
+            projects = ['connected-sources-real', 'market-insights-real', 'review-insights-real', 'real-service', 'service-panels', 'collection-filters', 'visual-desktop-dark', 'visual-mobile-dark',
                         'visual-desktop-light', 'visual-mobile-light']
             if arguments.with_db_link_browser:
                 projects.append('db-publications')
@@ -510,6 +510,12 @@ try:
                     assert browser_report['stats']['skipped'] == 0
                     result['market_browser_ui_verified'] = True
                     result['market_browser_case_count'] = 2
+                if project == 'connected-sources-real':
+                    browser_report = json.loads(report.read_text())
+                    assert browser_report['stats']['expected'] == 1 and browser_report['stats']['unexpected'] == 0
+                    assert browser_report['stats']['skipped'] == 0
+                    result['connected_sources_browser_ui_verified'] = True
+                    result['connected_sources_browser_case_count'] = 1
                 if project == 'admin-security-real':
                     browser_report = json.loads(report.read_text())
                     assert browser_report['stats']['expected'] == 1 and browser_report['stats']['unexpected'] == 0

@@ -85,6 +85,9 @@ preserved demo profile uses a separate port and disables product events.
 
 같은 격리 JAR 검사에 게시된 합성 공식 공지와 리뷰 어절 빈도의 공개 GET 조회를
 포함한다. 실제 Steam 수집·운영 자료의 완전성·모델 품질을 검증한 것은 아니다.
+`connected-sources-real` 브라우저 검사는 API 응답을 대체하지 않고 대시보드에서
+게임·어절 선택·고정 리뷰 분석·날짜가 있는 공지까지 이동한다. 동일 스냅샷 유지,
+표본 분모·일별 합계·공식 원문 링크와 외부 생성 요청이 없음을 확인한다.
 공지 수집기의 네트워크 경계·원자 게시·이전 파일 보존은 외부 요청 없는 테스트로
 별도 확인한다.
 
