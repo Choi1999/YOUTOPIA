@@ -41,6 +41,9 @@ test("real ADMIN password rotation denies USER and revokes the old session witho
   const blocked: string[] = [];
   await page.context().route("**/*", async (route) => {
     const url = new URL(route.request().url());
+    if (url.protocol === "https:" && url.hostname === "fonts.googleapis.com" && route.request().resourceType() === "stylesheet") {
+      await route.fulfill({ status: 200, contentType: "text/css", body: "/* Local synthetic font replacement; API transport remains real Spring. */" }); return;
+    }
     if (url.origin !== origin || /\/chat\/answers$/.test(url.pathname)) {
       blocked.push(url.origin + url.pathname); await route.abort(); return;
     }
@@ -89,6 +92,9 @@ test("real ADMIN password rotation denies USER and revokes the old session witho
   const oldPage = await oldSession.newPage();
   await oldSession.route("**/*", async (route) => {
     const url = new URL(route.request().url());
+    if (url.protocol === "https:" && url.hostname === "fonts.googleapis.com" && route.request().resourceType() === "stylesheet") {
+      await route.fulfill({ status: 200, contentType: "text/css", body: "/* Local synthetic font replacement; API transport remains real Spring. */" }); return;
+    }
     if (url.origin !== origin || /\/chat\/answers$/.test(url.pathname)) {
       blocked.push(url.origin + url.pathname); await route.abort(); return;
     }

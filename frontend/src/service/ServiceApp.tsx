@@ -58,15 +58,24 @@ function Login({
   const [gateKind, setGateKind] = useState<Identity["kind"] | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(false);
+  const [securityPending, setSecurityPending] = useState(admin && location.state?.securityRecheck === true);
   const pending = useRef(false), operation = useRef(0), formOpened = useRef(false);
   const securityChecked = useRef(false);
-  useEffect(() => () => { ++operation.current; }, []);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; ++operation.current; };
+  }, []);
   useEffect(() => {
     if (admin && location.state?.securityRecheck === true && !securityChecked.current) {
       securityChecked.current = true;
-      void session.refresh();
+      setSecurityPending(true);
+      const settled = () => { if (mounted.current) setSecurityPending(false); };
+      void session.refresh().then(settled, settled);
       return;
     }
+    // Effect replay must not redirect with the identity from before revalidation.
+    if (securityPending) return;
     if (opposite && session.identity) {
       setGateKind(session.identity.kind);
       return;
@@ -80,7 +89,7 @@ function Login({
         state: navigationState(location.state?.loginReturnState),
       });
     }
-  }, [opposite, busy, session.status, session.identity?.id, session.identity?.kind, location.state, navigate]);
+  }, [opposite, busy, securityPending, session.status, session.identity?.id, session.identity?.kind, location.state, navigate]);
   async function switchRealm() {
     if (pending.current || !opposite || !session.identity) return;
     pending.current = true;
@@ -113,6 +122,7 @@ function Login({
     }
   }
   const showGate = busy || opposite || (gateKind !== null && session.status !== "guest");
+  if (securityPending) return <StatePanel loading />;
   if (showGate) {
     const currentKind = session.identity?.kind ?? gateKind;
     return <main className="realm-gate">

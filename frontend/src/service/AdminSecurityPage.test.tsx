@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError, serviceApi, type Identity } from "./api";
 import { ServiceApp } from "./ServiceApp";
@@ -13,12 +14,13 @@ let respond: () => Promise<unknown>;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>(done => { resolve = done; });
-  return { promise, resolve };
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
 }
-async function open() {
+async function open(strict = false) {
   window.history.replaceState({}, "", "/admin/security");
-  const mounted = render(<ServiceApp />);
+  const mounted = render(strict ? <StrictMode><ServiceApp /></StrictMode> : <ServiceApp />);
   await screen.findByRole("heading", { name: "관리자 계정 · 보안" });
   return mounted;
 }
@@ -105,6 +107,23 @@ it("keeps the current session and shows a precise wrong-current-password error",
   expect(window.location.pathname).toBe("/admin/security");
   expect(serviceApi.me).toHaveBeenCalledTimes(1);
   expect(serviceApi.logout).not.toHaveBeenCalled();
+});
+
+it("keeps the confirmed success notice through StrictMode effect replay while session verification is pending", async () => {
+  const result = deferred<unknown>(); respond = () => result.promise;
+  const checked = deferred<Identity>();
+  await open(true); fill(); submit();
+  const checks = vi.mocked(serviceApi.me).mock.calls.length;
+  vi.mocked(serviceApi.me).mockReturnValue(checked.promise);
+  await act(async () => result.resolve(outcome));
+  await waitFor(() => expect(serviceApi.me).toHaveBeenCalledTimes(checks + 1));
+  await act(async () => checked.reject(new ApiError(401, "AUTHENTICATION_REQUIRED")));
+  await screen.findByLabelText("관리자 로그인명");
+  expect(window.location.pathname).toBe("/admin/login");
+  expect(screen.getByText("비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인해 주세요.")).toBeVisible();
+  expect(window.history.state.usr).toMatchObject({ from: "/admin/security", passwordChanged: true });
+  expect(screen.getByLabelText("비밀번호", { exact: true })).toHaveValue("");
+  expect(passwordCalls()).toHaveLength(1);
 });
 
 it("creates a new request key for edited input after a definitive policy rejection", async () => {
