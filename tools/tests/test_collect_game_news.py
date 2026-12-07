@@ -72,6 +72,31 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(n.trusted_url(f'https://steamcommunity.com/games/{APP}/announcements/detail/101', APP, '101'),
                          f'https://steamcommunity.com/games/{APP}/announcements/detail/101')
 
+    def test_unrelated_third_party_app_is_discarded_but_its_date_drives_pagination(self):
+        third_party = item('102', days=2, official=False, appid=221100,
+                           url='https://third-party.invalid/story')
+        client = FakeClient(page(item('101', days=1), third_party), page())
+        snapshot = n.collect(APP, client, count=2, max_pages=2, clock=lambda: NOW)
+        self.assertEqual([value['id'] for value in snapshot['items']], ['101'])
+        self.assertEqual(snapshot['method']['returnedItems'], 2)
+        self.assertEqual(snapshot['method']['acceptedItems'], 1)
+        self.assertEqual(snapshot['method']['discardedItems'], 1)
+        self.assertEqual(client.calls[1][2], int((NOW - timedelta(days=2)).timestamp()) + 1)
+        self.assertEqual(snapshot['method']['stopReason'], 'EMPTY_RESPONSE')
+
+    def test_official_app_and_feed_type_remain_strict_after_third_party_filter(self):
+        invalid = [(item(appid=221100), 'SOURCE_ITEM_APP_ID_MISMATCH'),
+                   (item(feed_type=0), 'INVALID_OFFICIAL_FEED_TYPE'),
+                   (item(feed_type=True), 'INVALID_OFFICIAL_FEED_TYPE')]
+        for value, code in invalid:
+            with self.subTest(code=code), self.assertRaisesRegex(n.NewsError, code):
+                n.source_page(page(value), APP, 100, NOW)
+
+    def test_discarded_third_party_still_requires_valid_nonfuture_pagination_date(self):
+        for value in (None, True, int(NOW.timestamp()) + 1):
+            with self.subTest(date=value), self.assertRaises(n.NewsError):
+                n.source_page(page(item(official=False, appid=221100, date=value)), APP, 100, NOW)
+
     def test_source_provenance_and_future_dates_fail_before_any_snapshot(self):
         invalid = [page(item(appid=1)), {'appnews': {'appid': 1, 'newsitems': []}},
                    page(item(date=int(NOW.timestamp()) + 1)), page(item(gid='not-a-gid')),

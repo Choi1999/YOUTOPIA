@@ -229,14 +229,20 @@ def source_page(value, appid, count, observed_at):
     accepted = []
     dates = []
     for row in rows:
-        if not isinstance(row, dict) or type(row.get('appid')) is not int or row['appid'] != appid:
-            raise NewsError('SOURCE_ITEM_APP_ID_MISMATCH')
+        if not isinstance(row, dict):
+            raise NewsError('INVALID_STEAM_NEWS_ITEMS')
         published = epoch(row.get('date'))
         if published > observed_at:
             raise NewsError('FUTURE_SOURCE_DATE')
         dates.append(published)
-        if row.get('feedname') != FEED or row.get('feed_type') != 1 or type(row.get('feed_type')) is not int:
+        # Mixed Steam news feeds can contain third-party stories about other apps.
+        # Their dates still govern pagination, but they are never published.
+        if row.get('feedname') != FEED:
             continue
+        if type(row.get('appid')) is not int or row['appid'] != appid:
+            raise NewsError('SOURCE_ITEM_APP_ID_MISMATCH')
+        if type(row.get('feed_type')) is not int or row['feed_type'] != 1:
+            raise NewsError('INVALID_OFFICIAL_FEED_TYPE')
         gid = news_id(row.get('gid'))
         title = snippet(row.get('title'), 300)
         if not title:
