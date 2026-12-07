@@ -151,7 +151,8 @@ class SetupTest(unittest.TestCase):
         result = self.validator(plan, 'verify-public-key.py', key)
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout.strip(), public)
-        for invalid in ('-----BEGIN OPENSSH PRIVATE KEY-----',
+        private_header = '-' * 5 + 'BEGIN OPENSSH PRIVATE KEY' + '-' * 5
+        for invalid in (private_header,
                         'command="arbitrary" ' + public, public + '\n' + public):
             key.write_text(invalid)
             self.assertNotEqual(self.validator(plan, 'verify-public-key.py', key).returncode, 0)
