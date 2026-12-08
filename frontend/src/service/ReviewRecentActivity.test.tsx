@@ -99,11 +99,14 @@ it("keeps scoped zero counts visible and uses the feature flag independently of 
  vi.spyOn(reviewInsightsApi,"context").mockResolvedValue(context);
  vi.spyOn(reviewInsightsApi,"answer").mockImplementation(async request=>({...request,replayed:false,basis:"GAME_REVIEW_SNAPSHOT",summary:"이 작성 기간에서 확인한 리뷰는 0개입니다.",retrievalPolicy:context.retrievalPolicy,retrievalMode:context.retrievalMode,sources:context.sources,observations:[{text:"작성일 범위의 관측 건수입니다.",evidenceIds:[],metricIds:[context.metrics[0].id]}],interpretations:[],causeCandidates:[],recommendations:[],limitations:context.limitations,evidence:[],metrics:context.metrics}));
  window.history.replaceState({},"","/review-insights?appId=570&days=7");render(<ServiceApp/>);
+ fireEvent.click(await screen.findByRole("link",{name:"최근 작성 현황·수집 범위 확인"}));
  expect(await screen.findByRole("heading",{name:"최근 리뷰 작성 현황"})).toBeVisible();
  const button=await screen.findByRole("button",{name:"최근 리뷰 추이"});await waitFor(()=>expect(button).not.toBeDisabled());
  expect(screen.getByRole("button",{name:"평가 흐름 요약"})).toBeDisabled();expect(screen.getByLabelText("선택한 리뷰 자료에 질문하기")).toBeDisabled();
- fireEvent.click(button);expect(await screen.findByText(/작성일 기준 관측 수와 수집 범위로 설명/)).toBeVisible();
- expect(screen.queryByText("표시할 원문 발췌가 없습니다.",{selector:"details p"})).toBeNull();expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
+ fireEvent.click(button);fireEvent.click(await screen.findByText("이 질문에 선택된 원문과 관측 자료"));
+ expect(await screen.findByText(/작성일 기준 관측 수와 수집 범위로 설명/)).toBeVisible();
+ const questionSources=screen.getByText("이 질문에 선택된 원문과 관측 자료").closest("details")!;
+ expect(within(questionSources).queryByText("표시할 원문 발췌가 없습니다.")).toBeNull();expect(reviewInsightsApi.answer).not.toHaveBeenCalled();
  expect(screen.getByRole("button",{name:"준비된 관측 자료로 답변 보기"})).toBeDisabled();
  vi.mocked(reviewInsightsApi.status).mockResolvedValue({...status,activityAvailable:true,message:"작성 수 답변 활성화 · 생성형 제공자 미설정"});
  fireEvent.click(screen.getByRole("button",{name:"호출 상태 다시 확인"}));await screen.findByText("작성 수 답변 활성화 · 생성형 제공자 미설정");

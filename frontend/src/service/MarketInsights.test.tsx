@@ -29,6 +29,7 @@ function answer(input: MarketRequest, summary = "선택한 게임군의 활동 �
 }
 function go(path = "/market-insights?profile=recent-7d-v1&tagId=100") { window.history.replaceState({}, "", path); return render(<ServiceApp />); }
 async function prepareSummary() { const button = await screen.findByRole("button", { name: "선택한 태그의 관측 규모와 분포를 설명해 주세요." }); await waitFor(() => expect(button).not.toBeDisabled()); fireEvent.click(button); await screen.findByRole("button", { name: "준비된 통계로 유료 답변 요청" }); }
+function openData() { fireEvent.click(screen.getByText("집계 자료 자세히")); }
 
 beforeEach(() => {
   sessionStorage.clear(); vi.stubGlobal("BroadcastChannel", undefined); vi.stubEnv("VITE_PRODUCT_EVENTS_ENABLED", "false");
@@ -44,6 +45,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(
 
 it("shows persisted signed decimals, scope counts and immutable large run IDs without paid calls", async () => {
   go(); await screen.findByRole("heading", { name: "합성 협동 태그 · 7일 고정 관측" });
+  openData();
   expect(within(screen.getByRole("article", { name: "공통 시점 평균 합산 CCU" })).getByText("100.13 명")).toBeVisible();
   expect(within(screen.getByRole("article", { name: "대응 시점 절대 증감" })).getByText("−24.88 명")).toBeVisible();
   expect(screen.getByText("제외 게임")).toBeVisible(); expect(screen.getByText(/수집 충족 조건이며 통계적 신뢰도가 아닙니다/)).toBeVisible();
@@ -58,6 +60,7 @@ it("describes an archived fixed run as a stored rolling window rather than a liv
     window: { from: "2026-11-09T00:00:00Z", to: "2026-11-16T00:00:00Z", previousFrom: "2026-11-02T00:00:00Z" } }));
   go("/market-insights?profile=recent-7d-v1&tagId=100&runId=" + archivedRun);
   await screen.findByRole("heading", { name: "합성 협동 태그 · 7일 고정 관측" });
+  openData();
   expect(screen.getByLabelText("고정 실행 ID")).toHaveValue(archivedRun);
   expect(vi.mocked(marketInsightsApi.view).mock.calls.at(-1)?.[0]).toMatchObject({ runId: archivedRun });
   expect(screen.getByText(/달력 주간이나 현재 시각 기준의 실시간 값과 구분/)).toBeVisible();
@@ -90,6 +93,7 @@ it("preserves an explicitly selected unavailable tag and displays missing metric
     benchmarks: [], selectedAppId: null, selectedGame: null,
     metrics: current.metrics.map(m => ({ ...m, value: null, state: "UNAVAILABLE", reason: "NO_ELIGIBLE_GAMES" })) }; });
   go(); await screen.findByText(/관측 충족 조건을 만족한 게임이 없습니다/);
+  openData();
   expect(screen.getByLabelText("Steam 태그")).toHaveValue("100");
   expect(within(screen.getByRole("article", { name: "공통 시점 평균 합산 CCU" })).getByText("미제공")).toBeVisible();
   expect(vi.mocked(marketInsightsApi.view).mock.calls.at(-1)?.[0]).toMatchObject({ tagId: 100, runId: run });
@@ -110,6 +114,62 @@ it("requires a separate explicit paid click after free preparation, without any 
   expect(vi.mocked(marketInsightsApi.answer).mock.calls[0][0]).toMatchObject({ runId: run, tagId: 100, profile: "recent-7d-v1", contextDigest: "a".repeat(64), questionId: "SUMMARY" });
   expect(screen.queryByText(/유료 답변은 아직 요청하지 않았습니다/)).toBeNull();
 });
+it("announces an actual completed answer before its statistics and focuses it only once", async () => {
+  let finish!: (result: MarketAnswer) => void;
+  let original!: MarketRequest;
+  vi.mocked(marketInsightsApi.answer).mockImplementation(input => {
+    original = input;
+    return new Promise(resolve => { finish = resolve; });
+  });
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+  const scroll = vi.fn();
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scroll });
+  try {
+    go();
+    await prepareSummary();
+    expect(screen.queryByText(/답변 생성 완료/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "준비된 통계로 유료 답변 요청" }));
+    expect(await screen.findByText("확인한 통계로 답변을 기다리고 있습니다.")).toBeVisible();
+    expect(screen.queryByRole("article", { name: "선택한 자료에 대한 답변" })).toBeNull();
+    await act(async () => finish(answer(original)));
+    const card = await screen.findByRole("article", { name: "선택한 자료에 대한 답변" });
+    const sources = screen.getByRole("region", { name: "질문에 준비된 통계" });
+    expect(within(card).getByRole("status")).toHaveTextContent("답변 생성 완료");
+    expect(within(card).getByText("합성 협동 태그 · 이번 포함 게임군 전체 · 7일 고정 관측")).toBeVisible();
+    expect(card.compareDocumentPosition(sources) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card).toHaveFocus();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(card);
+    const citation = within(card).getByRole("link", { name: "공통 시점 평균 합산 CCU: 100.13 명" });
+    fireEvent.click(citation);
+    const target = document.getElementById(citation.getAttribute("href")!.slice(1))!;
+    expect(target).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "호출 상태 다시 확인" }));
+    await waitFor(() => expect(marketInsightsApi.status).toHaveBeenCalledTimes(2));
+    expect(target).toHaveFocus();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(marketInsightsApi.answer).toHaveBeenCalledTimes(1);
+  } finally {
+    if (descriptor) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", descriptor);
+    else delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  }
+});
+it("keeps unique answer limitations in a closed disclosure without hiding the answer", async () => {
+  vi.mocked(marketInsightsApi.answer).mockImplementation(async input => ({ ...answer(input), limitations: ["합성 답변의 제한 조건입니다.", "합성 답변의 제한 조건입니다."] }));
+  go();
+  await prepareSummary();
+  fireEvent.click(screen.getByRole("button", { name: "준비된 통계로 유료 답변 요청" }));
+  const card = await screen.findByRole("article", { name: "선택한 자료에 대한 답변" });
+  const disclosure = within(card).getByText("답변의 한계와 해석 기준").closest("details")!;
+  expect(disclosure.open).toBe(false);
+  expect(within(card).getAllByText("합성 답변의 제한 조건입니다.")).toHaveLength(1);
+  expect(within(card).getByText("합성 답변의 제한 조건입니다.")).not.toBeVisible();
+  expect(within(card).getByText("선택한 게임군의 활동 규모와 편중을 함께 확인합니다.")).toBeVisible();
+  fireEvent.click(within(disclosure).getByText("답변의 한계와 해석 기준"));
+  expect(within(card).getByText("합성 답변의 제한 조건입니다.")).toBeVisible();
+  expect(screen.getByText(/전체 통계와 정밀값 보기/).closest("details")!.open).toBe(false);
+  expect(marketInsightsApi.answer).toHaveBeenCalledTimes(1);
+});
 it("opens the exact prepared statistic from an answer citation and retains its fixed scope", async () => {
   go();
   await prepareSummary();
@@ -117,9 +177,12 @@ it("opens the exact prepared statistic from an answer citation and retains its f
   const citation = await screen.findByRole("link", { name: "공통 시점 평균 합산 CCU: 100.13 명" });
   const target = document.getElementById(citation.getAttribute("href")!.slice(1))!;
   const disclosure = target.closest("details")!;
+  const outer = disclosure.parentElement!.closest("details")!;
   expect(disclosure.open).toBe(false);
+  expect(outer.open).toBe(false);
   fireEvent.click(citation);
   expect(disclosure.open).toBe(true);
+  expect(outer.open).toBe(true);
   expect(target).toHaveFocus();
   expect(within(target).getByText("100.125 명")).toBeVisible();
   expect(citation.getAttribute("href")).toContain("d".repeat(64));
@@ -160,6 +223,7 @@ it("keeps the selected game's exact metrics and fixed scope through free prepara
   expect(marketInsightsApi.answer).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "준비된 통계로 유료 답변 요청" }));
   await screen.findByText("선택 게임 · game.mean: 25.13 명");
+  expect(within(screen.getByRole("article", { name: "선택한 자료에 대한 답변" })).getByText("합성 협동 태그 · 합성 작은 게임 · 7일 고정 관측")).toBeVisible();
   const [request, source] = vi.mocked(marketInsightsApi.answer).mock.calls[0];
   expect(request).toMatchObject({ profile: "recent-7d-v1", tagId: 100, runId: run, appId: 1, contextDigest: "c".repeat(64), answerContextDigest: source.answerContextDigest });
   expect(source.metrics.find(m => m.id === "selected.game.mean")).toMatchObject({ value: "25.125", state: "AVAILABLE" });
@@ -178,6 +242,9 @@ it("prioritizes four selected-game metrics and keeps all exact values behind a c
   fireEvent.click(question);
   const paid = await screen.findByRole("button", { name: "준비된 통계로 유료 답변 요청" });
   const region = screen.getByRole("region", { name: "질문에 준비된 통계" });
+  const questionDetails = within(region).getByText("질문에 사용한 통계 자세히").closest("details")!;
+  expect(questionDetails.open).toBe(false);
+  fireEvent.click(within(questionDetails).getByText("질문에 사용한 통계 자세히"));
   const cards = within(region).getAllByRole("article");
   expect(cards).toHaveLength(4);
   expect(cards.map(card => card.getAttribute("aria-label"))).toEqual([
@@ -203,6 +270,7 @@ it("rounds large decimal strings without losing integer digits and keeps tiny no
   });
   go();
   await screen.findByRole("heading", { name: "합성 협동 태그 · 7일 고정 관측" });
+  openData();
   expect(within(screen.getByRole("article", { name: "공통 시점 평균 합산 CCU" })).getByText("900,719,925,474,099,312,345,679 명")).toBeVisible();
   expect(within(screen.getByRole("article", { name: "같은 게임군 중앙값" })).getByText("0 명")).toBeVisible();
   expect(within(screen.getByRole("article", { name: "상위 한 게임 비중" })).getByText("미제공")).toBeVisible();
@@ -221,6 +289,7 @@ it("discloses each interpretation limit once without repeating the page's common
   expect(screen.getAllByText("현재 태그의 관측 포함 게임군입니다.")).toHaveLength(1);
   expect(screen.getAllByText(extra)).toHaveLength(1);
   expect(screen.getByText(extra)).not.toBeVisible();
+  fireEvent.click(screen.getByText("질문에 사용한 통계 자세히"));
   fireEvent.click(screen.getByText("이 질문의 추가 해석 기준"));
   expect(screen.getByText(extra)).toBeVisible();
   expect(marketInsightsApi.answer).not.toHaveBeenCalled();
@@ -297,9 +366,47 @@ it("keeps measured zero CCU available for free question preparation", async () =
   vi.mocked(marketInsightsApi.view).mockImplementation(async selection => { const current = view(selection); return { ...current, metrics: current.metrics.map(m => m.id === "ccu.meanTotal" ? { ...m, value: "0" } : m) }; });
   go(); const button = await screen.findByRole("button", { name: "선택한 태그의 관측 규모와 분포를 설명해 주세요." });
   await waitFor(() => expect(button).not.toBeDisabled());
+  openData();
   expect(within(screen.getByRole("article", { name: "공통 시점 평균 합산 CCU" })).getByText("0 명")).toBeVisible();
   expect(screen.queryByRole("heading", { name: "질문 근거 데이터 없음" })).toBeNull();
   expect(marketInsightsApi.answer).not.toHaveBeenCalled();
+});
+it("keeps the insight workspace and exact scope visible while detailed statistics stay closed", async () => {
+  go();
+  const workspace = await screen.findByRole("region", { name: "시장 인사이트" });
+  expect(within(workspace).getByRole("heading", { name: "이번 관측에서 확인할 변화" })).toBeVisible();
+  expect(within(workspace).getByRole("heading", { name: "태그 시장 인사이트 도우미" })).toBeVisible();
+  expect(within(workspace).getByText(/대상 3개 중 관측 조건을 충족한 2개 게임/)).toBeVisible();
+  expect(within(workspace).getByText(/제외된 1개 게임의 규모와 변화/)).toBeVisible();
+  expect(within(workspace).getByText(/2026\. 11\. 23\..*2026\. 11\. 30\./)).toBeVisible();
+  expect(screen.getByText("집계 자료 자세히").closest("details")!.open).toBe(false);
+  expect(screen.getByText("고정 실행 선택").closest("details")!.open).toBe(false);
+  expect(within(screen.getByRole("article", { name: "공통 시점 평균 합산 CCU" })).getByText("100.13 명")).not.toBeVisible();
+  expect(marketInsightsApi.context).not.toHaveBeenCalled();
+  expect(marketInsightsApi.answer).not.toHaveBeenCalled();
+});
+it("names the actual chat target and returns to the existing game selector without creating another selection", async () => {
+  go();
+  const initial = await screen.findByRole("region", { name: "현재 질문 대상" });
+  expect(initial).toHaveTextContent("합성 협동 태그 · 이번 포함 게임군 전체 · 7일 고정 관측");
+  fireEvent.change(screen.getByLabelText("비교 게임"), { target: { value: "1" } });
+  await waitFor(() => expect(screen.getByRole("region", { name: "현재 질문 대상" })).toHaveTextContent("합성 협동 태그 · 합성 작은 게임 · 7일 고정 관측"));
+  expect(screen.getAllByRole("combobox", { name: "비교 게임" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("link", { name: "질문 대상 바꾸기" }));
+  expect(screen.getByLabelText("비교 게임")).toHaveFocus();
+  expect(screen.getByLabelText("비교 게임")).toHaveValue("1");
+  expect(marketInsightsApi.context).not.toHaveBeenCalled();
+  expect(marketInsightsApi.answer).not.toHaveBeenCalled();
+});
+it("opens the collapsed data when a visible change-summary link points to its statistics", async () => {
+  go();
+  await screen.findByRole("region", { name: "시장 인사이트" });
+  const raw = screen.getByText("집계 자료 자세히").closest("details")!;
+  expect(raw.open).toBe(false);
+  fireEvent.click(screen.getByRole("link", { name: "기간 비교 통계 확인" }));
+  expect(raw.open).toBe(true);
+  expect(document.getElementById("market-comparison")).toHaveFocus();
+  expect(screen.getByText(/비교 전용 현재 평균은 위 현재 기간 평균과 다를 수/)).toBeVisible();
 });
 it("preserves decimal text and distinguishes negative values, exact zero, and missing data", () => {
   expect(marketNumber("900719925474099312345678.125000")).toBe("900,719,925,474,099,312,345,678.125");

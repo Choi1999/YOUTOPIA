@@ -1,0 +1,44 @@
+.market-insight-workspace {
+  margin-block: 24px;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid var(--border-default);
+  border-radius: 14px;
+  background: var(--bg-surface);
+}
+
+.market-insight-workspace > .trend-chart-panel {
+  margin-block: 18px;
+}
+
+.market-question-scope {
+  margin-block: 18px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--text-secondary);
+  border-radius: 6px;
+}
+
+.market-question-scope p {
+  margin-block: 6px;
+}
+
+.market-insight-workspace .review-turns {
+  margin-block: 18px;
+  padding: clamp(14px, 2vw, 22px);
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+}
+
+.market-raw-data > summary,
+.market-run-selection > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: 10px;
+}
+
+.market-raw-data > .trend-chart-panel {
+  margin-block: 18px;
+}
+
+.market-run-selection {
+  margin-block: 12px;
+}

@@ -151,6 +151,7 @@ it("offers explicit seven and thirty day choices for a three-day market run and 
   vi.mocked(marketInsightsApi.view).mockImplementation(async selection => market(selection, 3));
   go("/market-insights?profile=fixed-7d&tagId=100&runId=" + run + "&appId=1");
   await screen.findByRole("heading", { name: "합성 태그 · 3일 고정 관측" });
+  fireEvent.click(screen.getByText("집계 자료 자세히", { selector: "summary" }));
   expect(screen.getByText(/이 3일 고정 집계와 제공 기간이 다릅니다/)).toBeVisible();
   expect(screen.getByRole("link", { name: "7일 리뷰 분석 확인" })).toHaveAttribute("href", "/review-insights?appId=1&days=7");
   expect(screen.getByRole("link", { name: "30일 리뷰 분석 확인" })).toHaveAttribute("href", "/review-insights?appId=1&days=30");

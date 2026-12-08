@@ -68,6 +68,14 @@ test("synthetic HTTP: official genres, real contract counts and account-bound co
  const calls=await fixtures(page);
  await page.goto("/review-insights?appId=570&days=30");
  await expect(page.getByRole("heading",{name:"Synthetic Arena · 최근 30일 리뷰 분석"})).toBeVisible();
+ const workspace=page.getByRole("region",{name:"리뷰 인사이트 작업 영역",exact:true});
+ await expect(workspace.getByRole("combobox",{name:"리뷰 분석 게임",exact:true})).toHaveCount(1);
+ await expect(workspace.getByRole("combobox",{name:"리뷰 분석 기간",exact:true})).toHaveCount(1);
+ await expect(page.getByLabel("현재 질문 대상",{exact:true})).toContainText("Synthetic Arena · 최근 30일");
+ const analysis=page.getByText("분석 자료 자세히",{exact:true}).locator("..");
+ await expect(analysis).not.toHaveAttribute("open","");
+ await expect(page.getByRole("table")).toBeHidden();
+ await analysis.locator("summary").first().click();
  await expect(page.getByText("실험 모델 예측 · 품질 검토 중")).toBeVisible();
  await expect(page.getByLabel("평가 집계 수준")).toHaveValue("parent");
  await expect(page.getByRole("table")).toHaveAccessibleName("상위 분야의 긍정·부정·양면 예측");
@@ -76,19 +84,35 @@ test("synthetic HTTP: official genres, real contract counts and account-bound co
  await expect(page.getByRole("table")).toContainText("음악·BGM");
  await expect(page.getByRole("columnheader",{name:"양면",exact:true})).toBeVisible();
  await expect(page.getByText(/분석 완료 3개 고유 리뷰 기준/)).toBeVisible();
+ const limits=page.getByText("해석할 때 확인할 점",{exact:true}).locator("..");
+ await expect(limits).not.toHaveAttribute("open","");
+ await limits.locator("summary").click();
  await expect(page.getByText(/플레이타임만으로 숙련도를 추정/)).toBeVisible();
+ await analysis.locator("summary").first().click();
+ await expect(page.getByRole("table")).toBeHidden();
  await expect(page.getByText("질문 가능",{exact:true})).toBeVisible();
  const ask=page.getByRole("button",{name:"평가 흐름을 요약해 주세요",exact:true});
  await expect(ask).toBeEnabled();await ask.click();
  await expect(page.getByText("무료 자료 준비를 마쳤습니다. 유료 답변은 아직 요청하지 않았습니다.")).toBeVisible();
  expect(calls.contexts).toHaveLength(1);expect(calls.requests).toHaveLength(0);
+ const sources=page.getByText("이 질문에 선택된 원문과 관측 자료",{exact:true}).locator("..");
+ await expect(sources).not.toHaveAttribute("open","");
  await page.getByRole("button",{name:"준비된 자료로 유료 답변 요청",exact:true}).click();
- await expect(page.getByText("관측된 리뷰를 요약한 합성 응답입니다.")).toBeVisible();
+ const completed=page.getByRole("region",{name:"리뷰 답변",exact:true});
+ await expect(completed).toBeFocused();
+ await expect(completed.getByRole("status")).toHaveText("답변이 준비됐습니다.");
+ await expect(completed).toContainText("질문 대상: Synthetic Arena · 최근 30일");
+ await expect(completed.getByText("관측된 리뷰를 요약한 합성 응답입니다.")).toBeVisible();
+ await expect(sources).not.toHaveAttribute("open","");
+ expect(await completed.evaluate((element)=>Boolean(element.compareDocumentPosition(element.parentElement!.querySelector(".review-question-sources")!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+ await page.screenshot({path:testInfo.outputPath("review-answer-completed.png")});
  await expect(page.getByRole("heading",{name:"원인 후보 · 미확정 가설"})).toBeVisible();
  const originalLink=page.getByRole("link",{name:"이 질문의 원문 E2",exact:true}).first();
  const originalId=(await originalLink.getAttribute("href"))!.slice(1);
  await originalLink.click();
  await expect(page.locator(`[id="${originalId}"]`)).toBeFocused();
+ await expect(sources).toHaveAttribute("open","");
+ await expect(page.locator(`[id="${originalId}"]`)).toBeVisible();
  const metricLink=page.locator("a.review-reference").filter({hasText:"Steam 추천 리뷰:"}).first();
  const metricId=(await metricLink.getAttribute("href"))!.slice(1);
  await metricLink.click();
@@ -117,6 +141,8 @@ test("synthetic HTTP: official genres, real contract counts and account-bound co
  await page.getByRole("combobox",{name:"리뷰 분석 게임"}).selectOption("10");
  await page.getByRole("combobox",{name:"리뷰 분석 기간"}).selectOption("7");
  await expect(page.getByRole("heading",{name:"Synthetic Workshop · 최근 7일 리뷰 분석"})).toBeVisible();
+ await expect(page.getByLabel("현재 질문 대상",{exact:true})).toContainText("Synthetic Workshop · 최근 7일");
+ await expect(page.getByRole("region",{name:"리뷰 답변",exact:true})).toHaveCount(0);
  await expect(page).toHaveURL(/genre=UNKNOWN/);await expect(page).toHaveURL(/days=7/);
  await expect(page.getByText("관측된 리뷰를 요약한 합성 응답입니다.")).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
@@ -153,6 +179,7 @@ test("synthetic review change summary leads with opposing periods and links to i
  await page.getByRole("link",{name:"최근 작성 현황·수집 범위 확인"}).click();
  await expect(page.locator("#review-recent-activity")).toBeFocused();
  await expect(page.locator("#review-recent-activity")).toBeVisible();
+ await expect(page.getByText("분석 자료 자세히",{exact:true}).locator("..")).toHaveAttribute("open","");
  await page.getByRole("link",{name:"원문 발췌 확인"}).click();
  await expect(page.locator("#review-source-excerpts")).toBeFocused();
  expect(calls.requests).toHaveLength(0);
@@ -190,6 +217,7 @@ test("synthetic HTTP: missing configuration and anonymous access expose no inven
 test("synthetic HTTP: unsafe prose stays text and source links are restricted",async({page})=>{
  let dialogs=0;page.on("dialog",async d=>{++dialogs;await d.dismiss()});
  await fixtures(page,{unsafe:true});await page.goto("/review-insights?appId=570&days=30");
+ await page.getByText("분석 자료 자세히",{exact:true}).click();
  await expect(page.getByText("원문 링크 미제공").first()).toBeVisible();
  await expect(page.locator('a[href^="javascript:"]')).toHaveCount(0);
  await expect(page.getByText("질문 가능",{exact:true})).toBeVisible();
@@ -250,6 +278,7 @@ test("synthetic HTTP v2: source reviews remain searchable when the classifier pr
  await expect(page.getByText("질문 가능",{exact:true})).toBeVisible();
  await page.getByLabel("선택한 리뷰 자료에 질문하기").fill("메뉴 설정은 어떤가요?");
  await page.getByRole("button",{name:"질문 자료 무료 준비",exact:true}).click();
+ await page.getByText("이 질문에 선택된 원문과 관측 자료",{exact:true}).click();
  await expect(page.getByText(freshQuote,{exact:true})).toBeVisible();
  expect(calls.requests).toHaveLength(0);
  await page.getByRole("button",{name:"준비된 자료로 유료 답변 요청",exact:true}).click();
@@ -271,6 +300,7 @@ for(const state of ["PENDING_CONTRACT","PERMISSION_UNCONFIRMED"] as const){
 }
 test("synthetic HTTP: legacy leaf data never becomes fabricated parent aggregates",async({page})=>{
  const calls=await fixtures(page,{legacyParent:true});await page.goto("/review-insights?appId=570&days=30");
+ await page.getByText("분석 자료 자세히",{exact:true}).click();
  await expect(page.getByText(/상위 집계 미제공/)).toBeVisible();
  await expect(page.getByLabel("평가 집계 수준")).toHaveValue("leaf");
  await expect(page.getByRole("option",{name:"상위 분야 · 집계 미제공"})).toHaveAttribute("disabled","");

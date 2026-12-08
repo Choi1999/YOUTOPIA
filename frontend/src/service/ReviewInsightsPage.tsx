@@ -4,6 +4,7 @@ import { ApiError, errorText } from "./api";
 import { EmptyState, Frame, number, StatePanel, time, useResource } from "./components";
 import { useSession } from "./SessionProvider";
 import { ReviewChangeSummary } from "./ReviewChangeSummary";
+import "./ReviewAnswer.css";
 import { listNavigationState, marketReturnHref, navigationState, reviewNavigationState } from "./insightNavigation";
 import {
   reviewInsightsApi,
@@ -209,6 +210,34 @@ function Points({ title, items, answer, prefix }: {
   </section>;
 }
 
+const uniqueText = (items: string[]) => [...new Set(items.map(item => item.trim()).filter(Boolean))];
+
+function ReviewAnswer({ answer, prefix, scopeLabel }: { answer: InsightAnswer; prefix: string; scopeLabel: string }) {
+  const region = useRef<HTMLElement>(null);
+  const focused = useRef(false);
+  const limitations = uniqueText(answer.limitations);
+  useLayoutEffect(() => {
+    if (!region.current || focused.current) return;
+    focused.current = true;
+    region.current.focus({ preventScroll: true });
+    region.current.scrollIntoView?.({ block: "start" });
+  }, []);
+  return <section ref={region} id={prefix + "answer"} className="review-answer" aria-label="리뷰 답변" tabIndex={-1}>
+    <p className="chart-caption">질문 대상: {scopeLabel}</p>
+    <p className="review-answer-ready" role="status">답변이 준비됐습니다.</p>
+    <p className="review-answer-summary">{answer.summary}</p>
+    {answer.replayed && <p className="chart-caption">같은 요청에 저장된 답변입니다.</p>}
+    <Points title="관측 결과" items={answer.observations} answer={answer} prefix={prefix} />
+    <Points title="해석" items={answer.interpretations} answer={answer} prefix={prefix} />
+    <Points title="원인 후보 · 미확정 가설" items={answer.causeCandidates} answer={answer} prefix={prefix} />
+    <Points title="개선 방향 · 검토 제안" items={answer.recommendations} answer={answer} prefix={prefix} />
+    {limitations.length > 0 && <details className="review-answer-limits">
+      <summary>답변의 한계</summary>
+      <ul>{limitations.map(limit => <li key={limit}>{limit}</li>)}</ul>
+    </details>}
+  </section>;
+}
+
 type Turn = {
   id: string;
   input: InsightContextRequest;
@@ -225,6 +254,7 @@ function InsightChat({ view }: { view: ReviewInsightView }) {
   const location = useLocation();
   const session = useSession();
   const admin = session.status === "authenticated" && session.identity?.kind === "ADMIN";
+  const scopeLabel = `${view.gameName || `Steam ${view.appId}`} · 최근 ${view.days}일`;
   // Source-only reviews and a verified observed-zero count remain useful even
   // when the classifier or paid provider is not available.
   const rawAvailable = ["READY", "NOT_ANALYZED"].includes(view.state) && view.counts.collected > 0;
@@ -331,6 +361,7 @@ function InsightChat({ view }: { view: ReviewInsightView }) {
 
   return <section className="trend-chart-panel review-chat" aria-labelledby="review-chat-title">
     <h2 id="review-chat-title">리뷰 인사이트 도우미</h2>
+    <p className="review-chat-scope" aria-label="현재 질문 대상"><strong>{scopeLabel}</strong></p>
     <p>질문마다 같은 게임·기간의 원문을 다시 고르고 기록된 관측 자료를 연결합니다. 원인 후보는 확인된 인과관계가 아닙니다.</p>
     <p className="chart-caption">먼저 무료로 자료를 준비합니다. 작성 수는 기록된 관측 자료로 설명하며 외부 API를 호출하지 않습니다. 원문 해석은 준비된 근거를 확인한 뒤 유료 답변 버튼을 눌러 요청합니다. 모델이 항목을 예측하지 못한 원문도 검색하며 대화 이력은 전송하지 않습니다.</p>
     {!admin ? <p role="status">질문은 관리자 시연 계정에서 이용할 수 있습니다. <Link to="/admin/login" state={{ from: location.pathname + location.search, loginReturnState: navigationState(location.state) }}>관리자 로그인</Link></p> : <>
@@ -353,6 +384,7 @@ function InsightChat({ view }: { view: ReviewInsightView }) {
         const prefix = "insight-turn-" + turn.id + "-";
         return <article key={turn.id}>
           <h3>{turn.question}</h3>
+          {turn.answer && <ReviewAnswer answer={turn.answer} prefix={prefix} scopeLabel={scopeLabel} />}
           {turn.state === "preparing" && <p role="status">질문별 원문과 관측 자료를 무료로 준비하고 있습니다.</p>}
           {turn.state === "pending" && <p role="status">준비된 원문과 관측 자료로 답변을 기다리고 있습니다.</p>}
           {turn.message && (turn.state === "no_match"
@@ -364,26 +396,21 @@ function InsightChat({ view }: { view: ReviewInsightView }) {
           </>}
           {turn.state === "prepared" && <button disabled={busy || !canPrepare || !(isActivityAnswer(turn.prepared) ? status.data?.activityAvailable : status.data?.available)} onClick={() => { void ask(turn.input.questionId, turn.question, turn); }}>{isActivityAnswer(turn.prepared) ? "준비된 관측 자료로 답변 보기" : "준비된 자료로 유료 답변 요청"}</button>}
           {turn.contextChanged && <button disabled={busy} onClick={() => setBlocked(false)}>질문을 다시 선택해 자료 새로 준비</button>}
-          {turn.prepared && <details className="review-question-sources" open>
+          {turn.prepared && <p className="chart-caption" aria-label="질문 자료 요약">선택 원문 {turn.prepared.evidence.length}건 · 연결된 관측 지표 {turn.prepared.metrics.length}개. 필요한 근거는 아래에서 펼쳐 볼 수 있습니다.</p>}
+          {turn.prepared && <details key={turn.id + (turn.answer ? "-complete" : "-prepared")} className="review-question-sources">
             <summary>이 질문에 선택된 원문과 관측 자료</summary>
-            <p className="chart-caption">검색 방식: {turn.prepared.retrievalMode} · 정책: {turn.prepared.retrievalPolicy}. {turn.prepared.retrievalMode === "OBSERVED_REVIEW_ACTIVITY_METRICS" ? "작성일 기준 관측 수와 수집 범위로 설명합니다. 원문 내용·평가 원인을 추정하지 않습니다." : "단어 일치와 제한된 동의어 검색 또는 메타데이터 기반 표본이며 의미 검색·전체 의견의 대표성을 보장하지 않습니다."}</p>
+            <p className="chart-caption">{turn.prepared.retrievalMode === "OBSERVED_REVIEW_ACTIVITY_METRICS" ? "작성일 기준 관측 수와 수집 범위로 설명합니다. 원문 내용·평가 원인을 추정하지 않습니다." : "질문에 맞는 단어·제한된 동의어 또는 기록된 메타데이터로 고른 자료입니다. 전체 의견을 대표하는 표본은 아닙니다."}</p>
+            <details className="review-search-details">
+              <summary>검색 정보</summary>
+              <p className="chart-caption">검색 방식: {turn.prepared.retrievalMode} · 정책: {turn.prepared.retrievalPolicy}</p>
+            </details>
             <SourceFacts sources={turn.prepared.sources} metrics={turn.prepared.metrics} prefix={prefix} />
             {turn.prepared.evidence.length > 0 || turn.prepared.retrievalMode !== "OBSERVED_REVIEW_ACTIVITY_METRICS"
               ? <Evidence items={turn.prepared.evidence} prefix={prefix} title="이 질문에 사용한 원문" modelLabels={false} /> : null}
             {turn.prepared.limitations.length > 0 && <ul className="chart-caption">
-              {turn.prepared.limitations.map((limit, index) => <li key={index}>{limit}</li>)}
+              {uniqueText(turn.prepared.limitations).map(limit => <li key={limit}>{limit}</li>)}
             </ul>}
           </details>}
-          {turn.answer && <>
-            <p className="review-answer-summary">{turn.answer.summary}</p>
-            <Points title="관측 결과" items={turn.answer.observations} answer={turn.answer} prefix={prefix} />
-            <Points title="해석" items={turn.answer.interpretations} answer={turn.answer} prefix={prefix} />
-            <Points title="원인 후보 · 미확정 가설" items={turn.answer.causeCandidates} answer={turn.answer} prefix={prefix} />
-            <Points title="개선 방향 · 검토 제안" items={turn.answer.recommendations} answer={turn.answer} prefix={prefix} />
-            <h4>답변의 한계</h4>
-            <ul>{turn.answer.limitations.map((limit, index) => <li key={index}>{limit}</li>)}</ul>
-            {turn.answer.replayed && <p className="chart-caption">같은 요청에 저장된 답변입니다.</p>}
-          </>}
         </article>;
       })}
     </div>
@@ -428,47 +455,58 @@ function InsightDetails({ view }: { view: ReviewInsightView }) {
   const session = useSession();
   const ownerKey = session.status + ":" + (session.identity?.id ?? "") + ":" + (session.identity?.authVersion ?? "") + ":" +
     (session.identity?.adminGeneration ?? "") + ":" + session.generation;
+  const quality = view.state === "NOT_ANALYZED" ? "모델 분석 미완료"
+    : view.qualityStatus === "EXPERIMENTAL" ? "실험 모델 예측 · 품질 검토 중" : view.qualityStatus || "모델 상태 미제공";
   return <>
-    <ReviewChangeSummary view={view} onReference={followReference} />
-    <section className="trend-chart-panel">
+    <section className="review-selected-scope">
       <div className="section-heading-row">
         <div>
           <h2>{view.gameName} · 최근 {view.days}일 리뷰 분석</h2>
-          <p>{time(view.window?.from)} ~ {time(view.window?.to)} 미만 · 기준 {time(view.asOf)}</p>
+          <p className="chart-caption">원문 작성 기간 {time(view.window?.from)} ~ {time(view.window?.to)} 미만</p>
         </div>
-        <span className="review-quality-label">{view.qualityStatus === "EXPERIMENTAL" ? "실험 모델 예측 · 품질 검토 중" : view.qualityStatus}</span>
+        <span className="review-quality-label">{quality}</span>
       </div>
-      <div className="review-counts">
-        {[["기간 내 수집 리뷰", view.counts.collected], ["분석 완료", view.counts.analyzed], ["항목 예측 리뷰", view.counts.labeled], ["빈 예측", view.counts.noAspectPredicted], ["분석 실패", view.counts.failed], ["판정 보류", view.counts.abstained]].map(([label, count]) => <div key={label}>
-          <span>{label}</span><strong>{number(count as number)}</strong>
-        </div>)}
-      </div>
-      <p className="chart-caption">빈 예측은 사람이 확인한 ‘평가 없음’이 아닙니다. 같은 리뷰에서 같은 항목의 긍정·부정이 모두 예측되면 양면으로 집계합니다. 실패·보류는 분석 완료 분모에 포함하지 않습니다.</p>
-      <details className="review-version">
-        <summary>분석 자료와 모델 버전</summary>
-        <dl>
-          <dt>분석 묶음</dt><dd>{view.snapshotId}</dd>
-          <dt>모델 버전</dt><dd>{view.modelVersion}</dd>
-          <dt>분류 기준</dt><dd>{view.taxonomyVersion}</dd>
-          <dt>원문 언어</dt><dd>{view.language}</dd>
-        </dl>
-      </details>
     </section>
-    <RecentReviewActivity view={view} />
-    <AspectPredictions view={view} />
-    <section className="review-limitations trend-chart-panel">
-      <h2>해석할 때 확인할 점</h2>
-      <ul>
-        {view.limitations.map((limit, index) => <li key={index}>{limit}</li>)}
-        <li>난도 평가는 이용자층·숙련도·선호가 다른 체감 의견입니다. 플레이타임만으로 숙련도를 추정하거나 게임 간 절대 난도로 비교하지 않습니다.</li>
-        <li>이 자료는 수집한 한국어 리뷰의 일부이며 게임 전체 이용자 비율·매출·인과관계를 확정하지 않습니다.</li>
-      </ul>
-    </section>
+    <ReviewChangeSummary view={view} onReference={followReference} />
     <InsightChat key={ownerKey + ":" + view.appId + ":" + view.days + ":" + view.snapshotId + ":" + view.contextDigest} view={view} />
-    <section className="trend-chart-panel" id="review-source-excerpts" tabIndex={-1}>
-      <p className="chart-caption">아래는 기본 참고 표본입니다. 질문에 사용하는 원문은 모델 예측 성공 여부와 관계없이 별도로 검색해 답변 옆에 표시합니다.</p>
-      <Evidence items={view.evidence} />
-    </section>
+    <details className="review-analysis-details">
+      <summary>분석 자료 자세히</summary>
+      <section className="trend-chart-panel" aria-label="리뷰 분석 처리 현황">
+        <h3>리뷰 분석 처리 현황</h3>
+        <div className="review-counts">
+          {[["기간 내 수집 리뷰", view.counts.collected], ["분석 완료", view.counts.analyzed], ["항목 예측 리뷰", view.counts.labeled], ["빈 예측", view.counts.noAspectPredicted], ["분석 실패", view.counts.failed], ["판정 보류", view.counts.abstained]].map(([label, count]) => <div key={label}>
+            <span>{label}</span><strong>{number(count as number)}</strong>
+          </div>)}
+        </div>
+        <p className="chart-caption">빈 예측은 사람이 확인한 ‘평가 없음’이 아닙니다. 같은 리뷰에서 같은 항목의 긍정·부정이 모두 예측되면 양면으로 집계합니다. 실패·보류는 분석 완료 분모에 포함하지 않습니다.</p>
+        <details className="review-version">
+          <summary>분석 자료와 모델 버전</summary>
+          <dl>
+            <dt>분석 묶음</dt><dd>{view.snapshotId}</dd>
+            <dt>모델 버전</dt><dd>{view.modelVersion}</dd>
+            <dt>분류 기준</dt><dd>{view.taxonomyVersion}</dd>
+            <dt>원문 언어</dt><dd>{view.language}</dd>
+            <dt>분석 자료 생성</dt><dd>{time(view.asOf)}</dd>
+          </dl>
+        </details>
+      </section>
+      <RecentReviewActivity view={view} />
+      <AspectPredictions view={view} />
+      <section className="review-limitations trend-chart-panel">
+        <details>
+          <summary>해석할 때 확인할 점</summary>
+          <ul>{uniqueText([
+            ...view.limitations,
+            "난도 평가는 이용자층·숙련도·선호가 다른 체감 의견입니다. 플레이타임만으로 숙련도를 추정하거나 게임 간 절대 난도로 비교하지 않습니다.",
+            "이 자료는 수집한 한국어 리뷰의 일부이며 게임 전체 이용자 비율·매출·인과관계를 확정하지 않습니다.",
+          ]).map(limit => <li key={limit}>{limit}</li>)}</ul>
+        </details>
+      </section>
+      <section className="trend-chart-panel" id="review-source-excerpts" tabIndex={-1}>
+        <p className="chart-caption">아래는 기본 참고 표본입니다. 질문에 사용하는 원문은 모델 예측 성공 여부와 관계없이 별도로 검색해 답변 옆에 표시합니다.</p>
+        <Evidence items={view.evidence} />
+      </section>
+    </details>
   </>;
 }
 
@@ -523,6 +561,8 @@ export function ReviewInsightsPage() {
       <Link to={marketReturn ?? "/market-insights"} state={routeState}>{marketReturn ? "이전 태그 집계로 돌아가기" : "태그별 CCU 집계 살펴보기"}</Link>
     </nav>
     {marketReturn && <p className="chart-caption">태그 CCU 집계와 리뷰는 별도의 자료입니다. 각 화면의 기간과 관측 기준 시각을 확인해 주세요.</p>}
+    <section className="review-answer-workspace" aria-label="리뷰 인사이트 작업 영역">
+    <h2>게임과 기간을 선택해 질문하세요.</h2>
     <form className="game-filters review-insight-filters" onSubmit={event => event.preventDefault()}>
       <label>공식 장르
         <select value={genre} onChange={event => change("genre", event.target.value)} disabled={games.loading || !games.data?.games.length}>
@@ -593,5 +633,6 @@ export function ReviewInsightsPage() {
       <h2>게임을 선택해 리뷰 분석을 확인하세요.</h2>
       <p>게임·기간을 고정한 집계와 원문 발췌를 확인하고, 그 자료에 관한 질문을 할 수 있습니다.</p>
     </section>}
+    </section>
   </Frame>;
 }
