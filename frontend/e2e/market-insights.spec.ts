@@ -175,6 +175,12 @@ test("synthetic benchmark preparation shows four rounded facts before paid actio
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
  await page.screenshot({path:testInfo.outputPath("market-benchmark-prepared-precision.png"),fullPage:true});
  await paid.click();await expect.poll(()=>calls.requests.length).toBe(1);
+ const reference=page.locator(".review-answer-section .review-reference a").first();
+ await expect(reference).toBeVisible();
+ const targetId=(await reference.getAttribute("href"))!.slice(1);
+ await reference.click();
+ await expect(page.locator(`[id="${targetId}"]`)).toBeFocused();
+ await expect(page.locator(`[id="${targetId}"]`)).toBeVisible();
  await expect(page.getByText("관측 규모와 집중도를 함께 검토한 합성 응답입니다.",{exact:true})).toBeVisible();
  expect(calls.requests[0].body).toMatchObject({...scope,answerContextDigest:"e".repeat(64)});
  expect(calls.contexts).toHaveLength(1);expect(calls.unknown).toEqual([]);expect(calls.outside).toEqual([]);

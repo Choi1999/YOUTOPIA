@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ApiError, errorText } from "./api";
 import { EmptyState, Frame, number, StatePanel, time, useResource } from "./components";
 import { useSession } from "./SessionProvider";
+import { ReviewChangeSummary } from "./ReviewChangeSummary";
 import { listNavigationState, marketReturnHref, navigationState, reviewNavigationState } from "./insightNavigation";
 import {
   reviewInsightsApi,
@@ -74,10 +75,23 @@ const hasScopedEmptyActivity = (view: ReviewInsightView) =>
 const isActivityAnswer = (prepared?: InsightPrepared) => prepared?.retrievalMode === "OBSERVED_REVIEW_ACTIVITY_METRICS";
 const signed = (value: number) => `${value > 0 ? "+" : ""}${number(value)}`;
 
+function followReference(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const href = event.currentTarget.getAttribute("href");
+  const target = href?.startsWith("#") ? document.getElementById(href.slice(1)) : null;
+  if (!target) return;
+  event.preventDefault();
+  for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+    if (parent.tagName === "DETAILS") (parent as HTMLDetailsElement).open = true;
+  }
+  target.focus({ preventScroll: true });
+  target.scrollIntoView?.({ block: "start" });
+}
+
 export function RecentReviewActivity({ view }: { view: ReviewInsightView }) {
   const activity = view.recentActivity;
   if (!activity || activity.state === "UNAVAILABLE") {
-    return <section className="trend-chart-panel" aria-label="최근 리뷰 작성 현황">
+    return <section className="trend-chart-panel" id="review-recent-activity" tabIndex={-1} aria-label="최근 리뷰 작성 현황">
       <h2>최근 리뷰 작성 현황</h2>
       <EmptyState message="작성일 기준 데이터 없음. 자료가 연결되면 최근 7일·30일 작성 리뷰 수와 일별 추이를 표시합니다.">
         <p>작성일별 집계 미제공</p>
@@ -90,7 +104,7 @@ export function RecentReviewActivity({ view }: { view: ReviewInsightView }) {
   const maximum = Math.max(1, ...daily.map(day => day.count));
   const left = 40, top = 24, width = 880, height = 160;
   const step = width / Math.max(daily.length, 1);
-  return <section className="trend-chart-panel" aria-label="최근 리뷰 작성 현황">
+  return <section className="trend-chart-panel" id="review-recent-activity" tabIndex={-1} aria-label="최근 리뷰 작성 현황">
     <h2>최근 리뷰 작성 현황</h2>
     <p>리뷰 작성일 기준 · 한국 시간(KST) · 기준일 {time(activity.asOf)}</p>
     <p className="chart-caption">{partial ? "일부 수집 자료 · 확보된 리뷰 범위의 작성 수입니다." : "해당 조회 조건 완전 수집 · 지정한 한국어 리뷰·작성 기간 범위입니다."} Steam 전체 리뷰나 게임 전체 이용자 수를 뜻하지 않습니다. 분석 실패·판정 보류 리뷰도 작성 수에 포함합니다.</p>
@@ -142,7 +156,7 @@ function Evidence({ items, prefix = "insight-evidence-", title = "기본 원문 
     <h3>{title}</h3>
     <p className="chart-caption">실제 원문의 일부입니다. 모델이 검증한 근거 구간이나 게임 전체 이용자의 의견을 뜻하지 않습니다.</p>
     {items.length === 0 ? <EmptyState title="원문 발췌 데이터 없음" message="표시할 원문 발췌가 없습니다." /> : <ol>
-      {items.map(evidence => <li key={evidence.id} id={prefix + encodeURIComponent(evidence.id)}>
+      {items.map(evidence => <li key={evidence.id} id={prefix + encodeURIComponent(evidence.id)} tabIndex={-1}>
         <blockquote>{evidence.quote}</blockquote>
         <p className="chart-caption">작성 {time(evidence.createdAt)}{modelLabels && <> · 실험 모델 예측 후보: {evidence.labels.join(", ") || "빈 예측"}</>}</p>
         {sourceHref(evidence.sourceUrl)
@@ -153,7 +167,7 @@ function Evidence({ items, prefix = "insight-evidence-", title = "기본 원문 
   </section>;
 }
 
-function SourceFacts({ sources, metrics }: { sources: InsightSource[]; metrics: InsightMetric[] }) {
+function SourceFacts({ sources, metrics, prefix }: { sources: InsightSource[]; metrics: InsightMetric[]; prefix: string }) {
   return <section className="review-source-facts" aria-label="질문에 연결된 관측 자료">
     <h4>이 질문에 연결된 관측 자료</h4>
     <p className="chart-caption">기록된 리뷰 메타데이터·처리 건수와 기간 내 실제 관측입니다. 모델의 항목별 감성 예측은 이 사실 목록에 넣지 않습니다.</p>
@@ -165,7 +179,8 @@ function SourceFacts({ sources, metrics }: { sources: InsightSource[]; metrics: 
       {source.metricIds.length > 0 ? <dl>
         {source.metricIds.map(id => {
           const metric = metrics.find(metric => metric.id === id)!;
-          return <div key={id}>
+          const firstSource = sources.find(item => item.metricIds.includes(id)) === source;
+          return <div key={id} id={firstSource ? prefix + "metric-" + encodeURIComponent(id) : undefined} tabIndex={firstSource ? -1 : undefined}>
             <dt>{metric.label}</dt>
             <dd>{number(metric.value)}{unit(metric.unit)} · 기준 {denominator(metric)}</dd>
           </div>;
@@ -187,9 +202,9 @@ function Points({ title, items, answer, prefix }: {
       <p>{point.text}</p>
       {point.metricIds.map(id => {
         const metric = answer.metrics.find(metric => metric.id === id)!;
-        return <small className="review-reference" key={id}>{metric.label}: {number(metric.value)}{unit(metric.unit)} · 기준 {denominator(metric)}</small>;
+        return <a className="review-reference" key={id} href={"#" + prefix + "metric-" + encodeURIComponent(id)} onClick={followReference}>{metric.label}: {number(metric.value)}{unit(metric.unit)} · 기준 {denominator(metric)}</a>;
       })}
-      {point.evidenceIds.map(id => <a className="review-reference" key={id} href={"#" + prefix + encodeURIComponent(id)}>이 질문의 원문 {id}</a>)}
+      {point.evidenceIds.map(id => <a className="review-reference" key={id} href={"#" + prefix + encodeURIComponent(id)} onClick={followReference}>이 질문의 원문 {id}</a>)}
     </li>)}</ul>
   </section>;
 }
@@ -352,7 +367,7 @@ function InsightChat({ view }: { view: ReviewInsightView }) {
           {turn.prepared && <details className="review-question-sources" open>
             <summary>이 질문에 선택된 원문과 관측 자료</summary>
             <p className="chart-caption">검색 방식: {turn.prepared.retrievalMode} · 정책: {turn.prepared.retrievalPolicy}. {turn.prepared.retrievalMode === "OBSERVED_REVIEW_ACTIVITY_METRICS" ? "작성일 기준 관측 수와 수집 범위로 설명합니다. 원문 내용·평가 원인을 추정하지 않습니다." : "단어 일치와 제한된 동의어 검색 또는 메타데이터 기반 표본이며 의미 검색·전체 의견의 대표성을 보장하지 않습니다."}</p>
-            <SourceFacts sources={turn.prepared.sources} metrics={turn.prepared.metrics} />
+            <SourceFacts sources={turn.prepared.sources} metrics={turn.prepared.metrics} prefix={prefix} />
             {turn.prepared.evidence.length > 0 || turn.prepared.retrievalMode !== "OBSERVED_REVIEW_ACTIVITY_METRICS"
               ? <Evidence items={turn.prepared.evidence} prefix={prefix} title="이 질문에 사용한 원문" modelLabels={false} /> : null}
             {turn.prepared.limitations.length > 0 && <ul className="chart-caption">
@@ -414,6 +429,7 @@ function InsightDetails({ view }: { view: ReviewInsightView }) {
   const ownerKey = session.status + ":" + (session.identity?.id ?? "") + ":" + (session.identity?.authVersion ?? "") + ":" +
     (session.identity?.adminGeneration ?? "") + ":" + session.generation;
   return <>
+    <ReviewChangeSummary view={view} onReference={followReference} />
     <section className="trend-chart-panel">
       <div className="section-heading-row">
         <div>
@@ -449,7 +465,7 @@ function InsightDetails({ view }: { view: ReviewInsightView }) {
       </ul>
     </section>
     <InsightChat key={ownerKey + ":" + view.appId + ":" + view.days + ":" + view.snapshotId + ":" + view.contextDigest} view={view} />
-    <section className="trend-chart-panel">
+    <section className="trend-chart-panel" id="review-source-excerpts" tabIndex={-1}>
       <p className="chart-caption">아래는 기본 참고 표본입니다. 질문에 사용하는 원문은 모델 예측 성공 여부와 관계없이 별도로 검색해 답변 옆에 표시합니다.</p>
       <Evidence items={view.evidence} />
     </section>

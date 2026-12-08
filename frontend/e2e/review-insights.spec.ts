@@ -85,6 +85,15 @@ test("synthetic HTTP: official genres, real contract counts and account-bound co
  await page.getByRole("button",{name:"준비된 자료로 유료 답변 요청",exact:true}).click();
  await expect(page.getByText("관측된 리뷰를 요약한 합성 응답입니다.")).toBeVisible();
  await expect(page.getByRole("heading",{name:"원인 후보 · 미확정 가설"})).toBeVisible();
+ const originalLink=page.getByRole("link",{name:"이 질문의 원문 E2",exact:true}).first();
+ const originalId=(await originalLink.getAttribute("href"))!.slice(1);
+ await originalLink.click();
+ await expect(page.locator(`[id="${originalId}"]`)).toBeFocused();
+ const metricLink=page.locator("a.review-reference").filter({hasText:"Steam 추천 리뷰:"}).first();
+ const metricId=(await metricLink.getAttribute("href"))!.slice(1);
+ await metricLink.click();
+ await expect(page.locator(`[id="${metricId}"]`)).toBeFocused();
+ await expect(page.locator(`[id="${metricId}"]`)).toBeVisible();
  await expect(page.getByText(freshQuote,{exact:true})).toBeVisible();
  await expect(page.locator(".review-reference").filter({hasText:"Steam 추천 리뷰:"})).toHaveText(/Steam 추천 리뷰: 2개.*(?:분모 5|기준 수집 리뷰 5개)/);
  await expect(page.getByText("합성 영상 원천 미지원: 누락은 영이 아닙니다.")).toBeVisible();
@@ -113,6 +122,43 @@ test("synthetic HTTP: official genres, real contract counts and account-bound co
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
  await page.screenshot({path:testInfo.outputPath("review-insights-v2.png"),fullPage:true});
  expect(calls.unknown).toEqual([]);
+});
+
+test("synthetic review change summary leads with opposing periods and links to its source",async({page},testInfo)=>{
+ const calls=await fixtures(page,{admin:false});
+ await page.route("**/api/v1/review-insights/games/570?**",async route=>{
+  const day=86400000,cutoff=Date.parse(stamp),from=cutoff-30*day,iso=(n:number)=>new Date(n).toISOString();
+  const current=view(570,30);
+  current.window={from:iso(from),to:stamp};
+  current.counts={collected:19,analyzed:19,labeled:2,noAspectPredicted:17,failed:0,abstained:0};
+  current.metrics=[{...metric,value:19,denominator:19}];
+  const daily=[];
+  for(let start=from;start<cutoff;){
+   const date=new Date(start+9*3600000).toISOString().slice(0,10),midnight=Date.parse(date+"T00:00:00+09:00"),end=Math.min(midnight+day,cutoff);
+   const count=[[cutoff-day,2],[cutoff-10*day,13],[cutoff-20*day,4]].filter(([at])=>at>=start&&at<end).reduce((sum,[,n])=>sum+n,0);
+   daily.push({date,window:{from:iso(start),to:iso(end)},count,completeDay:start===midnight&&end===midnight+day});start=end;
+  }
+  current.recentActivity={state:"COMPLETE_FOR_QUERY",timeBasis:"REVIEW_CREATED_AT",timezone:"Asia/Seoul",asOf:stamp,
+   availableWindow:{from:iso(cutoff-60*day),to:stamp},daily,limitations:[],periods:([7,30]as const).map(days=>{
+    const now=days===7?2:19,previous=days===7?13:7;
+    return {days,currentWindow:{from:iso(cutoff-days*day),to:stamp},previousWindow:{from:iso(cutoff-2*days*day),to:iso(cutoff-days*day)},currentCount:now,previousCount:previous,currentWindowCovered:true,previousWindowCovered:true,comparisonState:"READY",changeCount:now-previous,changePercent:(now-previous)*100/previous};
+   })};
+  await route.fulfill({json:current});
+ });
+ await page.goto("/review-insights?appId=570&days=30");
+ const summary=page.getByRole("region",{name:"리뷰 작성량 변화 요약"});
+ await expect(summary).toContainText("증감 방향이 다릅니다");
+ await expect(summary.getByRole("article",{name:"7일 변화 요약"})).toContainText("11건 줄었습니다");
+ await expect(summary.getByRole("article",{name:"30일 변화 요약"})).toContainText("12건 늘었습니다");
+ await page.getByRole("link",{name:"최근 작성 현황·수집 범위 확인"}).click();
+ await expect(page.locator("#review-recent-activity")).toBeFocused();
+ await expect(page.locator("#review-recent-activity")).toBeVisible();
+ await page.getByRole("link",{name:"원문 발췌 확인"}).click();
+ await expect(page.locator("#review-source-excerpts")).toBeFocused();
+ expect(calls.requests).toHaveLength(0);
+ await summary.scrollIntoViewIfNeeded();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await page.screenshot({path:testInfo.outputPath("review-change-summary-synthetic.png"),fullPage:true});
 });
 
 test("synthetic HTTP: late responses cannot survive a game or period change",async({page})=>{

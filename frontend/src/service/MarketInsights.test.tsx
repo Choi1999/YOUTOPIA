@@ -110,6 +110,45 @@ it("requires a separate explicit paid click after free preparation, without any 
   expect(vi.mocked(marketInsightsApi.answer).mock.calls[0][0]).toMatchObject({ runId: run, tagId: 100, profile: "recent-7d-v1", contextDigest: "a".repeat(64), questionId: "SUMMARY" });
   expect(screen.queryByText(/유료 답변은 아직 요청하지 않았습니다/)).toBeNull();
 });
+it("opens the exact prepared statistic from an answer citation and retains its fixed scope", async () => {
+  go();
+  await prepareSummary();
+  fireEvent.click(screen.getByRole("button", { name: "준비된 통계로 유료 답변 요청" }));
+  const citation = await screen.findByRole("link", { name: "공통 시점 평균 합산 CCU: 100.13 명" });
+  const target = document.getElementById(citation.getAttribute("href")!.slice(1))!;
+  const disclosure = target.closest("details")!;
+  expect(disclosure.open).toBe(false);
+  fireEvent.click(citation);
+  expect(disclosure.open).toBe(true);
+  expect(target).toHaveFocus();
+  expect(within(target).getByText("100.125 명")).toBeVisible();
+  expect(citation.getAttribute("href")).toContain("d".repeat(64));
+  expect(marketInsightsApi.answer).toHaveBeenCalledTimes(1);
+});
+it("removes the previous change summary immediately while another tag's statistics are pending", async () => {
+  go();
+  await screen.findByRole("heading", { name: "이번 관측에서 확인할 변화" });
+  let resolve!: (next: MarketView) => void;
+  vi.mocked(marketInsightsApi.view).mockImplementation(selection => new Promise(next => {
+    resolve = () => next(view(selection));
+  }));
+  fireEvent.change(screen.getByLabelText("Steam 태그"), { target: { value: "200" } });
+  expect(screen.queryByRole("heading", { name: "이번 관측에서 확인할 변화" })).toBeNull();
+  await waitFor(() => expect(vi.mocked(marketInsightsApi.view).mock.calls.at(-1)?.[0].tagId).toBe(200));
+  await act(async () => resolve(view({ profile: "recent-7d-v1", tagId: 200 })));
+  expect(await screen.findByRole("heading", { name: "이번 관측에서 확인할 변화" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "합성 생존 태그 · 7일 고정 관측" })).toBeVisible();
+});
+it.each(["game", "period"])("removes the old change summary immediately on a %s selection", async selection => {
+  vi.mocked(marketInsightsApi.scopes).mockResolvedValue({ state: "AVAILABLE", scopes: ["recent-7d-v1", "recent-3d-v1"].map(profile => ({ profile, tagId: 100, tagName: "합성 협동 태그", sourceLanguage: "korean", runId: run, windowDays: profile === "recent-7d-v1" ? 7 : 3, asOf: stamp, state: "READY" })), message: "합성 기간별 집계" });
+  go();
+  await screen.findByRole("heading", { name: "이번 관측에서 확인할 변화" });
+  vi.mocked(marketInsightsApi.view).mockImplementation(() => new Promise(() => {}));
+  fireEvent.change(screen.getByLabelText(selection === "game" ? "비교 게임" : "집계 조건"), { target: { value: selection === "game" ? "1" : "recent-3d-v1" } });
+  expect(screen.queryByRole("heading", { name: "이번 관측에서 확인할 변화" })).toBeNull();
+  await waitFor(() => expect(vi.mocked(marketInsightsApi.view).mock.calls.at(-1)?.[0]).toMatchObject(selection === "game" ? { appId: 1 } : { profile: "recent-3d-v1" }));
+  expect(marketInsightsApi.answer).not.toHaveBeenCalled();
+});
 it("keeps the selected game's exact metrics and fixed scope through free preparation and the explicit paid request", async () => {
   vi.mocked(marketInsightsApi.answer).mockImplementation(async input => ({ ...answer(input),
     observations: [{ text: "선택한 작은 게임의 같은 시점 평균을 확인합니다.", metricIds: ["selected.game.mean"] }] }));

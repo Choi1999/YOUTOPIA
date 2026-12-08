@@ -4,6 +4,7 @@ import { ApiError, errorText } from "./api";
 import { EmptyState, Frame, number, StatePanel, time, useResource } from "./components";
 import { useSession } from "./SessionProvider";
 import { listNavigationState, marketNavigationState, navigationState } from "./insightNavigation";
+import { MarketChangeSummary } from "./MarketChangeSummary";
 import {
   marketInsightsApi,
   marketNumber,
@@ -114,14 +115,23 @@ function questionMetrics(prepared: MarketPrepared) {
   const metrics = ids.flatMap(id => prepared.metrics.filter(metric => metric.id === id));
   return metrics.length ? metrics : prepared.metrics.slice(0, 4);
 }
-function MetricDetails({ metrics }: { metrics: MarketMetric[] }) {
+function metricAnchor(prefix: string, id: string) {
+  return prefix + "-" + id;
+}
+function revealMetric(id: string) {
+  const target = document.getElementById(id);
+  const disclosure = target?.closest("details");
+  if (disclosure) disclosure.open = true;
+  target?.focus({ preventScroll: true });
+}
+function MetricDetails({ metrics, prefix }: { metrics: MarketMetric[]; prefix: string }) {
   return <details className="market-context-details">
     <summary>전체 통계와 정밀값 보기 · {number(metrics.length)}개 지표</summary>
     <div className="review-table-scroll" tabIndex={0} role="region" aria-label="전체 통계 정밀값 가로 스크롤">
       <table>
         <caption className="sr-only">고정 집계의 반올림 전 수치와 계산 기준</caption>
         <thead><tr><th>지표</th><th>정밀값</th><th>계산 기준</th></tr></thead>
-        <tbody>{metrics.map(metric => <tr key={metric.id}>
+        <tbody>{metrics.map(metric => <tr key={metric.id} id={metricAnchor(prefix, metric.id)} tabIndex={-1}>
           <th scope="row">{metric.label}</th><td>{metricValue(metric, true)}</td>
           <td>{metric.state === "AVAILABLE" ? metricBasis(metric, true) : "이 지표의 계산 조건을 충족하지 못했습니다."}</td>
         </tr>)}</tbody>
@@ -152,7 +162,8 @@ function Points({ title, points, answer }: { title: string; points: MarketPoint[
       <p>{point.text}</p>
       {point.metricIds.map(id => {
         const metric = answer.metrics.find(item => item.id === id)!;
-        return <small className="review-reference" key={id}>{metric.label}: {metricValue(metric)}</small>;
+        const target = metricAnchor("market-source-" + answer.answerContextDigest, id);
+        return <small className="review-reference" key={id}><a href={"#" + target} onClick={() => revealMetric(target)}>{metric.label}: {metricValue(metric)}</a></small>;
       })}
     </li>)}</ul>
   </section> : null;
@@ -289,7 +300,7 @@ function MarketChat({ view }: { view: MarketView }) {
           <button className="primary-action" disabled={busy !== null || !status.data?.available} onClick={() => { void askPaid(); }}>{unknown ? "동일 요청으로 다시 확인" : "준비된 통계로 유료 답변 요청"}</button>
           {!status.data?.available && <p className="chart-caption">현재 유료 호출을 사용할 수 없습니다. 호출 상태를 확인해도 자동으로 답변을 요청하지 않습니다.</p>}
         </>}
-        <MetricDetails metrics={prepared.metrics} />
+        <MetricDetails metrics={prepared.metrics} prefix={"market-source-" + prepared.answerContextDigest} />
         {prepared.limitations.some(item => !view.limitations.includes(item)) && <details className="market-context-details">
           <summary>이 질문의 추가 해석 기준</summary>
           <ul className="chart-caption">{[...new Set(prepared.limitations)].filter(item => !view.limitations.includes(item)).map(item => <li key={item}>{item}</li>)}</ul>
@@ -316,17 +327,18 @@ function MarketDetails({ view }: { view: MarketView }) {
   const supportedPeriod = view.windowDays === 7 || view.windowDays === 30;
   const ownerKey = [session.status, session.identity?.id, session.identity?.authVersion, session.identity?.adminGeneration, session.generation].join(":");
   return <>
-    <section className="trend-chart-panel">
+    <MarketChangeSummary view={view} format={displayValue} />
+    <section className="trend-chart-panel" id="market-distribution" tabIndex={-1}>
       <h2>{view.tagName} · {view.windowDays}일 고정 관측</h2>
       <p>{time(view.window.from)} ~ {time(view.window.to)} 미만</p>
       <p className="chart-caption">관측 기준 {time(view.asOf)} · 태그 소속 확인 {time(view.membershipCapturedAt)}</p>
       <p className="chart-caption">표시된 시작·종료 시각 사이의 연속 {view.windowDays}일을 집계한 저장 자료입니다. 달력 주간이나 현재 시각 기준의 실시간 값과 구분합니다.</p>
-      <Coverage coverage={view.coverage} />
+      <div id="market-coverage" tabIndex={-1}><Coverage coverage={view.coverage} /></div>
       <p className="chart-caption">태그 소속 확인 시점에 속한 게임 중 관측 조건을 만족한 게임군입니다. Steam 전체나 이 태그의 모든 게임을 대표하지 않습니다. 개별 게임 관측 기준 {coveragePercent(view.minGameCoverage)}, 공통 시각 기준 {coveragePercent(view.minCompleteSlotCoverage)}는 수집 충족 조건이며 통계적 신뢰도가 아닙니다.</p>
       {view.state !== "READY" && <EmptyState title={stateNames[view.state]} message="이 집계 범위의 분석 데이터 없음. 관측 조건을 충족한 자료가 준비되면 표시합니다. 부족한 자료를 영으로 표시하지 않습니다." />}
       <Metrics metrics={view.metrics.filter(metric => !metric.id.startsWith("comparison."))} label="태그 규모와 분포" />
     </section>
-    <section className="trend-chart-panel">
+    <section className="trend-chart-panel" id="market-comparison" tabIndex={-1}>
       <h2>이전 기간과 비교</h2>
       <p>{comparisonNames[view.comparisonState] ?? "비교 상태를 확인해 주세요."}</p>
       {view.window.previousFrom && <p className="chart-caption">이전 범위 {time(view.window.previousFrom)} ~ {time(view.window.from)} 미만</p>}
@@ -334,7 +346,7 @@ function MarketDetails({ view }: { view: MarketView }) {
       <p className="chart-caption">비교는 표시된 두 기간에 한정됩니다. 여러 주에 걸친 상승·하락 추세를 보여주는 시계열은 아닙니다.</p>
       <Metrics metrics={view.metrics.filter(metric => metric.id.startsWith("comparison."))} label="같은 게임군의 기간 비교" />
     </section>
-    <section className="trend-chart-panel">
+    <section className="trend-chart-panel" id="market-benchmarks" tabIndex={-1}>
       <h2>비교 게임군의 관측 위치</h2>
       <p className="chart-caption">상대 위치는 같은 게임군에서 해당 게임 이하의 평균값 비율이며 동률을 포함합니다. 성공 확률이나 전체 Steam 순위가 아닙니다. 표시는 관측 포함 게임군 기준입니다.</p>
       {view.benchmarks.length ? <div className="review-table-scroll" tabIndex={0} role="region" aria-label="태그 비교 게임 통계 가로 스크롤">
@@ -359,7 +371,7 @@ function MarketDetails({ view }: { view: MarketView }) {
         </table>
       </div> : <EmptyState title="비교 게임 데이터 없음" message="관측 충족 조건을 만족한 비교 게임이 없습니다." />}
       {view.selectedGame && <>
-        <h3>{view.selectedGame.gameName} · 선택 게임 통계</h3>
+        <h3 id="market-selected-game" tabIndex={-1}>{view.selectedGame.gameName} · 선택 게임 통계</h3>
         <Metrics metrics={view.selectedGame.metrics} label="선택한 비교 게임의 실제 통계" />
         {supportedPeriod
           ? <Link to={"/review-insights?appId=" + view.selectedGame.appId + "&days=" + view.windowDays} state={marketNavigationState(location.state, view, view.selectedGame.appId)}>이 게임의 별도 리뷰 분석 확인</Link>
