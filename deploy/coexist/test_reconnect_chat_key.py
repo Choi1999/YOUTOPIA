@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import stat
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -102,6 +103,41 @@ class ReconnectTests(unittest.TestCase):
         self.assertFalse(result["envChanged"])
         self.assertEqual(self.env.stat().st_ino, inode)
         self.assertFalse((self.out / "app.env.before").exists())
+
+    def test_root_owned_service_group_directory_is_safe_without_group_write(self):
+        info = SimpleNamespace(st_uid=self.owner[0], st_gid=self.owner[1] + 1,
+                               st_mode=stat.S_IFDIR | 0o750)
+        with patch.object(Path, "lstat", return_value=info):
+            keytool.safe_directory(self.folder, self.owner)
+            info.st_mode = stat.S_IFDIR | 0o770
+            with self.assertRaises(keytool.ReconnectError) as raised:
+                keytool.safe_directory(self.folder, self.owner)
+            self.assertEqual(raised.exception.code, "UNSAFE_PARENT_DIRECTORY")
+            info.st_mode = stat.S_IFDIR | 0o750
+            info.st_uid += 1
+            with self.assertRaises(keytool.ReconnectError):
+                keytool.safe_directory(self.folder, self.owner)
+
+    def test_private_file_group_does_not_grant_access_or_relax_0600(self):
+        info = SimpleNamespace(st_uid=self.owner[0], st_gid=self.owner[1] + 1,
+                               st_mode=stat.S_IFREG | 0o600, st_nlink=1)
+        keytool.check_file(info, self.owner)
+        info.st_mode = stat.S_IFREG | 0o640
+        with self.assertRaises(keytool.ReconnectError):
+            keytool.check_file(info, self.owner)
+
+    def test_atomic_replacement_preserves_the_observed_private_file_group(self):
+        real_fstat = os.fstat
+        existing_group = self.owner[1] + 1
+        def observed(fd):
+            real = real_fstat(fd)
+            fields = ("st_mode", "st_uid", "st_nlink", "st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
+            return SimpleNamespace(**{name: getattr(real, name) for name in fields}, st_gid=existing_group)
+        with patch.object(keytool.os, "fstat", side_effect=observed), patch.object(keytool.os, "fchown") as chown:
+            result = self.run_tool()
+        self.assertTrue(result["envChanged"])
+        self.assertTrue(any(call.args[1:] == (self.owner[0], existing_group) for call in chown.call_args_list))
+        self.assertEqual(self.env.read_bytes(), self.original.replace(("'" + OLD_KEY + "'").encode(), NEW_KEY.encode(), 1))
 
     def test_duplicate_any_setting_is_rejected_before_writing(self):
         raw = self.original + b"\nYOUTOPIA_CHAT_BUDGET_EPOCH=second"

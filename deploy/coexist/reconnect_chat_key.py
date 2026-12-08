@@ -116,7 +116,9 @@ def read_key() -> str:
 
 def safe_directory(path: Path, owner=(0, 0)):
     info = path.lstat()
-    if not stat.S_ISDIR(info.st_mode) or (info.st_uid, info.st_gid) != owner or stat.S_IMODE(info.st_mode) & 0o022:
+    # The deployed config directory is root:youtopia-app 0750. Its group
+    # grants traversal/read access, never permission to replace the private file.
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != owner[0] or stat.S_IMODE(info.st_mode) & 0o022:
         raise ReconnectError("UNSAFE_PARENT_DIRECTORY")
 
 
@@ -125,7 +127,7 @@ def identity(info):
 
 
 def check_file(info, owner=(0, 0)):
-    if not stat.S_ISREG(info.st_mode) or (info.st_uid, info.st_gid) != owner or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1:
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != owner[0] or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1:
         raise ReconnectError("ENV_FILE_NOT_PRIVATE_REGULAR_ROOT_FILE")
 
 
@@ -260,7 +262,7 @@ def reconnect(path: Path, key: str, out: Path, *, check_model_access=False, owne
                 temporary = Path(name)
                 try:
                     os.fchmod(fd, 0o600)
-                    os.fchown(fd, *owner)
+                    os.fchown(fd, owner[0], before.st_gid)
                     with os.fdopen(fd, "wb", closefd=False) as output:
                         output.write(updated)
                         output.flush()
