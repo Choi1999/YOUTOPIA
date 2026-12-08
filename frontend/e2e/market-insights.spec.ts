@@ -106,9 +106,16 @@ async function fixtures(page:Page,options:Options={}){
 test("synthetic market facts preserve decimal, signed values and large run IDs without paid calls",async({page},testInfo)=>{
  const calls=await fixtures(page,{admin:false});await page.goto("/market-insights?profile="+profile+"&tagId=100&runId="+run);
  await expect(page.getByRole("heading",{name:/합성 협동/}).first()).toBeVisible();
+ await expect(page.getByRole("region",{name:"시장 인사이트",exact:true})).toBeVisible();
+ await expect(page.getByRole("region",{name:"현재 질문 대상",exact:true})).toContainText("합성 협동 · 이번 포함 게임군 전체 · 7일 고정 관측");
+ const aggregates=page.getByText("집계 자료 자세히",{exact:true}).locator("..");
+ await expect(aggregates).not.toHaveAttribute("open","");
+ await expect(page.getByRole("article",{name:"평균 합산 CCU",exact:true})).toBeHidden();
+ await aggregates.locator("summary").first().click();
+ await page.getByText("고정 실행 선택",{exact:true}).click();
  await expect(page.getByText(/달력 주간이나 현재 시각 기준의 실시간 값과 구분/)).toBeVisible();
  await expect(page.getByText(/여러 주에 걸친 상승·하락 추세를 보여주는 시계열은 아닙니다/)).toBeVisible();
- await expect(page.getByRole("textbox",{name:"고정 실행 ID",exact:true})).toHaveValue(run);
+ await expect(page.getByRole("textbox",{name:"고정 실행 ID",exact:true,includeHidden:true})).toHaveValue(run);
  await expect(page.getByRole("article",{name:"평균 합산 CCU",exact:true}).locator("strong")).toHaveText("1,234.13 명");
  await expect(page.getByRole("article",{name:"평균 합산 CCU",exact:true}).locator("strong")).toHaveAttribute("title","1,234.125 명");
  await expect(page.getByRole("article",{name:"비교 구간 증감",exact:true})).toContainText(/[−-]50\.25/);
@@ -131,16 +138,31 @@ test("synthetic market chat uses metric evidence without fabricated reviews and 
  expect(calls.requests[0].body).toMatchObject({profile,tagId:100,runId:run,contextDigest:"a".repeat(64),answerContextDigest:"e".repeat(64),questionId:"SUMMARY"});
  expect(calls.requests[0].headers["x-csrf-token"]).toBe("synthetic-csrf");expect(calls.requests[0].headers["x-youtopia-account"]).toBe(admin.id);
  expect(calls.unknown).toEqual([]);
+ await page.getByRole("textbox",{name:"선택한 태그 통계에 질문하기",exact:true}).fill("다른 합성 질문");
+ await expect(page.getByRole("article",{name:"선택한 자료에 대한 답변",exact:true})).toHaveCount(0);
+ await expect(page.getByRole("region",{name:"질문에 준비된 통계",exact:true})).toHaveCount(0);
+ expect(calls.requests).toHaveLength(1);
 });
 
 test("synthetic benchmark preparation shows four rounded facts before paid action and preserves precise bound statistics",async({page},testInfo)=>{
  const calls=await fixtures(page);await page.goto("/market-insights?profile="+profile+"&tagId=100&runId="+run);
  await page.getByRole("combobox",{name:"비교 게임",exact:true}).selectOption("570");
  await expect(page).toHaveURL(/appId=570/);
+ await expect(page.getByRole("region",{name:"현재 질문 대상",exact:true})).toContainText("Synthetic Arena");
+ await page.getByRole("link",{name:"질문 대상 바꾸기",exact:true}).click();
+ await expect(page.getByRole("combobox",{name:"비교 게임",exact:true})).toBeFocused();
  const question=page.getByRole("button",{name:questions[3].text,exact:true});await expect(question).toBeEnabled();await question.click();
  const preparedRegion=page.getByRole("region",{name:"질문에 준비된 통계",exact:true});
  await expect(preparedRegion.getByText("질문 자료 준비 완료 · 유료 답변은 아직 요청하지 않았습니다.",{exact:true})).toBeVisible();
+ const statistics=preparedRegion.getByText("질문에 사용한 통계 자세히",{exact:true}).locator("..");
+ await expect(statistics).not.toHaveAttribute("open","");
  const facts=preparedRegion.getByRole("region",{name:"준비된 질문의 핵심 통계",exact:true});
+ await expect(facts).toBeHidden();
+ const paid=preparedRegion.getByRole("button",{name:"준비된 통계로 유료 답변 요청",exact:true});
+ const paidBox=await paid.boundingBox(),detailBox=await statistics.locator("summary").first().boundingBox();
+ expect(paidBox).not.toBeNull();expect(detailBox).not.toBeNull();
+ expect(paidBox!.y+paidBox!.height).toBeLessThanOrEqual(detailBox!.y);
+ await statistics.locator("summary").first().click();
  const expected=[
   ["선택 게임 · 같은 관측 시점의 게임 평균 CCU","925.59 명","925.59375 명"],
   ["선택 게임 · 동률 포함 누적 상대 위치","100%","100%"],
@@ -152,13 +174,10 @@ test("synthetic benchmark preparation shows four rounded facts before paid actio
   const card=facts.getByRole("article").nth(index);await expect(card).toHaveAttribute("aria-label",label);
   await expect(card.locator("strong")).toHaveText(display);await expect(card.locator("strong")).toHaveAttribute("title",exact);
  }
- const precise=preparedRegion.locator("details").filter({has:page.locator("summary").filter({hasText:"전체 통계와 정밀값 보기"})});
- const summary=precise.locator("summary"),paid=preparedRegion.getByRole("button",{name:"준비된 통계로 유료 답변 요청",exact:true});
+ const precise=preparedRegion.locator("summary").filter({hasText:"전체 통계와 정밀값 보기"}).locator("..");
+ const summary=precise.locator("summary").first();
  await expect(precise).not.toHaveAttribute("open","");await expect(precise.locator("table")).toBeHidden();
  await expect(paid).toBeEnabled();
- const paidBox=await paid.boundingBox(),detailBox=await summary.boundingBox();
- expect(paidBox).not.toBeNull();expect(detailBox).not.toBeNull();
- expect(paidBox!.y+paidBox!.height).toBeLessThanOrEqual(detailBox!.y);
  expect(calls.contexts).toHaveLength(1);expect(calls.requests).toHaveLength(0);
  await summary.click();await expect(precise).toHaveAttribute("open","");await expect(precise.locator("table")).toBeVisible();
  for(const [label,,exact]of expected){
@@ -170,11 +189,27 @@ test("synthetic benchmark preparation shows four rounded facts before paid actio
  expect(calls.requests).toHaveLength(0);
  const scope={profile,tagId:100,runId:run,appId:570,contextDigest:"c".repeat(64),questionId:"BENCHMARK"};
  expect(calls.contexts[0].body).toMatchObject(scope);
- await expect(page.getByRole("textbox",{name:"고정 실행 ID",exact:true})).toHaveValue(run);
+ await expect(page.getByRole("textbox",{name:"고정 실행 ID",exact:true,includeHidden:true})).toHaveValue(run);
  expect(new URL(page.url()).searchParams.get("runId")).toBe(run);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
  await page.screenshot({path:testInfo.outputPath("market-benchmark-prepared-precision.png"),fullPage:true});
+ await summary.click();await statistics.locator("summary").first().click();
  await paid.click();await expect.poll(()=>calls.requests.length).toBe(1);
+ const completed=page.getByRole("article",{name:"선택한 자료에 대한 답변",exact:true});
+ await expect(completed).toBeFocused();
+ await expect(completed.getByRole("status")).toHaveText("답변 생성 완료 · 분석 내용을 확인해 주세요.");
+ await expect(completed).toContainText("합성 협동 · Synthetic Arena · 7일 고정 관측");
+ await expect(statistics).not.toHaveAttribute("open","");
+ expect(await completed.evaluate((element)=>Boolean(element.compareDocumentPosition(element.parentElement!.querySelector(".review-question-sources")!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+ await page.screenshot({path:testInfo.outputPath("market-answer-completed.png")});
+ const reference=page.locator(".review-answer-section .review-reference a").first();
+ await expect(reference).toBeVisible();
+ const targetId=(await reference.getAttribute("href"))!.slice(1);
+ await reference.click();
+ await expect(page.locator(`[id="${targetId}"]`)).toBeFocused();
+ await expect(page.locator(`[id="${targetId}"]`)).toBeVisible();
+ await expect(statistics).toHaveAttribute("open","");
+ await expect(precise).toHaveAttribute("open","");
  await expect(page.getByText("관측 규모와 집중도를 함께 검토한 합성 응답입니다.",{exact:true})).toBeVisible();
  expect(calls.requests[0].body).toMatchObject({...scope,answerContextDigest:"e".repeat(64)});
  expect(calls.contexts).toHaveLength(1);expect(calls.unknown).toEqual([]);expect(calls.outside).toEqual([]);
@@ -182,6 +217,7 @@ test("synthetic benchmark preparation shows four rounded facts before paid actio
 
 test("synthetic market zero and unavailable comparison remain distinct",async({page})=>{
  const calls=await fixtures(page,{zero:true,missingComparison:true});await page.goto("/market-insights?profile="+profile+"&tagId=100&runId="+run);
+ await page.getByText("집계 자료 자세히",{exact:true}).click();
  await expect(page.getByRole("article",{name:"평균 합산 CCU",exact:true}).locator("strong")).toHaveText("0 명");
  await expect(page.getByRole("article",{name:"비교 구간 증감률",exact:true})).toContainText(/미제공|미지원|자료 없음|계산 불가/);
  expect(calls.requests).toHaveLength(0);
@@ -247,7 +283,8 @@ test("synthetic market selected-game changes cannot receive a previous game's la
  expect(calls.contexts[0].body).toMatchObject({appId:570,runId:run,contextDigest:"c".repeat(64),questionId:"BENCHMARK"});
  expect(calls.requests[0].body).toMatchObject({appId:570,runId:run,contextDigest:"c".repeat(64),questionId:"BENCHMARK"});
  await selected.selectOption("730");await expect(page).toHaveURL(/appId=730/);
- await expect(page.getByRole("heading",{name:"Synthetic Workshop · 선택 게임 통계",exact:true})).toBeVisible();release();
+ await expect(page.getByRole("region",{name:"현재 질문 대상",exact:true})).toContainText("Synthetic Workshop");
+ await expect(page.getByRole("article",{name:"선택한 자료에 대한 답변",exact:true})).toHaveCount(0);release();
  await expect(page.getByText("관측 규모와 집중도를 함께 검토한 합성 응답입니다.",{exact:true})).toHaveCount(0);
  expect(calls.requests).toHaveLength(1);
 });

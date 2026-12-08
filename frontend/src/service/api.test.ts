@@ -1,11 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, ServiceApi } from "./api";
+import { ApiError, errorText, ServiceApi } from "./api";
 const response = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json", "Retry-After": "30" },
   });
 afterEach(() => vi.useRealTimers());
+it("distinguishes an unverified generated answer from missing source data and an ambiguous timeout", () => {
+  expect(errorText(new ApiError(503, "CHAT_PROVIDER_RESPONSE"))).toContain("답변의 형식이나 근거");
+  expect(errorText(new ApiError(503, "CHAT_PROVIDER_RESPONSE"))).toContain("준비된 자료는 확인");
+  expect(errorText(new ApiError(503, "CHAT_PROVIDER_TIMEOUT"))).toContain("완료 여부");
+  expect(errorText(new ApiError(503, "CHAT_PROVIDER_TIMEOUT"))).toContain("자동으로 다시 요청하지 않습니다");
+  expect(errorText(new ApiError(503, "CHAT_PROVIDER_AUTH"))).not.toContain("데이터를 불러오지 못했습니다");
+  expect(errorText(new ApiError(503, "CHAT_TOTAL_LIMIT"))).toContain("호출 한도");
+});
 describe("same-origin session API contract", () => {
   it.each(["/api/v1/auth/password", "/api/v1/admin/auth/password"])("preserves an authenticated session after a wrong current password at %s", async path => {
     const changed = vi.fn();

@@ -231,6 +231,21 @@ export function errorText(error: unknown): string {
     REQUEST_TIMEOUT: "응답 시간이 초과되었습니다.",
     NETWORK_UNAVAILABLE: "서버에 연결하지 못했습니다.",
     INVALID_RESPONSE: "서버 응답을 확인할 수 없습니다.",
+    CHAT_PROVIDER_RESPONSE: "답변의 형식이나 근거를 확인하지 못해 표시하지 않았습니다. 준비된 자료는 확인할 수 있습니다.",
+    CHAT_PROVIDER_REJECTED: "답변 서비스가 요청을 처리하지 못했습니다. 운영 설정을 확인해야 합니다.",
+    CHAT_PROVIDER_AUTH: "답변 서비스 연결을 확인해야 합니다. 준비된 자료는 확인할 수 있습니다.",
+    CHAT_PROVIDER_QUOTA: "답변 서비스의 이용 한도에 도달했습니다. 준비된 자료는 확인할 수 있습니다.",
+    CHAT_PROVIDER_RATE: "답변 서비스에 요청이 몰렸습니다. 자동으로 다시 요청하지 않습니다.",
+    CHAT_PROVIDER_TIMEOUT: "답변 완료 여부를 확인하지 못했습니다. 중복 호출을 피하려고 자동으로 다시 요청하지 않습니다.",
+    CHAT_PROVIDER_TRANSPORT: "답변 서비스와의 연결이 끊겨 완료 여부를 확인하지 못했습니다. 자동으로 다시 요청하지 않습니다.",
+    CHAT_PROVIDER_INTERRUPTED: "답변 요청이 중단돼 완료 여부를 확인하지 못했습니다. 자동으로 다시 요청하지 않습니다.",
+    CHAT_PROVIDER_UNAVAILABLE: "답변 서비스를 현재 사용할 수 없습니다. 준비된 자료는 확인할 수 있습니다.",
+    CHAT_CONFIGURATION: "답변 서비스 설정을 확인해야 합니다. 준비된 자료는 확인할 수 있습니다.",
+    CHAT_BUDGET_STATE: "호출 기록을 확인하지 못해 답변 요청을 중단했습니다. 운영 상태를 확인해야 합니다.",
+    CHAT_BUDGET_INITIALIZATION: "호출 기록을 준비하지 못해 답변 요청을 중단했습니다. 운영 상태를 확인해야 합니다.",
+    CHAT_TOTAL_LIMIT: "전체 답변 호출 한도에 도달했습니다. 준비된 자료는 확인할 수 있습니다.",
+    CHAT_ADMIN_RATE_LIMIT: "분당 답변 호출 한도에 도달했습니다. 잠시 후 확인해 주세요.",
+    CHAT_BUSY: "다른 답변을 처리 중입니다. 자동으로 다시 요청하지 않습니다.",
   };
   return (
     codes[error.code] ??
